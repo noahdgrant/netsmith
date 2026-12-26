@@ -66,7 +66,7 @@ impl Workspace {
             elapsed_ms: u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX),
         };
         let loader = target.loader().map_err(ApiError::internal)?;
-        let catalogs = target.catalogs().map_err(ApiError::internal)?;
+        let policy = target.policy().map_err(ApiError::internal)?;
         let mut libraries = target.libraries().map_err(ApiError::internal)?;
         // The parts are drawn from the package table, as `netsmith board fab` draws them: each
         // file's boards are built once with no KiCad library to know which rows the mapping
@@ -76,7 +76,7 @@ impl Workspace {
                 continue;
             };
             if let Ok(outcome) =
-                netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
+                netsmith_pipeline::outcome_with(&source.name, &text, &loader, &policy, None)
             {
                 libraries.mapping = netsmith_pipeline::reset::add_packages(
                     &libraries.mapping,
@@ -91,7 +91,7 @@ impl Workspace {
             order,
             &target,
             &loader,
-            &catalogs,
+            &policy,
             &libraries,
             None,
             &FabOptions {

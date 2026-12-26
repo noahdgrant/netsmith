@@ -48,7 +48,7 @@ fn order_row(file: &str, part: &str) -> crate::common::port::OrderRow {
 fn catalog_row(family: &str) -> std::collections::BTreeMap<String, String> {
     let file = format!("catalogs/{family}.csv");
     let text = read(&file);
-    let records = netsmith_solve::parse_csv(&text).unwrap_or_else(|e| panic!("{e}"));
+    let records = netsmith_core::csv::parse_csv(&text).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(records.len(), 2, "{file}: one row");
     records[0].1.iter().cloned().zip(records[1].1.iter().cloned()).collect()
 }
@@ -344,11 +344,11 @@ fn the_license_is_raspberry_pis_and_keeps_its_notice() {
 #[test]
 fn the_board_checks_and_solves() {
     let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-    let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
+    let (loader, policy) = (target.loader().unwrap(), target.policy().unwrap());
     assert_eq!(target.files.len(), 1);
     let source = &target.files[0];
     let text = fs::read_to_string(&source.path).unwrap();
-    let outcome = outcome_with(&source.name, &text, &loader, &catalogs, None)
+    let outcome = outcome_with(&source.name, &text, &loader, &policy, None)
         .unwrap_or_else(|p| panic!("{}: {}", source.name, p[0].rendered));
     let names: Vec<_> = outcome
         .boards
@@ -439,7 +439,7 @@ board Fixture {
             &project().join("src/fixture.nsm").display().to_string(),
             FIXTURE,
             &target.loader().unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries(),
         )
         .unwrap_or_else(|e| panic!("{e}"))
@@ -518,7 +518,7 @@ board Fixture {
     fn each_part_parses_and_its_catalog_row_is_the_one_the_board_gets() {
         // The catalogs load with the project's three files beside the standard ones.
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-        assert!(target.catalogs().is_ok());
+        assert!(target.policy().is_ok());
         // The fixture's regulator is its only IC, so it is U1 here (Raspberry Pi's is U2).
         let built = built();
         let sourced = |refdes: &str| {
@@ -769,7 +769,7 @@ fn built_bare() -> netsmith_pipeline::Built {
         "bare.nsm",
         BARE,
         &target.loader().unwrap(),
-        &target.catalogs().unwrap(),
+        &target.policy().unwrap(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -1006,7 +1006,7 @@ fn the_catalog_row_names_the_part_and_its_source() {
     assert!(row.source.contains("2026-11-10"), "the day the page was read");
     // The standard catalogs do not have it, so the part is the project's.
     let target = Target::resolve_from(&project(), None).unwrap();
-    assert!(target.catalogs().is_ok());
+    assert!(target.policy().is_ok());
 }
 
 /// U3 (the QSPI flash, `src/flash.nsm`) and X1 (the 12 MHz crystal, `src/crystal.nsm`) of
@@ -1077,7 +1077,7 @@ board FlashAndCrystal {
             "small.nsm",
             SMALL,
             &target.loader().unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries,
         )
         .unwrap_or_else(|e| panic!("{e}"))
@@ -1442,7 +1442,7 @@ board FlashAndCrystal {
             assert!(row.source.contains("2026-11-10"), "{file}: the day the page was read");
         }
         let target = Target::resolve_from(&project(), None).unwrap();
-        assert!(target.catalogs().is_ok());
+        assert!(target.policy().is_ok());
     }
 }
 
@@ -1487,7 +1487,7 @@ fn built_connectors() -> netsmith_pipeline::Built {
         "connectors.nsm",
         CONNECTORS,
         &target.loader().unwrap(),
-        &target.catalogs().unwrap(),
+        &target.policy().unwrap(),
         &libraries_without_kicad(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -1838,7 +1838,7 @@ fn the_catalog_rows_of_the_receptacle_and_the_jst_header_have_their_numbers_and_
     assert!(row.source.contains("https://www.lcsc.com/product-detail/C6887963.html"));
     assert!(row.source.contains("2026-11-10"));
     let target = Target::resolve_from(&project(), None).unwrap();
-    assert!(target.catalogs().is_ok());
+    assert!(target.policy().is_ok());
 }
 
 /// The board itself, `src/main.nsm`: the schematic of Raspberry Pi's RP2350A Minimal circuit
@@ -1881,7 +1881,7 @@ mod board {
             &source.name,
             &text,
             &target.loader().unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries_without_kicad(),
         )
         .unwrap_or_else(|e| panic!("{e}"))

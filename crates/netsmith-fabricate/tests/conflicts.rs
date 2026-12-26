@@ -12,9 +12,9 @@
 
 use netsmith_fabricate::fab::{FabOptions, Fabricated, fab_with_options};
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_pcb::{BoardError, PlacementProblem, Pt, RequirementReport, place_options};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 /// A board of `parts` resistors and the physical file of `extra` on a 40 x 30 mm outline.
@@ -62,7 +62,7 @@ physical for Widget {{
 }
 
 fn loader(width: u32, height: u32, extra: &str) -> Loader {
-    Loader::std().with_physical(
+    Loader::new().with_physical(
         "widget.nsm",
         "widget.physical.nsm",
         &physical(width, height, extra),
@@ -81,7 +81,7 @@ fn place(
         "widget.nsm",
         &source(parts, headers),
         &loader(size.0, size.1, extra),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -508,16 +508,16 @@ fn fab(
     warn: bool,
 ) -> (TempDir, Result<Vec<Fabricated>, String>) {
     let dir = TempDir::unused(&format!("conflicts-{name}"));
-    let mut catalogs = Catalogs::jlcpcb();
+    let mut policy = BuildPolicy::new();
     if warn {
-        catalogs = catalogs.with_constraints_warn(true);
+        policy = policy.with_constraints_warn(true);
     }
     let made = fab_with_options(
         "widget.nsm",
         &source(parts, headers),
         &loader(size.0, size.1, extra),
         &dir.join("fab"),
-        &catalogs,
+        &policy,
         &Libraries::sample(),
         None,
         &FabOptions::default(),
@@ -835,7 +835,7 @@ fn locks_of_the_layout_file_that_overlap_are_a_conflict_with_the_locks_and_the_b
         "widget.nsm",
         &source(1, HEADERS),
         &loader(14, 9, "    .r1.place.x >= 1mm\n"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -916,7 +916,7 @@ fn locks_that_break_a_requirement_give_the_board_with_the_locks_and_the_misses()
         "widget.nsm",
         &source(1, HEADERS),
         &loader(14, 9, HEADER_LINES),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));

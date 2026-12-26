@@ -9,7 +9,7 @@ use netsmith_tools::dxf::{Request, import, render, write_physical};
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
 use netsmith_dxf::Units;
 use netsmith_fab::KicadCliExe;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const OUTLINE_AND_POURS: &str = include_str!("../../../examples/outline_and_pours.nsm");
 const OUTLINE_AND_POURS_PHYSICAL: &str =
@@ -522,9 +522,9 @@ fn a_board_with_the_imported_outline_goes_through_fab_with_the_holes_where_the_c
     let made = fab_with_options(
         "case.nsm",
         OUTLINE_AND_POURS,
-        &netsmith_check::Loader::std().with_physical("case.nsm", "case.physical.nsm", &physical),
+        &netsmith_pipeline::Loader::new().with_physical("case.nsm", "case.physical.nsm", &physical),
         &dir.join("fab"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         cli.as_ref().map(|c| c as &dyn netsmith_fab::KicadCli),
         &FabOptions {

@@ -405,11 +405,11 @@ fn the_license_is_the_mit_text_of_orbits_author_and_keeps_its_notice() {
 #[test]
 fn the_board_checks_and_solves() {
     let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-    let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
+    let (loader, policy) = (target.loader().unwrap(), target.policy().unwrap());
     assert_eq!(target.files.len(), 1);
     let source = &target.files[0];
     let text = fs::read_to_string(&source.path).unwrap();
-    let outcome = outcome_with(&source.name, &text, &loader, &catalogs, None)
+    let outcome = outcome_with(&source.name, &text, &loader, &policy, None)
         .unwrap_or_else(|p| panic!("{}: {}", source.name, p[0].rendered));
     let names: Vec<_> = outcome
         .boards
@@ -500,7 +500,7 @@ board SmallPartsFixture {
             &project().join("src/fixture.nsm").display().to_string(),
             FIXTURE,
             &target.loader().unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries(),
         )
         .unwrap_or_else(|e| panic!("{e}"))
@@ -1090,7 +1090,7 @@ board Ics {
             &project().join("src/ics.nsm").display().to_string(),
             source,
             &target.loader().unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries(),
         )
         .map(|mut boards| boards.remove(0))
@@ -1900,7 +1900,7 @@ mod board {
             name,
             text,
             &target.loader_with(&unsaved).unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries(),
         )
         .map(|mut boards| boards.remove(0))

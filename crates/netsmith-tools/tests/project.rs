@@ -11,10 +11,10 @@ use netsmith_fabricate::fab::fab_with;
 use netsmith_tools::Language;
 use netsmith_tools::init::{init, init_in, refresh};
 use netsmith_fabricate::project::{Manifest, Project, Target};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_editor::Backend;
 use netsmith_fab::KicadCliExe;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
 const STATUS: &str = include_str!("../../../examples/status_indicator.nsm");
@@ -648,7 +648,7 @@ fn the_scaffolded_project_builds() {
         &target.files[0].name,
         &fs::read_to_string(&target.files[0].path).unwrap(),
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &netsmith_pipeline::Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -669,7 +669,7 @@ fn the_scaffolded_project_passes_fab() {
     // The parts are mapped as `board fab` maps them (`reset::add_packages`).
     let mut libraries = netsmith_pipeline::Libraries::standard();
     let outcome =
-        netsmith_pipeline::outcome_with(&target.files[0].name, &text, &loader, &Catalogs::jlcpcb(), None)
+        netsmith_pipeline::outcome_with(&target.files[0].name, &text, &loader, &BuildPolicy::new(), None)
             .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)));
     libraries.mapping = netsmith_pipeline::reset::add_packages(
         &libraries.mapping,
@@ -681,7 +681,7 @@ fn the_scaffolded_project_passes_fab() {
         &text,
         &loader,
         &target.fab_out,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
         Some(&kicad),
     )
@@ -779,7 +779,7 @@ fn a_file_with_no_manifest_works_as_before() {
         "led.nsm",
         LED,
         &target.loader().unwrap(),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &netsmith_pipeline::Libraries::sample(),
     )
     .unwrap();
@@ -830,7 +830,7 @@ fn build_project(root: &Path) -> Result<Vec<netsmith_pipeline::Built>, String> {
             &f.name,
             &text,
             &target.loader()?,
-            &Catalogs::jlcpcb(),
+            &BuildPolicy::new(),
             &netsmith_pipeline::Libraries::sample(),
         )?);
     }
@@ -848,8 +848,8 @@ fn a_file_imports_another_file_of_the_project_by_its_path_under_src() {
     let whole = netsmith_pipeline::build_with(
         "status_indicator.nsm",
         STATUS,
-        &Loader::std(),
-        &Catalogs::jlcpcb(),
+        &Loader::new(),
+        &BuildPolicy::new(),
         &netsmith_pipeline::Libraries::sample(),
     )
     .unwrap();

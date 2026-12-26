@@ -4,7 +4,7 @@
 
 use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::fab;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 use crate::common::road::{self, Bench, RESISTOR_HEADER};
@@ -75,7 +75,7 @@ fn run(source: &str, dir: &std::path::Path) -> Result<Vec<netsmith_fabricate::fa
         &bench.name,
         source,
         dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
     )

@@ -6,8 +6,8 @@
 use std::{fs, path::Path};
 
 use netsmith_fabricate::models::{Located, Places, locate};
-use netsmith_check::Loader;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::Loader;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
@@ -29,10 +29,10 @@ fn project(label: &str, case: &str) -> TempDir {
 
 /// The LED board of a project at `root`, with its case models found on disk.
 fn located(root: &Path) -> (netsmith_core::Design, Located) {
-    let mut loader = Loader::std();
+    let mut loader = Loader::new();
     let physical = fs::read_to_string(root.join("src/main.physical.nsm")).unwrap();
     loader.attach_physical("src/main.nsm", "src/main.physical.nsm", &physical);
-    let outcome = netsmith_pipeline::outcome_with("src/main.nsm", LED, &loader, &Catalogs::jlcpcb(), None)
+    let outcome = netsmith_pipeline::outcome_with("src/main.nsm", LED, &loader, &BuildPolicy::new(), None)
         .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)));
     let mut design = outcome.boards[0].design.clone();
     let found = locate(&mut design, &Places::under(root), Some(&netsmith_kicad::Mapping::standard()));

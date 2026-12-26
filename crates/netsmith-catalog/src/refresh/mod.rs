@@ -830,7 +830,7 @@ pub struct AgeReport {
 /// `today`, and the rows whose price and stock are unknown. What is known comes from `supply`
 /// (ADR 0047) and, for a row it has no answer for, from the row's own `date` cell. A row is asked
 /// for by the sku of its offer in `targets.offers` (of the first supplier of
-/// [`netsmith_solve::offers::SUPPLIERS`] that offers it, ADR 0143), and a row with no offer has
+/// [`netsmith_core::offers::SUPPLIERS`] that offers it, ADR 0143), and a row with no offer has
 /// no price to age.
 pub fn age(
     targets: &Targets,
@@ -846,7 +846,7 @@ pub fn age(
         old: Vec::new(),
         unknown: Vec::new(),
     };
-    let mut offers = netsmith_solve::offers::Offers::empty();
+    let mut offers = netsmith_core::offers::Offers::empty();
     for target in &targets.offers {
         let text = fs::read_to_string(&target.path)
             .map_err(|e| format!("{}: {e}", target.path.display()))?;
@@ -861,7 +861,7 @@ pub fn age(
         };
         let manufacturer = row.manufacturer.as_deref();
         let mut sku = None;
-        for supplier in netsmith_solve::offers::SUPPLIERS {
+        for supplier in netsmith_core::offers::SUPPLIERS {
             if let Some(offer) = offers.of(supplier, manufacturer, mpn)? {
                 sku = Some(offer.sku.clone());
                 break;

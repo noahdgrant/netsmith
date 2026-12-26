@@ -283,11 +283,11 @@ pub struct BoardFile {
 }
 
 /// The [`BoardFile`] of `built`, a board of the build of a source whose layout file is
-/// `layout`, with `loader` the loader it was built with ([`netsmith_check::Loader::path_of`]
+/// `layout`, with `loader` the loader it was built with ([`netsmith_pipeline::Loader::path_of`]
 /// says where its files are).
 pub fn board_file(
     built: &netsmith_pipeline::Built,
-    loader: &netsmith_check::Loader,
+    loader: &netsmith_pipeline::Loader,
     layout: &Path,
 ) -> BoardFile {
     let beside = || BoardFile {
@@ -343,7 +343,7 @@ pub fn board_file(
 /// old road does, from the project's root (`src/power.nsm`), so one loader answers both.
 pub fn defined_in(
     built: &netsmith_pipeline::Built,
-    loader: &netsmith_check::Loader,
+    loader: &netsmith_pipeline::Loader,
 ) -> Option<PathBuf> {
     let name = match &built.trace {
         netsmith_pipeline::Trace::Old(trace) => {
@@ -368,7 +368,7 @@ pub fn defined_in(
 /// boards of the source ([`read`]).
 pub fn read_board(
     built: &netsmith_pipeline::Built,
-    loader: &netsmith_check::Loader,
+    loader: &netsmith_pipeline::Loader,
     layout: &Path,
     boards: &[String],
 ) -> Result<(Option<(Layout, String)>, BoardFile), String> {

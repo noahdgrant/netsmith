@@ -16,7 +16,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use netsmith_solve::parse_csv;
+use netsmith_core::csv::parse_csv;
 
 use super::{Channel, PartKey, PriceBreak, Quote};
 

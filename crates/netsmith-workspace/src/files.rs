@@ -6,11 +6,11 @@ use std::{
     time::SystemTime,
 };
 
-use netsmith_check::Loader;
 use netsmith_editor::{
     ApiError,
     api::{FileContent, FileRole, Project, Saved, TreeFile},
 };
+use netsmith_pipeline::Loader;
 
 use super::{
     Workspace,
@@ -115,7 +115,7 @@ impl Workspace {
                 let source = e.fs.as_ref()?;
                 let file = netsmith_fabricate::physical::physical_path(source);
                 file.is_file().then(|| Entry {
-                    path: netsmith_check::physical_file_name(&e.path),
+                    path: netsmith_core::physical_file_name(&e.path),
                     role: FileRole::Physical,
                     fs: Some(file),
                     embedded: None,
@@ -153,7 +153,7 @@ impl Workspace {
                 })
                 .unwrap_or_default()
         } else {
-            Loader::std()
+            netsmith_check::Loader::std()
                 .modules()
                 .into_iter()
                 .map(|(_, file, text)| (file.to_string(), text.to_string()))
@@ -233,7 +233,11 @@ impl Workspace {
         // standard library, read again as `build` reads them. Without them (a module that
         // cannot be read) only the definitions of a file itself resolve.
         let loader = self.target().loader().ok();
-        let kinds = loader.as_ref().map_or_else(Kinds::alone, Kinds::new);
+        // On the old road the outline reads the old checker's kinds.
+        let old_loader = (!self.on_reset_road())
+            .then(|| self.target().old_loader().ok())
+            .flatten();
+        let kinds = old_loader.as_ref().map_or_else(Kinds::alone, Kinds::new);
         let program = match &loader {
             Some(loader) if self.on_reset_road() => self.reset_program(loader, None),
             _ => None,

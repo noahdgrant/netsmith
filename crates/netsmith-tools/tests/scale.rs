@@ -224,13 +224,13 @@ pub fn run(channels: usize, editor: bool) -> Times {
     let text = source(channels);
     let empty = TempDir::new("scale-no-kicad");
     let libraries = libraries(&empty);
-    let catalogs = Catalogs::jlcpcb();
-    let loader = Loader::std();
+    let policy = netsmith_pipeline::BuildPolicy::new();
+    let loader = netsmith_pipeline::Loader::new();
 
     t.time(
         "check, solve, design",
         || {
-            outcome_with("scale.nsm", &text, &loader, &catalogs, None)
+            outcome_with("scale.nsm", &text, &loader, &policy, None)
                 .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)))
         },
         |o| {
@@ -246,7 +246,7 @@ pub fn run(channels: usize, editor: bool) -> Times {
     let built = t.time(
         "build (with schematic)",
         || {
-            build_with("scale.nsm", &text, &loader, &catalogs, &libraries)
+            build_with("scale.nsm", &text, &loader, &policy, &libraries)
                 .unwrap_or_else(|e| panic!("{e}"))
         },
         |b| format!("schematic {} kB", b[0].schematic.len() / 1000),
@@ -452,9 +452,9 @@ fn peak_rss_of_one_build() {
         return;
     };
     let text = source(channels);
-    let catalogs = Catalogs::jlcpcb();
-    let loader = Loader::std();
-    let outcome = outcome_with("scale.nsm", &text, &loader, &catalogs, None)
+    let policy = netsmith_pipeline::BuildPolicy::new();
+    let loader = netsmith_pipeline::Loader::new();
+    let outcome = outcome_with("scale.nsm", &text, &loader, &policy, None)
         .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)));
     let status = fs::read_to_string("/proc/self/status").expect("/proc/self/status");
     let kb = status

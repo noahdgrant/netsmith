@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::{FabOptions, fab, fab_with_options};
 use netsmith_fab::{KicadCli, KicadCliExe};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
 const REGULATOR: &str = include_str!("../../../examples/linear_regulator.nsm");
@@ -58,7 +58,7 @@ fn the_led_board_becomes_a_complete_package() {
         "led.nsm",
         LED,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         Some(&cli),
     )
@@ -160,7 +160,7 @@ fn who_assembles_a_part_decides_the_bom_the_placement_file_and_the_notes() {
         "led.nsm",
         &source,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         Some(&cli),
     )
@@ -232,7 +232,7 @@ fn a_module_that_offers_assembly_lets_the_board_move_its_parts_out_of_the_bom() 
         "offered.nsm",
         &offered_assembly_board(""),
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
     )
@@ -248,7 +248,7 @@ fn a_module_that_offers_assembly_lets_the_board_move_its_parts_out_of_the_bom() 
         "offered.nsm",
         &offered_assembly_board("    .lamp.assembly_mode &= AssemblyMode::Hand\n"),
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
     )
@@ -278,7 +278,7 @@ fn a_board_at_2_oz_is_routed_to_the_2_oz_rules_and_passes_the_check() {
         "heavy.nsm",
         &heavy,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
     )
@@ -327,7 +327,7 @@ fn the_regulator_board_becomes_a_complete_package() {
         "reg.nsm",
         REGULATOR,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         Some(&cli),
     )
@@ -354,7 +354,7 @@ fn the_four_layer_board_becomes_a_package_with_its_inner_layers() {
         "four.nsm",
         FOUR_LAYER,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         Some(&cli),
     )
@@ -425,7 +425,7 @@ fn the_six_layer_board_becomes_a_package_with_no_kicad_and_the_notes_say_what_ea
         "six.nsm",
         SIX_LAYER,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
     )
@@ -490,7 +490,7 @@ fn fictional_package(name: &str, source: &str, board: &str, layers: u32, build: 
         &format!("{name}.nsm"),
         source,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
     )
@@ -584,7 +584,7 @@ fn making_a_package_twice_gives_identical_files() {
             "led.nsm",
             LED,
             dir,
-            &Catalogs::jlcpcb(),
+            &BuildPolicy::new(),
             &Libraries::standard(),
             Some(&cli),
         )
@@ -658,7 +658,7 @@ fn holes_test_points_and_a_fiducial_are_fabricated_with_no_kicad_footprint_libra
         "led.nsm",
         &source,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
         None,
     )
@@ -745,7 +745,7 @@ fn a_coax_and_programming_pads_are_fabricated_with_no_kicad_footprint_library() 
         "led.nsm",
         &source,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
         None,
     )
@@ -813,7 +813,7 @@ fn a_part_with_no_part_number_is_refused_and_nothing_is_written() {
         &bench.name,
         &source,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         Some(&cli),
     )
@@ -840,7 +840,7 @@ fn a_requirement_nothing_can_meet_stops_before_any_file_is_written() {
         "led.nsm",
         &tight,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         Some(&cli),
     )
@@ -870,7 +870,7 @@ fn a_board_with_no_process_is_refused_and_told_what_to_add() {
         "led.nsm",
         &source,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
     )
@@ -897,7 +897,7 @@ fn a_board_that_has_not_chosen_a_thickness_is_refused() {
         "led.nsm",
         &source,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
     )
@@ -913,7 +913,7 @@ fn each_board_of_a_system_gets_a_package_of_its_own_and_passes_the_design_rules(
         "two_boards.nsm",
         TWO_BOARDS,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         Some(&cli),
     )
@@ -953,9 +953,9 @@ fn a_route_budget_stops_fab_but_writes_the_incomplete_board_and_lists_the_connec
         let err = fab_with_options(
             "led.nsm",
             LED,
-            &netsmith_check::Loader::std(),
+            &netsmith_pipeline::Loader::new(),
             &dir,
-            &Catalogs::jlcpcb(),
+            &BuildPolicy::new(),
             &Libraries::standard(),
             None,
             &FabOptions {
@@ -1030,9 +1030,9 @@ fn fab_says_which_stage_it_is_in_so_that_a_long_run_is_not_silent() {
     let _ = fab_with_options(
         "led.nsm",
         LED,
-        &netsmith_check::Loader::std(),
+        &netsmith_pipeline::Loader::new(),
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
         &FabOptions {
@@ -1057,9 +1057,9 @@ fn an_offline_run_says_in_the_notes_that_stock_and_price_were_not_checked() {
         let made = fab_with_options(
             "led.nsm",
             LED,
-            &netsmith_check::Loader::std(),
+            &netsmith_pipeline::Loader::new(),
             &dir,
-            &Catalogs::jlcpcb(),
+            &BuildPolicy::new(),
             &Libraries::standard(),
             None,
             &FabOptions {
@@ -1100,13 +1100,13 @@ fn fab_with_physical(
     let made = fab_with_options(
         "outline_and_pours.nsm",
         OUTLINE_AND_POURS,
-        &netsmith_check::Loader::std().with_physical(
+        &netsmith_pipeline::Loader::new().with_physical(
             "outline_and_pours.nsm",
             "outline_and_pours.physical.nsm",
             physical,
         ),
         &dir.join("fab"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         Some(&cli),
         &FabOptions {
@@ -1242,9 +1242,9 @@ fn without_kicad_the_check_runs_and_the_files_are_the_same_bytes() {
         fab_with_options(
             "led.nsm",
             LED,
-            &netsmith_check::Loader::std(),
+            &netsmith_pipeline::Loader::new(),
             dir,
-            &Catalogs::jlcpcb(),
+            &BuildPolicy::new(),
             &Libraries::standard(),
             kicad,
             &FabOptions::default(),
@@ -1281,9 +1281,9 @@ fn cross_checked(name: &str, source: &str) {
     let made = fab_with_options(
         &format!("{name}.nsm"),
         source,
-        &netsmith_check::Loader::std(),
+        &netsmith_pipeline::Loader::new(),
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         Some(&cli),
         &FabOptions {
@@ -1323,9 +1323,9 @@ fn kicads_check_of_a_via_cluster_board_calls_the_extra_vias_dangling_as_warnings
     let made = fab_with_options(
         "buck_converter.nsm",
         BUCK_CONVERTER,
-        &netsmith_check::Loader::std(),
+        &netsmith_pipeline::Loader::new(),
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         Some(&cli),
         &FabOptions {
@@ -1375,7 +1375,7 @@ fn the_zones_of_one_net_that_overlap_on_a_layer_have_distinct_priorities() {
         "buck_converter.nsm",
         BUCK_CONVERTER,
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
     )
@@ -1417,9 +1417,9 @@ fn the_cross_check_without_kicad_runs_the_viewer_comparison_alone() {
     let made = fab_with_options(
         "led.nsm",
         LED,
-        &netsmith_check::Loader::std(),
+        &netsmith_pipeline::Loader::new(),
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
         &FabOptions {

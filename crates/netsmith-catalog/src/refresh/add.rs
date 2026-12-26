@@ -99,7 +99,7 @@ pub fn add(
             let text = match fs::read_to_string(path) {
                 Ok(text) => text,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    netsmith_solve::migrate::OFFERS_HEADER.to_string()
+                    netsmith_core::migrate::OFFERS_HEADER.to_string()
                 }
                 Err(e) => return Err(stopped(format!("{shown}: {e}"))),
             };
@@ -243,7 +243,7 @@ pub fn add(
     text.push_str(&cells.join(","));
     text.push('\n');
     // The offer: of the row's manufacturer when the row has one, as an offer must be.
-    let offer = netsmith_solve::migrate::MovedOffer {
+    let offer = netsmith_core::migrate::MovedOffer {
         supplier: "lcsc".into(),
         manufacturer: product.manufacturer.clone().filter(|_| maker_written),
         mpn: product.mpn.clone(),
@@ -274,7 +274,7 @@ pub fn add(
 }
 
 /// The line of an offers file for an offer `catalog add` made.
-fn offer_row(offer: &netsmith_solve::migrate::MovedOffer) -> String {
+fn offer_row(offer: &netsmith_core::migrate::MovedOffer) -> String {
     let fields = [
         offer.manufacturer.clone().unwrap_or_default(),
         offer.mpn.clone(),

@@ -1216,8 +1216,8 @@ impl Report {
 pub fn run(
     name: &str,
     text: &str,
-    loader: &netsmith_check::Loader,
-    catalogs: &netsmith_solve::Catalogs,
+    loader: &netsmith_pipeline::Loader,
+    policy: &netsmith_pipeline::BuildPolicy,
     libraries: &netsmith_pipeline::Libraries,
     layout: Option<&std::path::Path>,
     board: Option<&str>,
@@ -1226,7 +1226,7 @@ pub fn run(
         name,
         text,
         loader,
-        catalogs,
+        policy,
         libraries,
         layout,
         board,
@@ -1241,8 +1241,8 @@ pub fn run(
 fn run_with(
     name: &str,
     text: &str,
-    loader: &netsmith_check::Loader,
-    catalogs: &netsmith_solve::Catalogs,
+    loader: &netsmith_pipeline::Loader,
+    policy: &netsmith_pipeline::BuildPolicy,
     libraries: &netsmith_pipeline::Libraries,
     layout: Option<&std::path::Path>,
     board: Option<&str>,
@@ -1253,7 +1253,7 @@ fn run_with(
         name,
         text,
         loader,
-        catalogs,
+        policy,
         libraries,
         layout,
         false,
@@ -1261,11 +1261,9 @@ fn run_with(
         seeds,
         models,
         |built, board, found| {
-            let (sourcing, _) =
-                netsmith_pipeline::resolve::resolve_generics(&built.sourcing, catalogs);
             let mut scene = scene(built, board);
             scene.warnings.splice(0..0, found);
-            match report(built, &scene, &sourcing) {
+            match report(built, &scene, &built.sourcing) {
                 Ok(report) => Ok((report, scene)),
                 Err(e) => Err(format!("error: {}: {e}\n", built.label())),
             }
@@ -1279,13 +1277,13 @@ fn run_with(
 pub fn scene_of(
     name: &str,
     text: &str,
-    loader: &netsmith_check::Loader,
-    catalogs: &netsmith_solve::Catalogs,
+    loader: &netsmith_pipeline::Loader,
+    policy: &netsmith_pipeline::BuildPolicy,
     libraries: &netsmith_pipeline::Libraries,
     layout: Option<&std::path::Path>,
     board: Option<&str>,
 ) -> Result<Scene, String> {
-    scene_and_label(name, text, loader, catalogs, libraries, layout, board).map(|(scene, _)| scene)
+    scene_and_label(name, text, loader, policy, libraries, layout, board).map(|(scene, _)| scene)
 }
 
 /// [`scene_of`] with the board's label (its name, or `system/member`), which `view 3d` names its
@@ -1293,8 +1291,8 @@ pub fn scene_of(
 pub fn scene_and_label(
     name: &str,
     text: &str,
-    loader: &netsmith_check::Loader,
-    catalogs: &netsmith_solve::Catalogs,
+    loader: &netsmith_pipeline::Loader,
+    policy: &netsmith_pipeline::BuildPolicy,
     libraries: &netsmith_pipeline::Libraries,
     layout: Option<&std::path::Path>,
     board: Option<&str>,
@@ -1303,7 +1301,7 @@ pub fn scene_and_label(
         name,
         text,
         loader,
-        catalogs,
+        policy,
         libraries,
         layout,
         false,
@@ -1329,8 +1327,8 @@ pub struct Placed<'a> {
     /// The source file on disk: the files beside it (the schematic layout file) are found from it.
     pub source: &'a std::path::Path,
     pub text: &'a str,
-    pub loader: &'a netsmith_check::Loader,
-    pub catalogs: &'a netsmith_solve::Catalogs,
+    pub loader: &'a netsmith_pipeline::Loader,
+    pub policy: &'a netsmith_pipeline::BuildPolicy,
     pub libraries: &'a netsmith_pipeline::Libraries,
     /// The layout file beside the source (read if it exists). A board of a system defined in
     /// another file reads the one beside that file instead ([`Placed::layout_of`]).
@@ -1360,7 +1358,7 @@ impl Placed<'_> {
             self.name,
             self.text,
             self.loader,
-            self.catalogs,
+            self.policy,
             self.libraries,
             Some(&self.layout),
             self.board,
@@ -1386,7 +1384,7 @@ impl Placed<'_> {
             self.name,
             self.text,
             self.loader,
-            self.catalogs,
+            self.policy,
             self.libraries,
             Some(&self.layout),
             false,
@@ -1411,7 +1409,7 @@ impl Placed<'_> {
             self.name,
             self.text,
             self.loader,
-            self.catalogs,
+            self.policy,
             self.libraries,
             Some(layout),
             layout != self.layout,
@@ -1465,14 +1463,14 @@ impl Placed<'_> {
             self.name,
             self.text,
             self.loader,
-            self.catalogs,
+            self.policy,
             Some(self.libraries),
         )
         .map_err(|problems| netsmith_pipeline::render_problems(&problems))?;
         // The areas other members of a system cover (issue 1331), as `fab` adds them.
         crate::system_areas::add(
             &mut outcome.boards,
-            &outcome.systems,
+            &outcome.old.systems,
             self.loader,
             Some(&self.layout),
             self.libraries,
@@ -1488,7 +1486,7 @@ impl Placed<'_> {
         let (layout, _) =
             crate::layout::read_board(built, self.loader, &self.layout, &names).map_err(&fail)?;
         let mut options = netsmith_pcb::place_options(&built.design, layout.as_ref().map(|l| &l.0));
-        options.lines_warn = self.catalogs.constraints_warn();
+        options.lines_warn = self.policy.constraints_warn();
         let (board, absent) = make(
             &built.design,
             &self.libraries.mapping,
@@ -1516,14 +1514,14 @@ impl Placed<'_> {
             self.name,
             self.text,
             self.loader,
-            self.catalogs,
+            self.policy,
             Some(self.libraries),
         )
         .map_err(|problems| netsmith_pipeline::render_problems(&problems))?;
         // The areas other members of a system cover (issue 1331), as `fab` adds them.
         crate::system_areas::add(
             &mut outcome.boards,
-            &outcome.systems,
+            &outcome.old.systems,
             self.loader,
             Some(&self.layout),
             self.libraries,
@@ -1543,7 +1541,7 @@ impl Placed<'_> {
             self.name,
             self.text,
             self.loader,
-            self.catalogs,
+            self.policy,
             self.libraries,
             Some(&self.layout),
             false,
@@ -1596,12 +1594,11 @@ impl Placed<'_> {
     /// [`run`], or for the name of a system its system scene and report (ADR 0110), each member
     /// placed as `--board System/member` places it.
     pub fn run_any(&self) -> Result<Made, String> {
-        let catalogs = self.catalogs;
         picked(
             self.name,
             self.text,
             self.loader,
-            self.catalogs,
+            self.policy,
             self.libraries,
             Some(&self.layout),
             false,
@@ -1611,10 +1608,8 @@ impl Placed<'_> {
             self.seeds,
             self.models.as_ref(),
             |built, board, found, placing| {
-                let (sourcing, _) =
-                    netsmith_pipeline::resolve::resolve_generics(&built.sourcing, catalogs);
                 let scene = scene_with(built, board, found);
-                report(built, &scene, &sourcing)
+                report(built, &scene, &built.sourcing)
                     .map(|r| {
                         Made::Board(Box::new((r.with_placement(board.placed(), placing), scene)))
                     })
@@ -1624,10 +1619,8 @@ impl Placed<'_> {
                 let system = system_with(solved, members, found);
                 let mut reports = Vec::new();
                 for ((built, _), member) in members.iter().zip(&system.members) {
-                    let (sourcing, _) =
-                        netsmith_pipeline::resolve::resolve_generics(&built.sourcing, catalogs);
                     reports.push(
-                        report(built, &member.scene, &sourcing)
+                        report(built, &member.scene, &built.sourcing)
                             .map_err(|e| format!("error: {}: {e}\n", built.label()))?,
                     );
                 }
@@ -1644,7 +1637,7 @@ impl Placed<'_> {
             self.name,
             self.text,
             self.loader,
-            self.catalogs,
+            self.policy,
             self.libraries,
             Some(&self.layout),
             false,
@@ -1691,8 +1684,8 @@ pub enum AnyScene {
 fn placed<T>(
     name: &str,
     text: &str,
-    loader: &netsmith_check::Loader,
-    catalogs: &netsmith_solve::Catalogs,
+    loader: &netsmith_pipeline::Loader,
+    policy: &netsmith_pipeline::BuildPolicy,
     libraries: &netsmith_pipeline::Libraries,
     layout: Option<&std::path::Path>,
     // Whether `layout` is read as it is, for every board: a file a command was given, not the
@@ -1708,7 +1701,7 @@ fn placed<T>(
         name,
         text,
         loader,
-        catalogs,
+        policy,
         libraries,
         layout,
         exact,
@@ -1733,8 +1726,8 @@ fn placed<T>(
 fn picked<T>(
     name: &str,
     text: &str,
-    loader: &netsmith_check::Loader,
-    catalogs: &netsmith_solve::Catalogs,
+    loader: &netsmith_pipeline::Loader,
+    policy: &netsmith_pipeline::BuildPolicy,
     libraries: &netsmith_pipeline::Libraries,
     layout: Option<&std::path::Path>,
     // Whether `layout` is read as it is, for every board: a file a command was given, not the
@@ -1752,9 +1745,8 @@ fn picked<T>(
         &BTreeMap<String, Vec<String>>,
     ) -> T,
 ) -> Result<T, String> {
-    let mut outcome =
-        netsmith_pipeline::outcome_with(name, text, loader, catalogs, Some(libraries))
-            .map_err(|problems| netsmith_pipeline::render_problems(&problems))?;
+    let mut outcome = netsmith_pipeline::outcome_with(name, text, loader, policy, Some(libraries))
+        .map_err(|problems| netsmith_pipeline::render_problems(&problems))?;
     // The parts the mapping has no row for are drawn from the package table, as `fab` maps
     // them (`reset::add_packages`).
     let mapped = netsmith_pipeline::reset::add_packages(
@@ -1775,7 +1767,7 @@ fn picked<T>(
     // The areas other members of a system cover (issue 1331), as `fab` adds them.
     crate::system_areas::add(
         &mut outcome.boards,
-        &outcome.systems,
+        &outcome.old.systems,
         loader,
         layout,
         libraries,
@@ -1806,7 +1798,7 @@ fn picked<T>(
         .collect();
     let mut labels: Vec<String> = outcome.boards.iter().map(Built::label).collect();
     if systems {
-        labels.extend(outcome.systems.iter().map(|s| s.name.clone()));
+        labels.extend(outcome.old.systems.iter().map(|s| s.name.clone()));
     }
     // Each board's own table: a board of a system defined in another file reads the layout
     // file beside that file (issue #1327); what is said of it goes with the board's warnings.
@@ -1835,7 +1827,7 @@ fn picked<T>(
                     &built.design,
                     layout,
                     libraries,
-                    catalogs.constraints_warn(),
+                    policy.constraints_warn(),
                     seeds,
                     cache.as_ref(),
                 )
@@ -1869,7 +1861,7 @@ fn picked<T>(
                         &built.design,
                         layout,
                         libraries,
-                        catalogs.constraints_warn(),
+                        policy.constraints_warn(),
                         &e,
                     )
                 })
@@ -1891,7 +1883,7 @@ fn picked<T>(
     };
     if systems
         && let Some(want) = want
-        && let Some(solved) = outcome.systems.iter().find(|s| s.name == want)
+        && let Some(solved) = outcome.old.systems.iter().find(|s| s.name == want)
     {
         let members = crate::system3d::members(solved, &outcome.boards);
         let mut placed = Vec::new();

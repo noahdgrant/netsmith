@@ -806,7 +806,7 @@ pub fn run_kicad(board: &Routed, routed: bool, say: &Say) -> KicadResult {
 
 #[cfg(test)]
 mod tests {
-    use netsmith_solve::Catalogs;
+    use netsmith_pipeline::BuildPolicy;
 
     use super::*;
 
@@ -820,8 +820,8 @@ mod tests {
         let built = netsmith_pipeline::build_with(
             &path,
             &std::fs::read_to_string(&path).unwrap(),
-            &netsmith_check::Loader::std(),
-            &Catalogs::sample(),
+            &netsmith_pipeline::Loader::new(),
+            &BuildPolicy::new(),
             &libraries,
         )
         .unwrap();

@@ -11,9 +11,9 @@
 
 use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_fab::KicadCliExe;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 use std::fs;
 use std::path::PathBuf;
@@ -33,7 +33,7 @@ fn fab_example(
 ) -> (TempDir, Result<Vec<netsmith_fabricate::fab::Fabricated>, String>) {
     let dir = TempDir::unused(&format!("fab-test-{name}"));
     let libraries = Libraries::for_project(Some(&project())).unwrap_or_else(|e| panic!("{e}"));
-    let mut loader = Loader::std().with_physical(
+    let mut loader = Loader::new().with_physical(
         "enclosure_sensor.nsm",
         "enclosure_sensor.physical.nsm",
         physical,
@@ -50,7 +50,7 @@ fn fab_example(
         CIRCUIT,
         &loader,
         &dir.join("fab"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
         None,
         &FabOptions::default(),

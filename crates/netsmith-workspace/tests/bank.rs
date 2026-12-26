@@ -10,7 +10,7 @@ use netsmith_workspace::Workspace;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
 use netsmith_fabricate::project::{Project, Target};
 use netsmith_fabricate::refresh::Network;
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_editor::Backend;
 use netsmith_fab::KicadCliExe;
 
@@ -76,15 +76,15 @@ fn fab_writes_every_capacitor_of_the_bank_and_passes_its_own_design_rules_check(
     };
     let root = project("fab");
     let project = Project::load(root.path()).unwrap();
-    let catalogs = project.catalogs().unwrap();
+    let policy = project.policy().unwrap();
     let out = TempDir::unused("bank-fab-out");
     let made = fab_with_options(
         "main.nsm",
         BOARD,
-        &Loader::std(),
+        &Loader::new(),
         &out.path().join("fab"),
-        &catalogs,
-        &packaged(&catalogs),
+        &policy,
+        &packaged(&policy),
         Some(&cli),
         &FabOptions::default(),
     )
@@ -137,7 +137,7 @@ fn a_requirement_on_the_banks_part_is_checked_for_every_capacitor_and_names_the_
     };
     let root = project("physical");
     let project = Project::load(root.path()).unwrap();
-    let catalogs = project.catalogs().unwrap();
+    let policy = project.policy().unwrap();
     let out = TempDir::unused("bank-physical-out");
     let run = |layout: Option<&str>| {
         let layout_file = out.join("source").join("banked.pcb.toml");
@@ -148,10 +148,10 @@ fn a_requirement_on_the_banks_part_is_checked_for_every_capacitor_and_names_the_
         fab_with_options(
             "main.nsm",
             BOARD,
-            &Loader::std().with_physical("main.nsm", "main.physical.nsm", PHYSICAL),
+            &Loader::new().with_physical("main.nsm", "main.physical.nsm", PHYSICAL),
             &out.path().join("fab"),
-            &catalogs,
-            &packaged(&catalogs),
+            &policy,
+            &packaged(&policy),
             Some(&cli),
             &FabOptions {
                 layout: layout.map(|_| layout_file),
@@ -199,10 +199,10 @@ static SAID: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 /// The standard libraries with the package table's rows for [`BOARD`]'s parts, as
 /// `netsmith board fab` reads them: the board is built once with no library to know them.
-fn packaged(catalogs: &netsmith_solve::Catalogs) -> Libraries {
+fn packaged(policy: &netsmith_pipeline::BuildPolicy) -> Libraries {
     let mut libraries = Libraries::standard();
     let outcome =
-        netsmith_pipeline::outcome_with("main.nsm", BOARD, &Loader::std(), catalogs, None).unwrap();
+        netsmith_pipeline::outcome_with("main.nsm", BOARD, &Loader::new(), policy, None).unwrap();
     libraries.mapping = netsmith_pipeline::reset::add_packages(
         &libraries.mapping,
         outcome.boards.iter().map(|b| &b.design),

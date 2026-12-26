@@ -6,11 +6,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use netsmith_check::Loader;
 use netsmith_pipeline::pick_lock::{Numbering, Parts, Refresh};
 use netsmith_pipeline::reset::{self, Settings, lock};
-use netsmith_pipeline::{Language, Libraries, outcome_in, render_problems};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::{BuildPolicy, Libraries, Loader, outcome_in, render_problems};
 use netsmith_testkit::TempDir;
 
 use crate::common::each_port;
@@ -94,7 +92,7 @@ fn with_old_lock(dir: &TempDir, port: &str) -> (PathBuf, String) {
 fn refreshed(source: &Path, parts: &Parts, libraries: Option<&Libraries>) -> Refresh {
     let text = fs::read_to_string(source).unwrap();
     let name = source.display().to_string();
-    let mut loader = Loader::std();
+    let mut loader = Loader::new();
     loader.attach_path(&name, source);
     lock::refresh(
         &lock::Source {
@@ -102,7 +100,7 @@ fn refreshed(source: &Path, parts: &Parts, libraries: Option<&Libraries>) -> Ref
             name: &name,
             text: &text,
             loader: &loader,
-            catalogs: &Catalogs::jlcpcb(),
+            policy: &BuildPolicy::new(),
         },
         parts,
         Numbering::Keep,
@@ -157,14 +155,14 @@ fn a_converted_lock_is_current_and_an_old_one_is_refused() {
     assert!(refused.contains("`netsmith project lock --update`"), "{refused}");
     let text = fs::read_to_string(&source).unwrap();
     let name = source.display().to_string();
-    let mut loader = Loader::std();
+    let mut loader = Loader::new();
     loader.attach_path(&name, &source);
     let built = outcome_in(
-        &Language::Reset(Box::default()),
+        &Default::default(),
         &name,
         &text,
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         None,
         &|_| {},
     )

@@ -325,7 +325,7 @@ impl Workspace {
             let unsaved = HashMap::from([(path.clone(), out.clone())]);
             let loader = self
                 .target()
-                .loader_with(&unsaved)
+                .old_loader_with(&unsaved)
                 .map_err(ApiError::internal)?;
             let source_text = fs::read_to_string(&source)
                 .map_err(|e| ApiError::internal(format!("{}: {e}", data.file)))?;

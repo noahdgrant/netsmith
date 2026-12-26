@@ -8,9 +8,9 @@ use std::fs;
 
 use netsmith_fabricate::fab::{FabOptions, Fabricated, fab_with_options};
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_fab::KicadCliExe;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const BOARD: &str = "\
 import std::parts::connector::Header1x2
@@ -63,7 +63,7 @@ fn fab(
     name: &str,
     physical: &str,
     layout: &str,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
 ) -> (TempDir, Result<Vec<Fabricated>, String>) {
     let dir = TempDir::unused(&format!("row-test-{name}"));
     let file = dir.join("source").join("widget.pcb.toml");
@@ -74,9 +74,9 @@ fn fab(
     let made = fab_with_options(
         "widget.nsm",
         BOARD,
-        &Loader::std().with_physical("widget.nsm", "widget.physical.nsm", physical),
+        &Loader::new().with_physical("widget.nsm", "widget.physical.nsm", physical),
         &dir.join("fab"),
-        catalogs,
+        policy,
         &Libraries::standard(),
         None,
         &FabOptions {
@@ -92,7 +92,7 @@ fn the_placer_holds_a_row_and_the_package_counts_each_pair() {
     if !have_libraries() {
         return;
     }
-    let (_dir, made) = fab("met", PHYSICAL, "", &Catalogs::jlcpcb());
+    let (_dir, made) = fab("met", PHYSICAL, "", &BuildPolicy::new());
     let made = made.unwrap_or_else(|e| panic!("{e}"));
     let notes = &made[0].notes;
     // Eleven pairs of neighbours, a pitch and a common line each.
@@ -111,7 +111,7 @@ fn a_pad_moved_by_hand_is_a_finding_with_the_row_s_line_and_the_two_neighbours()
     // The layout file's place wins over the placer, and the check measures it: `tp7` is 2 mm
     // too far from `tp6`, and each is off the common line of its neighbours.
     let moved = "version = 1\n[Widget.parts.\"pads.tp6\"]\nat = [30.0, 20.0]\n[Widget.parts.\"pads.tp7\"]\nat = [37.0, 20.0]\n";
-    let (_dir, made) = fab("moved", PHYSICAL, moved, &Catalogs::jlcpcb());
+    let (_dir, made) = fab("moved", PHYSICAL, moved, &BuildPolicy::new());
     let e = made.expect_err("tp7 is 7 mm from tp6");
     assert!(
         e.contains("error [constraint] constraint pads.tp7.place.x - pads.tp6.place.x (widget.physical.nsm:11) is violated")
@@ -130,12 +130,12 @@ fn parts_are_numbered_in_natural_order_so_the_names_and_the_labels_agree() {
     if netsmith_kicad::skip_without_kicad_libraries() {
         return;
     }
-    let loader = Loader::std().with_physical("widget.nsm", "widget.physical.nsm", PHYSICAL);
+    let loader = Loader::new().with_physical("widget.nsm", "widget.physical.nsm", PHYSICAL);
     let built = build_with(
         "widget.nsm",
         BOARD,
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
     )
     .unwrap_or_else(|e| panic!("{e}"));

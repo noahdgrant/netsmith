@@ -72,7 +72,7 @@ pub fn to_value(built: &Built) -> Value {
     json!({
         "board": built.label(),
         "members": members(&trace.model),
-        "picks": picks(&built.picks, &trace.model, &trace.sources),
+        "picks": picks(&built.old.picks, &trace.model, &trace.sources),
         "pin_budgets": serde_json::to_value(crate::pin_budget::of(built))
             .expect("a pin budget always serialises to JSON"),
     })

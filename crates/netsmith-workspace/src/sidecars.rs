@@ -130,7 +130,7 @@ pub(super) fn lock_info(
         });
     }
     let text = std::fs::read_to_string(&source.path).ok()?;
-    let (loader, catalogs) = (target.loader().ok()?, target.catalogs().ok()?);
+    let (loader, policy) = (target.loader().ok()?, target.policy().ok()?);
     // The footprint libraries, as `project lock --check` reads them, so that a footprint that
     // changed is told here too (issue #1683); a project whose libraries cannot be read keeps the
     // footprints its lock records.
@@ -147,7 +147,7 @@ pub(super) fn lock_info(
                 name,
                 text: &text,
                 loader: &loader,
-                catalogs: &catalogs,
+                policy: &policy,
             },
             parts,
             numbering,
@@ -159,7 +159,7 @@ pub(super) fn lock_info(
             name,
             &text,
             &loader,
-            &catalogs,
+            &policy,
             parts,
             numbering,
             libraries.as_ref(),

@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use netsmith_solve::parse_csv;
+use netsmith_core::csv::parse_csv;
 
 use super::cache::price_breaks;
 use super::{Channel, PartKey, Quote, SupplyError, SupplyProvider};

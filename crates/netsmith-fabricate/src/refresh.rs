@@ -70,8 +70,8 @@ pub fn resolve_targets(cwd: &Path, paths: &[PathBuf]) -> Result<Targets, String>
         };
         for target in found {
             // `jlcpcb.csv` is an offers file, refused with what to do when it is read.
-            if netsmith_solve::offers::is_supplier(&target.catalog)
-                || target.catalog == netsmith_solve::offers::MERGED_INTO_LCSC
+            if netsmith_core::offers::is_supplier(&target.catalog)
+                || target.catalog == netsmith_core::offers::MERGED_INTO_LCSC
             {
                 targets.offers.push(target);
             } else {
@@ -89,7 +89,7 @@ pub fn resolve_targets(cwd: &Path, paths: &[PathBuf]) -> Result<Targets, String>
             [f.parent(), f.parent().and_then(Path::parent)]
                 .into_iter()
                 .flatten()
-                .map(|p| p.join(netsmith_solve::offers::FOLDER))
+                .map(|p| p.join(netsmith_core::offers::FOLDER))
                 .find(|p| p.is_dir())
         });
         if let Some(dir) = near {

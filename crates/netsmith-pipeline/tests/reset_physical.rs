@@ -5,9 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use netsmith_check::Loader;
-use netsmith_pipeline::{Language, Outcome, outcome_in, render_problems};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::{BuildPolicy, Loader, Outcome, legacy, outcome_in, render_problems};
 use netsmith_testkit::TempDir;
 
 fn root() -> PathBuf {
@@ -25,11 +23,11 @@ fn built(path: &Path) -> Result<Outcome, String> {
     let text = fs::read_to_string(path).expect("the source reads");
     let name = path.display().to_string();
     outcome_in(
-        &Language::Reset(Box::default()),
+        &Default::default(),
         &name,
         &text,
-        &Loader::std(),
-        &Catalogs::default(),
+        &Loader::new(),
+        &BuildPolicy::new(),
         None,
         &|_| {},
     )
@@ -180,14 +178,12 @@ fn the_bridge_reads_the_panel_the_old_road_builds() {
     let port = root().join("examples/led_panel.nsm");
     let new = built(&port).unwrap_or_else(|e| panic!("{e}"));
     // The example from before the switch.
-    let old = outcome_in(
-        &Language::Old,
+    let old = legacy::outcome_with(
         "led_panel.nsm",
         include_str!("fixtures/old-examples/led_panel.nsm"),
-        &Loader::std(),
-        &Catalogs::jlcpcb(),
+        &netsmith_check::Loader::std(),
+        &netsmith_solve::Catalogs::jlcpcb(),
         None,
-        &|_| {},
     )
     .unwrap_or_else(|p| panic!("{}", render_problems(&p)));
     assert_eq!(old.panels.len(), 1);

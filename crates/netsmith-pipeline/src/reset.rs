@@ -3,9 +3,10 @@
 //! `netsmith-resolve` and `netsmith-realize`, and handed on as the [`Outcome`] the old road
 //! makes, so that everything after the design stage reads it unchanged.
 //!
-//! - **The road** is the default ([`crate::Language::default`]): a call takes the old one only
-//!   by [`crate::Language::Old`] ([`crate::outcome_in`], [`crate::legacy`]), which only the
-//!   old road's own tests do. It goes when the old road goes.
+//! - **The road** is the default ([`crate::outcome_in`]): a call takes the old one only by
+//!   [`crate::legacy`], which only the old road's own tests and branches do. It goes when the
+//!   old road goes. What it reads besides the file is a [`crate::Loader`] and a
+//!   [`crate::BuildPolicy`].
 //! - **Its std** is `std/`, loaded as `std` with its catalogs `std/catalogs`, embedded in the
 //!   binary by `build.rs` ([`std_sources`]). `NETSMITH_RESET_STD` names a checkout to read it
 //!   from instead ([`std_set`]), for the tests.
@@ -369,7 +370,7 @@ fn add_project(set: &mut SourceSet, root: &Path) -> Result<(), String> {
 /// The modules of `loader` that are not std's, as the reset road holds them ([`HeldModules`]):
 /// a project's files as the caller read them (an editor's unsaved text), and its
 /// dependencies', those by `git` among them.
-pub fn held_of(loader: &netsmith_check::Loader) -> HeldModules {
+pub fn held_of(loader: &crate::Loader) -> HeldModules {
     loader
         .modules()
         .into_iter()
@@ -677,13 +678,13 @@ pub struct Road<'a> {
 /// The reset road for `name` (with `text`, on disk where `loader` says, else at `name`), as
 /// [`crate::outcome_in`] takes it: the std of [`std_sources`], the files of [`sources_with`] with the project's
 /// modules as `loader` holds them ([`held_of`]), the lock beside the file, and what the
-/// project's manifest says of the build as `catalogs` carries it: the supply channels in its
+/// project's manifest says of the build as `policy` carries it: the supply channels in its
 /// order, and the warnings made errors (`guidelines = "error"` or `--strict`).
 pub fn outcome_at(
     name: &str,
     text: &str,
-    loader: &netsmith_check::Loader,
-    catalogs: &netsmith_solve::Catalogs,
+    loader: &crate::Loader,
+    policy: &crate::BuildPolicy,
     settings: &Settings,
     libraries: Option<&Libraries>,
     observe: &dyn Fn(Step<'_>),
@@ -706,7 +707,7 @@ pub fn outcome_at(
         name,
         text,
         loader,
-        catalogs,
+        policy,
         settings,
         lock.as_ref(),
         libraries,
@@ -720,8 +721,8 @@ pub fn outcome_at(
 pub fn outcome_locked(
     name: &str,
     text: &str,
-    loader: &netsmith_check::Loader,
-    catalogs: &netsmith_solve::Catalogs,
+    loader: &crate::Loader,
+    policy: &crate::BuildPolicy,
     settings: &Settings,
     lock: Option<&SourceLock>,
     libraries: Option<&Libraries>,
@@ -739,7 +740,7 @@ pub fn outcome_locked(
         .map_or_else(|| PathBuf::from(name), Path::to_path_buf);
     let std = std_sources().map_err(general)?;
     let (sources, module) = sources_with(&path, text, std, &held_of(loader)).map_err(general)?;
-    let prefs = preferences(catalogs);
+    let prefs = preferences(policy);
     let physical = physical_of(name, &path, loader).map_err(|errors| {
         errors
             .into_iter()
@@ -761,14 +762,14 @@ pub fn outcome_locked(
     )
 }
 
-/// What the project's manifest says of a resolve, as `catalogs` carries it: the supply channels
+/// What the project's manifest says of a resolve, as `policy` carries it: the supply channels
 /// in its order, and the warnings made errors (`guidelines = "error"` or `--strict`). The
 /// editor's swap resolves again with it.
-pub fn preferences(catalogs: &netsmith_solve::Catalogs) -> Preferences {
+pub fn preferences(policy: &crate::BuildPolicy) -> Preferences {
     // The default channels are no list of the project's: the solver's own order stands.
-    let channels = catalogs.channels();
+    let channels = policy.channels();
     Preferences {
-        warnings: if catalogs.strict_guidelines() {
+        warnings: if policy.strict_guidelines() {
             WarningLevel::Error
         } else {
             WarningLevel::Report
@@ -793,7 +794,7 @@ pub fn preferences(catalogs: &netsmith_solve::Catalogs) -> Preferences {
 fn physical_of(
     name: &str,
     path: &Path,
-    loader: &netsmith_check::Loader,
+    loader: &crate::Loader,
 ) -> Result<Option<physical::Physical>, Vec<String>> {
     let file = match loader.physical_of(name) {
         Some((file, text)) => physical::File {
@@ -804,7 +805,7 @@ fn physical_of(
             let beside = path.with_extension("physical.nsm");
             match std::fs::read_to_string(&beside) {
                 Ok(text) => physical::File {
-                    name: netsmith_check::physical_file_name(name),
+                    name: netsmith_core::physical_file_name(name),
                     text,
                 },
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -1107,12 +1108,9 @@ pub fn outcome_with(
     }
     Ok(Outcome {
         boards,
-        systems: Vec::new(),
         panels,
-        lock: netsmith_solve::PickLock::new(""),
-        hand_picks: crate::pick_lock::HandPickNotes::new(),
-        pins: Default::default(),
         reset_lock: Some(lock),
+        old: crate::OldOutcome::default(),
     })
 }
 

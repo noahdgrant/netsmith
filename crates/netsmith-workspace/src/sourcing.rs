@@ -12,16 +12,22 @@ use netsmith_solve::Catalogs;
 
 use super::analysis::BoardData;
 use netsmith_catalog::refresh;
-use netsmith_catalog::resolve::resolve_generics;
+use netsmith_catalog::resolve::{Unresolved, resolve_generics};
 use netsmith_catalog::supply::{Channel, Lookup, PartKey, Quote, Supply};
+use netsmith_core::Sourced;
+use netsmith_pipeline::BuildPolicy;
 
 /// What the note of the bill of materials says of a run with `--offline` (issue #803).
 pub const OFFLINE_NOTE: &str = "Offline (--offline): no supplier was asked, so stock and price are not checked now; a price shown is an answer kept earlier or the project's own file, with the day it was read.";
 
-/// Parts that are the same kind, value, package and number go on one line.
+/// Parts that are the same kind, value, package and number go on one line. `old` is the old
+/// road's catalogs, for a board the old road built: its generic parts are resolved against them,
+/// and a catalog row's own price and stock cells are the last resort for a price. The
+/// language's road resolves every part before the design, and its catalogs have no such cells.
 pub fn bom(
     data: &BoardData,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
+    old: Option<&Catalogs>,
     supply: &Supply,
     today: &str,
     own_catalogs: Vec<String>,
@@ -29,7 +35,7 @@ pub fn bom(
     let built = &data.built;
     let libraries = data.libraries()?;
     let mut lines: Vec<BomLine> = Vec::new();
-    let (sourcing, unresolved) = resolve_generics(&built.sourcing, catalogs);
+    let (sourcing, unresolved) = resolved(&built.sourcing, old);
     // A part with `.assembly` `none` is on no bill of materials, unless it is a part that is
     // not fitted (issue #1273), which is a `DNP` line.
     for (part, source) in built
@@ -116,7 +122,7 @@ pub fn bom(
                     unresolved: unresolved
                         .iter()
                         .find(|u| u.refdes == part.refdes)
-                        .map(|u| u.checked(&built.rechecks, catalogs)),
+                        .and_then(|u| Some(u.checked(&built.old.rechecks, old?))),
                     hand_solder: source.assembly == Assembly::Hand,
                     consigned,
                     via,
@@ -126,7 +132,7 @@ pub fn bom(
     }
     for line in &mut lines {
         line.designators.sort_by_key(|d| designator_key(d));
-        price(line, catalogs, supply, today);
+        price(line, old, supply, today);
     }
     lines.sort_by_key(|l| designator_key(&l.designators[0]));
     let dnp: std::collections::HashSet<&str> = built
@@ -172,7 +178,7 @@ pub fn bom(
     let mut not_fitted = not_fitted;
     not_fitted.extend(alternate_lines(
         data,
-        catalogs,
+        old,
         supply,
         today,
         &libraries.mapping,
@@ -186,20 +192,20 @@ pub fn bom(
         note,
         stale_after_days: refresh::STALE_DAYS,
         catalogs: own_catalogs,
-        swaps: swaps(data, catalogs),
+        swaps: swaps(data, policy),
     })
 }
 
 /// The designators whose part has rows near its pick, which the swap offers, on the reset road
 /// (#1864); none on the old road, where the swap is the unresolved lines'.
-fn swaps(data: &BoardData, catalogs: &Catalogs) -> Vec<String> {
+fn swaps(data: &BoardData, policy: &BuildPolicy) -> Vec<String> {
     let Some(trace) = data.built.trace.reset() else {
         return Vec::new();
     };
     let resolved = &trace.resolved;
     let project = netsmith_resolve::Project {
         checked: &trace.checked,
-        prefs: netsmith_pipeline::reset::preferences(catalogs),
+        prefs: netsmith_pipeline::reset::preferences(policy),
         lock: Some(&resolved.lock),
         locked: false,
     };
@@ -224,7 +230,7 @@ fn swaps(data: &BoardData, catalogs: &Catalogs) -> Vec<String> {
 /// the designator of the part it may take the place of, with what its sourcing says.
 fn alternate_lines(
     data: &BoardData,
-    catalogs: &Catalogs,
+    old: Option<&Catalogs>,
     supply: &Supply,
     today: &str,
     mapping: &netsmith_kicad::Mapping,
@@ -235,7 +241,7 @@ fn alternate_lines(
         .iter()
         .map(|a| a.sourcing.clone())
         .collect();
-    let (sourcing, unresolved) = resolve_generics(&sourcing, catalogs);
+    let (sourcing, unresolved) = resolved(&sourcing, old);
     let mut lines: Vec<BomLine> = built
         .alternates
         .iter()
@@ -274,12 +280,12 @@ fn alternate_lines(
                 unresolved: unresolved
                     .iter()
                     .find(|u| u.refdes == source.refdes)
-                    .map(|u| u.checked(&built.rechecks, catalogs)),
+                    .and_then(|u| Some(u.checked(&built.old.rechecks, old?))),
                 hand_solder: source.assembly == Assembly::Hand,
                 consigned: source.assembly == Assembly::Consigned,
                 via: None,
             };
-            price(&mut line, catalogs, supply, today);
+            price(&mut line, old, supply, today);
             line
         })
         .collect();
@@ -287,10 +293,19 @@ fn alternate_lines(
     lines
 }
 
+/// `sourcing` with its generic parts resolved against the old road's catalogs, and the ones no row
+/// stands for; with none (a board of the language's road) it is resolved already.
+fn resolved(sourcing: &[Sourced], old: Option<&Catalogs>) -> (Vec<Sourced>, Vec<Unresolved>) {
+    match old {
+        Some(catalogs) => resolve_generics(sourcing, catalogs),
+        None => (sourcing.to_vec(), Vec::new()),
+    }
+}
+
 /// Fill in a line's price, stock and the day they were read from the provider; if it has
 /// nothing, from the catalog row's own cells; and if that has nothing, say they are unknown
 /// and why.
-fn price(line: &mut BomLine, catalogs: &Catalogs, supply: &Supply, today: &str) {
+fn price(line: &mut BomLine, old: Option<&Catalogs>, supply: &Supply, today: &str) {
     // A made-up part (no number) has nothing to look up and shows nothing.
     let Some(lcsc) = line.sku.clone() else {
         return;
@@ -320,7 +335,7 @@ fn price(line: &mut BomLine, catalogs: &Catalogs, supply: &Supply, today: &str) 
         Lookup::Unknown(why) => why,
     };
     // The cells of the catalog row, entered by hand, are the last resort.
-    if let Some(record) = catalogs.supplier(&lcsc)
+    if let Some(record) = old.and_then(|catalogs| catalogs.supplier(&lcsc))
         && (record.unit_price_usd.is_some() || record.stock.is_some())
     {
         line.unit_usd = record.unit_price_usd;

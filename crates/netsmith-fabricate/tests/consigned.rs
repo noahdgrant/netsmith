@@ -4,8 +4,8 @@
 
 use netsmith_fabricate::fab::fab;
 use netsmith_pipeline::{Libraries, build, outcome_with};
-use netsmith_check::Loader;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::Loader;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 use std::fs;
 
@@ -64,7 +64,7 @@ fn a_part_the_board_marks_consigned_is_assembled_by_the_board_house_with_no_numb
         ".a.assembly &= .assembly_mode\n    .b.assembly &= AssemblyMode::Hand\n",
     );
     let bench = bench();
-    let outcome = outcome_with(&bench.name, &src, &Loader::std(), &Catalogs::jlcpcb(), None)
+    let outcome = outcome_with(&bench.name, &src, &Loader::new(), &BuildPolicy::new(), None)
         .unwrap_or_else(|e| panic!("{}", netsmith_pipeline::render_problems(&e)));
     let b = &outcome.boards[0];
     let consigned: Vec<_> = b
@@ -91,7 +91,7 @@ fn the_report_prints_a_consigned_part_as_consigned() {
         ".a.assembly &= .assembly_mode\n    .b.assembly &= AssemblyMode::Hand\n",
     );
     let bench = bench();
-    let boards = build(&bench.name, &src, &Catalogs::jlcpcb()).unwrap_or_else(|e| panic!("{e}"));
+    let boards = build(&bench.name, &src, &BuildPolicy::new()).unwrap_or_else(|e| panic!("{e}"));
     let line = boards[0]
         .report
         .lines()
@@ -109,7 +109,7 @@ fn run(source: &str, dir: &std::path::Path) -> Result<Vec<netsmith_fabricate::fa
         &bench.name,
         source,
         dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
     )

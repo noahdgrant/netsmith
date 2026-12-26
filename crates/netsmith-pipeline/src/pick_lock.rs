@@ -185,34 +185,25 @@ pub fn read(file: &Path) -> Result<Option<PickLock>, String> {
     parse(&text, &name).map(Some)
 }
 
-/// The catalogs to solve one source file with, and what to do with its lock afterwards: the
-/// catalogs hold the parts to the rows of the lock, when it exists. `None` when it does not. A
-/// picks file beside the source is an error that says how to move it into the source (ADR 0122).
-/// With `applies` false (the project's `lock` key leaves this source out) the file is not read:
-/// no catalogs, and a [`Use`] that [`settle`] does nothing with.
+/// What to do with the lock of one source file after its build. A picks file beside the source
+/// is an error that says how to move it into the source (ADR 0122). With `applies` false (the
+/// project's `lock` key leaves this source out) the file is not read: a [`Use`] that [`settle`]
+/// does nothing with.
 ///
 /// Nothing is held: the road reads the lock beside the source itself. It is read here once, so
 /// a lock of the old format stops the command with how to convert it. The old road's reader is
 /// [`old_open`].
-pub fn open(
-    source: &Path,
-    _catalogs: &Catalogs,
-    locked: bool,
-    applies: bool,
-) -> Result<(Option<Catalogs>, Use), String> {
+pub fn open(source: &Path, locked: bool, applies: bool) -> Result<Use, String> {
     crate::picks::refuse(source)?;
     let file = lock_path(source);
     if applies {
         crate::reset::read_lock_beside(source).map_err(|e| format!("error: {e}"))?;
     }
-    Ok((
-        None,
-        Use {
-            file,
-            locked,
-            off: !applies,
-        },
-    ))
+    Ok(Use {
+        file,
+        locked,
+        off: !applies,
+    })
 }
 
 /// [`open`] on the old road, for the old road's own tests until it is deleted.
@@ -1107,16 +1098,16 @@ impl Parts {
 /// twice: held to the rows of its lock file as it is, to say what no longer holds, and then
 /// with no lock, to find the rows the solver picks now. Writes nothing, and reads no KiCad
 /// library, so the footprints the lock records are kept as they are ([`refresh_with`] reads
-/// them). `catalogs` must hold no pick lock. An error is the message to print: the file
+/// them). An error is the message to print: the file
 /// cannot be read or is not a lock, or the source does not build even with no lock.
 pub fn refresh(
     source: &Path,
     name: &str,
     text: &str,
-    loader: &Loader,
-    catalogs: &Catalogs,
+    loader: &crate::Loader,
+    policy: &crate::BuildPolicy,
 ) -> Result<Refresh, String> {
-    refresh_parts(source, name, text, loader, catalogs, &Parts::All)
+    refresh_parts(source, name, text, loader, policy, &Parts::All)
 }
 
 /// [`refresh`] with only some parts taking a new pick. The parts that do not are held to the row
@@ -1131,8 +1122,8 @@ pub fn refresh_parts(
     source: &Path,
     name: &str,
     text: &str,
-    loader: &Loader,
-    catalogs: &Catalogs,
+    loader: &crate::Loader,
+    policy: &crate::BuildPolicy,
     parts: &Parts,
 ) -> Result<Refresh, String> {
     refresh_with(
@@ -1140,7 +1131,7 @@ pub fn refresh_parts(
         name,
         text,
         loader,
-        catalogs,
+        policy,
         parts,
         Numbering::Keep,
         None,
@@ -1169,8 +1160,8 @@ pub fn refresh_with(
     source: &Path,
     name: &str,
     text: &str,
-    loader: &Loader,
-    catalogs: &Catalogs,
+    loader: &crate::Loader,
+    policy: &crate::BuildPolicy,
     parts: &Parts,
     numbering: Numbering,
     libraries: Option<&Libraries>,
@@ -1181,7 +1172,7 @@ pub fn refresh_with(
             name,
             text,
             loader,
-            catalogs,
+            policy,
         },
         parts,
         numbering,
@@ -1287,8 +1278,8 @@ pub fn old_refresh_with(
             outcome
         }
     };
-    let mut now = outcome.lock;
-    let hand_picks = outcome.hand_picks;
+    let mut now = outcome.old.lock;
+    let hand_picks = outcome.old.hand_picks;
     // The footprints as `build` reads them; a run that reads none keeps the lock's.
     now.footprints = match libraries {
         Some(libraries) => footprints_of(&outcome.boards, libraries)?,
@@ -1672,11 +1663,7 @@ pub fn settle(using: &Use, old: Option<&PickLock>, new: &PickLock) -> Result<Set
 /// [`settle`] for the outcome of a build, on its road: on the reset road the new lock is
 /// settled (`crate::reset::settle_lock_file`), written when there is none and refused with
 /// `--locked` when it is missing or would change.
-pub fn settle_built(
-    using: &Use,
-    old: Option<&PickLock>,
-    outcome: &crate::Outcome,
-) -> Result<Settled, String> {
+pub fn settle_built(using: &Use, outcome: &crate::Outcome) -> Result<Settled, String> {
     match &outcome.reset_lock {
         Some(_) if using.off => Ok(Settled::default()),
         Some(lock) => {
@@ -1685,7 +1672,7 @@ pub fn settle_built(
                 notes: s.notes,
             })
         }
-        None => settle(using, old, &outcome.lock),
+        None => settle(using, None, &outcome.old.lock),
     }
 }
 

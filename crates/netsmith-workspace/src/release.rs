@@ -39,16 +39,16 @@ impl Workspace {
         // the project does not, so the files are built again here, as the command does.
         let built = (|| -> Result<_, String> {
             let loader = self.target().loader()?;
-            let catalogs = self.target().catalogs()?;
+            let policy = self.target().policy()?;
             let libraries = self.target().libraries()?;
-            Ok((loader, catalogs, libraries))
+            Ok((loader, policy, libraries))
         })();
         match built {
             Err(e) => {
                 ok = false;
                 output.push_str(&format!("{e}\n"));
             }
-            Ok((loader, catalogs, libraries)) => {
+            Ok((loader, policy, libraries)) => {
                 for source in &self.target().files {
                     let text = match fs::read_to_string(&source.path) {
                         Ok(t) => t,
@@ -62,7 +62,7 @@ impl Workspace {
                         &source.name,
                         &text,
                         &loader,
-                        &catalogs,
+                        &policy,
                         &libraries,
                     ) {
                         Err(problems) => {
@@ -146,21 +146,16 @@ impl Workspace {
         let _reporting = Reporting::to(say);
         netsmith_catalog::picks::refuse(&source.path).map_err(ApiError::internal)?;
         // The board is made of the rows the pick lock holds, as the view of it is; the lock is
-        // not written here.
-        let catalogs = target.catalogs().map_err(ApiError::internal)?;
-        // On the reset road nothing is held here: the road reads its own lock.
-        let catalogs =
-            match netsmith_pipeline::pick_lock::open(&source.path, &catalogs, false, true)
-                .map_err(ApiError::internal)?
-            {
-                (Some(held), _) => held,
-                (None, _) => catalogs,
-            };
+        // not written here. The road reads its own lock: it is read here once, so a lock of the
+        // old format stops with how to convert it.
+        let policy = target.policy().map_err(ApiError::internal)?;
+        netsmith_pipeline::pick_lock::open(&source.path, false, true)
+            .map_err(ApiError::internal)?;
         // The parts are drawn from the package table, as `netsmith board fab` draws them: the
         // boards are built once with no KiCad library to know which rows the mapping needs. A
         // build that fails fails again in `fab`, which says why.
         if let Ok(outcome) =
-            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
+            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &policy, None)
         {
             libraries.mapping = netsmith_pipeline::reset::add_packages(
                 &libraries.mapping,
@@ -173,7 +168,7 @@ impl Workspace {
             &text,
             &loader,
             &target.fab_out,
-            &catalogs,
+            &policy,
             &libraries,
             None,
             &FabOptions {

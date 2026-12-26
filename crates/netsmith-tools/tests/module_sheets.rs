@@ -8,11 +8,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use netsmith_pipeline::{Built, Libraries, build_with};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_fab::{KicadCli, KicadCliExe};
 use netsmith_kicad::{Sexp};
 use netsmith_netlist::{Identity, Netlist, Options, Outcome, compare};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 const SHEETS: &str = include_str!("fixtures/module_sheets.nsm");
@@ -21,8 +21,8 @@ fn built() -> Built {
     build_with(
         "module_sheets.nsm",
         SHEETS,
-        &Loader::std(),
-        &Catalogs::jlcpcb(),
+        &Loader::new(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -366,8 +366,8 @@ fn a_build_removes_the_sheets_of_a_renamed_module_and_no_other_file() {
         build_with(
             "module_sheets.nsm",
             src,
-            &Loader::std(),
-            &Catalogs::jlcpcb(),
+            &Loader::new(),
+            &BuildPolicy::new(),
             &Libraries::sample(),
         )
         .unwrap_or_else(|e| panic!("{e}"))

@@ -180,7 +180,7 @@ fn parts_of(examples: &Path, project: &str, file: &str) -> Result<Vec<Part>, Str
         &source.name,
         &text,
         &target.loader()?,
-        &target.catalogs()?,
+        &target.policy()?,
         None,
     )
     .map_err(|problems| format!("{}: {} problems", source.name, problems.len()))?;

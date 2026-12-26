@@ -5,6 +5,7 @@ pub mod alternates;
 mod bus_roles;
 pub mod constraints;
 pub mod heights;
+mod inputs;
 pub mod libraries;
 mod part_channels;
 pub mod pick_lock;
@@ -18,8 +19,8 @@ pub mod solved;
 use std::path::{Path, PathBuf};
 
 use netsmith_check::{
-    Assignment, Checked, Domain, FieldId, FieldKind, InstId, InstKind, Loader, Model, SourceId,
-    Sources, check_with,
+    Assignment, Checked, Domain, FieldId, FieldKind, InstId, InstKind, Model, SourceId, Sources,
+    check_with,
 };
 use netsmith_core::{Assembly, Cause, Design, Guideline, PanelSpec, Sourced, timings};
 use netsmith_design::{
@@ -30,6 +31,7 @@ use netsmith_lang::{ParseError, Span};
 use netsmith_pcb::{Subject, validate_pinout, validate_table};
 use netsmith_solve::{Catalogs, PickLock, Solution, solve, solve_system};
 
+pub use inputs::{BuildPolicy, Loader};
 pub use libraries::Libraries;
 pub use netsmith_catalog::{picks, resolve, supply};
 use netsmith_catalog::{stock, values};
@@ -50,11 +52,6 @@ pub struct Built {
     /// The parts whose height is their catalog row's `height` cell, because the design states
     /// none (ADR 0094). `design.features.heights` lists them with the heights the design states.
     pub catalog_heights: Vec<heights::CatalogHeight>,
-    /// For each generic part that no catalog row stands for, the board's checks run again
-    /// with each nearest alternative in its place (ADR 0047). Nothing is solved when the
-    /// board is built: `rechecks.get(catalogs)` makes the solves, for the one who shows the result.
-    /// Empty if every generic part has a row.
-    pub rechecks: resolve::Rechecks,
     /// The text of the `.kicad_sch`: the whole schematic of a board with no module, and the
     /// root sheet of one with modules (issue #563).
     pub schematic: String,
@@ -65,7 +62,7 @@ pub struct Built {
     pub project: String,
     /// The footprint each part is built with and the hash of its geometry, by the part's path,
     /// for the pick lock (issue #1683). Empty when the build read no footprint library.
-    pub footprints: std::collections::BTreeMap<String, netsmith_solve::LockedFootprint>,
+    pub footprints: std::collections::BTreeMap<String, netsmith_core::LockedFootprint>,
     /// What was decided, for a person to read.
     pub report: String,
     /// Things worth knowing that did not stop the build: what the solver decided and left
@@ -83,24 +80,37 @@ pub struct Built {
     /// the build. With `guidelines = "error"` or `--strict` the build stops instead and
     /// this is empty.
     pub guidelines: Vec<Guideline>,
-    /// What the judgement against the board's environment did, for `fab-notes.txt` (ADR 0099):
-    /// `None` for a board with no environment. `fab` judges the generic parts it resolves to a
-    /// row after this.
-    pub environment: Option<netsmith_design::environment::Tally>,
     /// What the power model leaves unsettled, as notes that did not stop the build: a rail
     /// nothing supplies, a load whose current the solver did not settle, a converter whose
     /// efficiency it did not settle. A rail that can draw more than its supply gives stops
     /// the build instead ([`Stage::Power`]), so none of these is an error.
     pub power: Vec<PowerIssue>,
-    /// The solver's pick of each part of this board that it chose a row for, in the order it
-    /// picked them. With `Catalogs::with_explain` each has the rows it passed over and why
-    /// (`Pick::passed`, issue #744).
-    pub picks: Vec<netsmith_solve::Pick>,
     /// The `alternate` parts of the board (issue 1312), each of which passed the board's checks
     /// fitted in the place of its member: the bill of materials lists them as not fitted.
     pub alternates: Vec<alternates::FittedAlternate>,
     /// What the build knew about the source, for a tool that points back into it.
     pub trace: Trace,
+    /// What only the old road fills: empty on the language's road.
+    pub old: OldBuilt,
+}
+
+/// What only the old road fills in a [`Built`], with the old checker's and solver's types: the
+/// language's road leaves it empty, and it goes with the old road.
+#[derive(Default)]
+pub struct OldBuilt {
+    /// For each generic part that no catalog row stands for, the board's checks run again
+    /// with each nearest alternative in its place (ADR 0047). Nothing is solved when the
+    /// board is built: `rechecks.get(catalogs)` makes the solves, for the one who shows the result.
+    /// Empty if every generic part has a row.
+    pub rechecks: resolve::Rechecks,
+    /// What the judgement against the board's environment did, for `fab-notes.txt` (ADR 0099):
+    /// `None` for a board with no environment. `fab` judges the generic parts it resolves to a
+    /// row after this.
+    pub environment: Option<netsmith_design::environment::Tally>,
+    /// The solver's pick of each part of this board that it chose a row for, in the order it
+    /// picked them. With `Catalogs::with_explain` each has the rows it passed over and why
+    /// (`Pick::passed`, issue #744).
+    pub picks: Vec<netsmith_solve::Pick>,
 }
 
 /// What a board was built from, on the road it was built by ([`reset`]): for a tool that points
@@ -193,9 +203,21 @@ pub struct SolvedSystem {
 /// Everything one source file builds.
 pub struct Outcome {
     pub boards: Vec<Built>,
-    pub systems: Vec<SolvedSystem>,
     /// The panels (ADR 0040). Each repeats a stand-alone board of `boards`.
     pub panels: Vec<PanelSpec>,
+    /// The reset road's lock (`netsmith_resolve::write_lock`), with the designators the design
+    /// stage gave: `None` on the old road, whose lock is `old.lock`.
+    pub reset_lock: Option<netsmith_resolve::model::SourceLock>,
+    /// What only the old road fills: empty on the language's road.
+    pub old: OldOutcome,
+}
+
+/// What only the old road fills in an [`Outcome`], with the old checker's and solver's types: the
+/// language's road leaves it empty, and it goes with the old road.
+pub struct OldOutcome {
+    /// The old road's solved systems. The language's road's are in each board's
+    /// [`Trace::Reset`].
+    pub systems: Vec<SolvedSystem>,
     /// The row each part of each board and system was picked as: the pick lock these picks make
     /// (`pick_lock`). Its `file` is empty; the command that writes it names the file.
     pub lock: PickLock,
@@ -205,9 +227,17 @@ pub struct Outcome {
     /// What the check decided about the pin file beside the source (ADR 0101): the pins the
     /// requests got, and for each board what the pin optimizer may move (`pin_swap`).
     pub pins: netsmith_check::PinsOutcome,
-    /// The reset road's lock (`netsmith_resolve::write_lock`), with the designators the design
-    /// stage gave: `None` on the old road, whose lock is `lock`.
-    pub reset_lock: Option<netsmith_resolve::model::SourceLock>,
+}
+
+impl Default for OldOutcome {
+    fn default() -> Self {
+        OldOutcome {
+            systems: Vec::new(),
+            lock: PickLock::new(""),
+            hand_picks: pick_lock::HandPickNotes::new(),
+            pins: Default::default(),
+        }
+    }
 }
 
 /// Where a mistake is: 1-based lines and columns (in characters) of its first and last
@@ -446,24 +476,24 @@ impl Built {
     }
 }
 
-/// Check, solve, design and export every board in one source file, and every board of every
+/// Check, resolve, realize and export every board in one source file, and every board of every
 /// system in it, reading the installed KiCad libraries. A board that a system places is
 /// built as that system's, not again alone. On failure the error is every problem,
 /// rendered with its source line.
-pub fn build(name: &str, text: &str, catalogs: &Catalogs) -> Result<Vec<Built>, String> {
-    build_with(name, text, &Loader::std(), catalogs, &Libraries::standard())
+pub fn build(name: &str, text: &str, policy: &BuildPolicy) -> Result<Vec<Built>, String> {
+    build_with(name, text, &Loader::new(), policy, &Libraries::standard())
 }
 
-/// [`build`], with imports resolved by `loader`: the standard library and, for a project,
-/// its `src/` modules; and with the KiCad libraries given.
+/// [`build`], with the project's modules and the files beside them as `loader` holds them, and
+/// with the KiCad libraries given.
 pub fn build_with(
     name: &str,
     text: &str,
     loader: &Loader,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     libraries: &Libraries,
 ) -> Result<Vec<Built>, String> {
-    outcome_with(name, text, loader, catalogs, Some(libraries))
+    outcome_with(name, text, loader, policy, Some(libraries))
         .map(|o| o.boards)
         .map_err(|problems| render_problems(&problems))
 }
@@ -471,18 +501,17 @@ pub fn build_with(
 /// [`build_with`], keeping each problem as a value and the solved systems as well as the
 /// boards: what an editor needs to show the source and the design side by side.
 ///
-/// With `libraries` of `None` no KiCad library is read, as `check` and `solve` read none:
-/// each board's `design`, `sourcing`, `notes` and `trace` are complete, and its
-/// `schematic`, `project` and `report` are empty. That is what the editor and `compare`
-/// need, and they work on a machine with no KiCad.
+/// With `libraries` of `None` no KiCad library is read: each board's `design`, `sourcing`,
+/// `notes` and `trace` are complete, and its `schematic`, `project` and `report` are empty.
+/// That is what the editor and `compare` need, and they work on a machine with no KiCad.
 pub fn outcome_with(
     name: &str,
     text: &str,
     loader: &Loader,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     libraries: Option<&Libraries>,
 ) -> Result<Outcome, Vec<Problem>> {
-    outcome_observed(name, text, loader, catalogs, libraries, &|_| {})
+    outcome_observed(name, text, loader, policy, libraries, &|_| {})
 }
 
 /// What [`outcome_observed`] is about to do, for a caller that shows how far it has got.
@@ -501,7 +530,7 @@ pub struct Step<'a> {
 /// Which language a build reads its source as (#1781): the road it takes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Language {
-    /// The old language, through the old checker and solver.
+    /// The old language, through the old checker and solver ([`legacy`]).
     Old,
     /// The reset language (`docs/spec`), through [`reset`], with its settings.
     Reset(Box<reset::Settings>),
@@ -516,34 +545,49 @@ impl Default for Language {
 }
 
 /// [`outcome_with`], telling `observe` before it solves and before it designs each board and
-/// system of the file, on the language's road ([`Language::default`]).
+/// system of the file, with the default [`reset::Settings`].
 pub fn outcome_observed(
     name: &str,
     text: &str,
     loader: &Loader,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     libraries: Option<&Libraries>,
     observe: &dyn Fn(Step<'_>),
 ) -> Result<Outcome, Vec<Problem>> {
     outcome_in(
-        &Language::default(),
+        &reset::Settings::default(),
         name,
         text,
         loader,
-        catalogs,
+        policy,
         libraries,
         observe,
     )
 }
 
-/// The old road, which only the old road's own tests take until it is deleted: its
-/// [`outcome_with`](legacy::outcome_with) and [`outcome_observed`](legacy::outcome_observed)
-/// build with the old checker and solver and the old std (`std-old/`).
+/// [`outcome_observed`] with the road's `settings`: two calls of one process may build with
+/// different settings.
+pub fn outcome_in(
+    settings: &reset::Settings,
+    name: &str,
+    text: &str,
+    loader: &Loader,
+    policy: &BuildPolicy,
+    libraries: Option<&Libraries>,
+    observe: &dyn Fn(Step<'_>),
+) -> Result<Outcome, Vec<Problem>> {
+    reset::outcome_at(name, text, loader, policy, settings, libraries, observe)
+}
+
+/// The old road, which only the old road's own tests and the old road's branches take until it
+/// is deleted: its [`outcome_with`](legacy::outcome_with) and
+/// [`outcome_observed`](legacy::outcome_observed) build with the old checker and solver and the
+/// old std (`std-old/`), from the old checker's `Loader` and the old solver's `Catalogs`.
 pub mod legacy {
     use netsmith_check::Loader;
     use netsmith_solve::Catalogs;
 
-    use super::{Built, Language, Libraries, Outcome, Problem, Step, outcome_in, render_problems};
+    use super::{Built, Libraries, Outcome, Problem, Step, outcome_old, render_problems};
 
     /// [`crate::build`] on the old road.
     pub fn build(name: &str, text: &str, catalogs: &Catalogs) -> Result<Vec<Built>, String> {
@@ -583,33 +627,54 @@ pub mod legacy {
         libraries: Option<&Libraries>,
         observe: &dyn Fn(Step<'_>),
     ) -> Result<Outcome, Vec<Problem>> {
-        outcome_in(
-            &Language::Old,
-            name,
-            text,
-            loader,
-            catalogs,
-            libraries,
-            observe,
-        )
+        outcome_old(name, text, loader, catalogs, libraries, observe)
     }
 }
 
-/// [`outcome_observed`] on the road `language` names: two calls of one process may take
-/// different roads.
-pub fn outcome_in(
-    language: &Language,
+/// On the old road, give every part that the design states no height for the height of its
+/// catalog row, if the row has one, and return which parts got one. A part whose height the design states is
+/// left as the design says, whatever its row says.
+fn heights_from_catalog_rows(
+    design: &mut Design,
+    sourcing: &[Sourced],
+    catalogs: &Catalogs,
+) -> Vec<heights::CatalogHeight> {
+    let (resolved, _) = resolve::resolve_generics(sourcing, catalogs);
+    let mut found = Vec::new();
+    for (part, s) in design.parts.iter().zip(&resolved) {
+        let Some(height) = s.catalog_height else {
+            continue;
+        };
+        if design.features.heights.iter().any(|h| h.path == part.path) {
+            continue;
+        }
+        found.push(heights::CatalogHeight {
+            refdes: part.refdes.clone(),
+            path: part.path.clone(),
+            height,
+            lcsc: s.sku.clone(),
+            mpn: s.mpn.clone(),
+        });
+    }
+    for h in &found {
+        design.features.heights.push(netsmith_core::PartHeight {
+            path: h.path.clone(),
+            height: h.height,
+        });
+    }
+    design.features.heights.sort_by(|a, b| a.path.cmp(&b.path));
+    found
+}
+
+/// The old road's body ([`legacy::outcome_observed`]).
+fn outcome_old(
     name: &str,
     text: &str,
-    loader: &Loader,
+    loader: &netsmith_check::Loader,
     catalogs: &Catalogs,
     libraries: Option<&Libraries>,
     observe: &dyn Fn(Step<'_>),
 ) -> Result<Outcome, Vec<Problem>> {
-    // The reset road (#1781): the file is read where it is on disk.
-    if let Language::Reset(settings) = language {
-        return reset::outcome_at(name, text, loader, catalogs, settings, libraries, observe);
-    }
     // A use whose provider the pick lock names is made with that provider (ADR 0113).
     let held = pick_lock::held_providers(catalogs.pick_lock());
     let checked = timings::stage("check", name, || check_with(name, text, loader, &held));
@@ -805,13 +870,13 @@ pub fn outcome_in(
         one.providers = provided;
         one.alternates = rechecked.fitted;
         one.power = power_issues;
-        one.picks = solution.picks.clone();
-        one.rechecks = resolve::Rechecks::plan(solution, &one.design.parts, catalogs, || {
+        one.old.picks = solution.picks.clone();
+        one.old.rechecks = resolve::Rechecks::plan(solution, &one.design.parts, catalogs, || {
             let board = board.clone();
             Box::new(move |pinned: &Catalogs| quietly(|| solve(&board, pinned)))
         });
         unresolved_generics(&mut one, &board.name, catalogs, sources)?;
-        one.catalog_heights = heights::from_catalog_rows(&mut one.design, &one.sourcing, catalogs);
+        one.catalog_heights = heights_from_catalog_rows(&mut one.design, &one.sourcing, catalogs);
         lock.footprints.set(&board.name, one.footprints.clone());
         built.push(one);
     }
@@ -1033,19 +1098,20 @@ pub fn outcome_in(
             one.providers = provided;
             one.alternates = rechecked.fitted;
             one.power = power_issues.iter().filter(|i| mine(i)).cloned().collect();
-            one.picks = solution
+            one.old.picks = solution
                 .picks
                 .iter()
                 .filter(|p| solution.model.is_inside(p.part, member.inst))
                 .cloned()
                 .collect();
-            one.rechecks = resolve::Rechecks::plan(solution, &one.design.parts, catalogs, || {
-                let system = system.clone();
-                Box::new(move |pinned: &Catalogs| quietly(|| solve_system(&system, pinned)))
-            });
+            one.old.rechecks =
+                resolve::Rechecks::plan(solution, &one.design.parts, catalogs, || {
+                    let system = system.clone();
+                    Box::new(move |pinned: &Catalogs| quietly(|| solve_system(&system, pinned)))
+                });
             unresolved_generics(&mut one, &label, catalogs, sources)?;
             one.catalog_heights =
-                heights::from_catalog_rows(&mut one.design, &one.sourcing, catalogs);
+                heights_from_catalog_rows(&mut one.design, &one.sourcing, catalogs);
             footprints.extend(
                 one.footprints
                     .iter()
@@ -1100,11 +1166,13 @@ pub fn outcome_in(
     }
     Ok(Outcome {
         boards: built,
-        systems: solved,
         panels,
-        lock,
-        hand_picks,
-        pins: checked.pins.clone(),
+        old: OldOutcome {
+            systems: solved,
+            lock,
+            hand_picks,
+            pins: checked.pins.clone(),
+        },
         reset_lock: None,
     })
 }
@@ -1783,7 +1851,7 @@ fn export_old(
         guidelines: designed.guidelines,
     };
     let mut built = export(system, board, made, notes, trace, libraries)?;
-    built.environment = designed.environment;
+    built.old.environment = designed.environment;
     Ok(built)
 }
 
@@ -1969,7 +2037,6 @@ pub(crate) fn export(
         design,
         sourcing,
         catalog_heights: Vec::new(),
-        rechecks: resolve::Rechecks::none(),
         schematic,
         sheets,
         notes,
@@ -1977,11 +2044,10 @@ pub(crate) fn export(
         providers: Vec::new(),
         design_notes,
         guidelines: made.guidelines,
-        environment: None,
         power: Vec::new(),
-        picks: Vec::new(),
         alternates: Vec::new(),
         trace,
+        old: OldBuilt::default(),
     })
 }
 

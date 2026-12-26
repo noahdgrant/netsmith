@@ -23,7 +23,7 @@ fn project() -> PathBuf {
 /// Check and solve the only board of `src` with the charger's own parts and catalogs.
 fn run(src: &str) -> Solution {
     let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-    let checked = check("fixture.nsm", src, &target.loader().unwrap());
+    let checked = check("fixture.nsm", src, &target.old_loader().unwrap());
     assert!(checked.is_ok(), "{}", checked.render());
     let board = checked.standalone_boards().next().expect("one board");
     // The old road's reader of the project's catalog files (the reset road reads them itself).
@@ -291,7 +291,7 @@ fn a_gate_drive_outside_the_protectors_table_is_refused() {
     let checked = check(
         "fixture.nsm",
         &protector(".u5.gate_drive &= 6V"),
-        &target.loader().unwrap(),
+        &target.old_loader().unwrap(),
     );
     assert!(!checked.is_ok());
     let text = checked.render();

@@ -12,7 +12,7 @@ use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::fab;
 use netsmith_kicad::{Search, Sexp};
 use netsmith_pcb::generated_footprint;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 /// The fenced blocks of the guide's section, as (words after the fence, text).
@@ -87,7 +87,7 @@ fn fab_probe(dir: &Path, search: &Search) -> Result<String, String> {
         "main.nsm",
         &source,
         &out,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
         None,
     )?;
@@ -296,7 +296,7 @@ fn mismatch_message(kicad_toml: &str) -> String {
         "main.nsm",
         &source,
         &out,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
         None,
     )
@@ -336,7 +336,7 @@ fn a_gen_footprint_with_fewer_pads_than_the_part_has_pins_names_the_row_and_its_
         "main.nsm",
         &source,
         &out,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
         None,
     )

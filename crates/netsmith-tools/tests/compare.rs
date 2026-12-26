@@ -9,11 +9,11 @@ use std::path::{Path, PathBuf};
 
 use netsmith_tools::compare::{Request, Verdict, compare_files, netlist_of_design};
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_fab::{CliError, KicadCli, KicadCliExe};
 use netsmith_netlist::{Identity, Netlist, Options, Outcome, compare, report};
 use netsmith_router::route;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
 const REGULATOR: &str = include_str!("../../../examples/linear_regulator.nsm");
@@ -43,13 +43,13 @@ fn scratch(name: &str) -> TempDir {
 }
 
 /// Build with our own small KiCad libraries, so that no KiCad is needed to make the files.
-fn build(name: &str, src: &str, catalogs: &Catalogs) -> Result<Vec<netsmith_pipeline::Built>, String> {
-    build_with(name, src, &Loader::std(), catalogs, &Libraries::sample())
+fn build(name: &str, src: &str, policy: &BuildPolicy) -> Result<Vec<netsmith_pipeline::Built>, String> {
+    build_with(name, src, &Loader::new(), policy, &Libraries::sample())
 }
 
 /// The schematic and the routed board of the only board of `source`, written to `dir`.
 fn write_board(source: &str, dir: &Path) -> (PathBuf, PathBuf) {
-    let built = build("t.nsm", source, &Catalogs::jlcpcb()).unwrap_or_else(|e| panic!("{e}"));
+    let built = build("t.nsm", source, &BuildPolicy::new()).unwrap_or_else(|e| panic!("{e}"));
     let b = &built[0];
     let sch = dir.join(format!("{}.kicad_sch", b.design.name));
     fs::write(&sch, &b.schematic).unwrap();
@@ -176,7 +176,7 @@ fn a_resistor_of_another_value_is_found() {
 
 /// The netlist of the LED example as `netsmith board build` sees it, which needs no KiCad.
 fn led_netlist() -> Netlist {
-    let built = build("led.nsm", LED, &Catalogs::jlcpcb()).unwrap();
+    let built = build("led.nsm", LED, &BuildPolicy::new()).unwrap();
     netlist_of_design(&built[0].design, &Libraries::sample().mapping).unwrap()
 }
 

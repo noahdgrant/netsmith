@@ -12,9 +12,9 @@ use std::cell::Cell;
 
 use netsmith_fabricate::fab::{FabOptions, Fabricated, fab_with_options};
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_pcb::{BoardError, Precheck, place_options};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 /// A board of `parts` resistors and `headers`, in a 40 x 30 mm outline unless `size` says.
@@ -66,7 +66,7 @@ physical for Widget {{
 }
 
 fn loader(size: (u32, u32), extra: &str) -> Loader {
-    Loader::std().with_physical(
+    Loader::new().with_physical(
         "widget.nsm",
         "widget.physical.nsm",
         &physical(size.0, size.1, extra),
@@ -80,7 +80,7 @@ fn precheck(parts: usize, headers: &str, size: (u32, u32), extra: &str) -> Prech
         "widget.nsm",
         &source(parts, headers),
         &loader(size, extra),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -102,7 +102,7 @@ fn place(parts: usize, headers: &str, size: (u32, u32), extra: &str) -> Result<n
         "widget.nsm",
         &source(parts, headers),
         &loader(size, extra),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -138,9 +138,9 @@ fn fab(
     warn: bool,
 ) -> (TempDir, Result<Vec<Fabricated>, String>, bool) {
     let dir = TempDir::unused(&format!("precheck-{name}"));
-    let mut catalogs = Catalogs::jlcpcb();
+    let mut policy = BuildPolicy::new();
     if warn {
-        catalogs = catalogs.with_constraints_warn(true);
+        policy = policy.with_constraints_warn(true);
     }
     PLACING.with(|p| p.set(false));
     let made = fab_with_options(
@@ -148,7 +148,7 @@ fn fab(
         &source(parts, headers),
         &loader(size, extra),
         &dir.join("fab"),
-        &catalogs,
+        &policy,
         &Libraries::sample(),
         None,
         &FabOptions {
@@ -519,7 +519,7 @@ fn precheck_of(parts: usize) -> (Precheck, std::time::Duration) {
         "widget.nsm",
         &source(parts, ""),
         &loader((70, 60), &lines),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));

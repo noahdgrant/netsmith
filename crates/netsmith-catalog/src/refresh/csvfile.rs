@@ -3,7 +3,7 @@
 //! final newline. Re-writing the whole file from parsed cells would pick its own quoting and
 //! make a diff of every row.
 //!
-//! The rules for what a field is are those of `netsmith_solve::parse_csv` (a quote starts a
+//! The rules for what a field is are those of `netsmith_core::csv::parse_csv` (a quote starts a
 //! quoted field only at its start, `""` is a quote inside one, a blank line is no record).
 
 /// Where one cell is in the text: from its opening quote, if it has one, to just after its

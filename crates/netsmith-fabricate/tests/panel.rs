@@ -9,9 +9,9 @@ use std::path::Path;
 
 use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_fab::{KicadCli, KicadCliExe};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const PANEL: &str = include_str!("../../../examples/led_panel.nsm");
 /// The physical file of the board the panel repeats: its outline.
@@ -19,7 +19,7 @@ const PANEL_PHYSICAL: &str = include_str!("../../../examples/led_panel.physical.
 
 /// The standard library and the example's physical file, paired with `panel.nsm`.
 fn loader() -> Loader {
-    Loader::std().with_physical("panel.nsm", "panel.physical.nsm", PANEL_PHYSICAL)
+    Loader::new().with_physical("panel.nsm", "panel.physical.nsm", PANEL_PHYSICAL)
 }
 
 fn out(name: &str) -> TempDir {
@@ -39,9 +39,9 @@ fn make_with(
     netsmith_fabricate::fab::fab_with(
         "panel.nsm",
         text,
-        &Loader::std().with_physical("panel.nsm", "panel.physical.nsm", physical),
+        &Loader::new().with_physical("panel.nsm", "panel.physical.nsm", physical),
         dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
     )
@@ -165,7 +165,7 @@ fn the_panel_board_agrees_with_kicads_plot_of_it() {
         PANEL,
         &loader(),
         &dir,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         Some(&cli as &dyn KicadCli),
         &options,

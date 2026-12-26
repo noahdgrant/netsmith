@@ -8,9 +8,9 @@ use std::fs;
 
 use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::{FabOptions, Fabricated, fab_with_options};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_fab::KicadCliExe;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const BOARD: &str = "\
 import std::parts::connector::{Header1x4, Socket1x4, Socket1x10}
@@ -68,7 +68,7 @@ fn fab(
     name: &str,
     physical: &str,
     layout: &str,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
 ) -> (TempDir, Result<Vec<Fabricated>, String>) {
     let dir = TempDir::unused(&format!("relations-test-{name}"));
     let file = dir.join("source").join("widget.pcb.toml");
@@ -79,9 +79,9 @@ fn fab(
     let made = fab_with_options(
         "widget.nsm",
         BOARD,
-        &Loader::std().with_physical("widget.nsm", "widget.physical.nsm", physical),
+        &Loader::new().with_physical("widget.nsm", "widget.physical.nsm", physical),
         &dir.join("fab"),
-        catalogs,
+        policy,
         &Libraries::standard(),
         None,
         &FabOptions {
@@ -101,7 +101,7 @@ fn the_placer_holds_the_row_spacing_and_the_alignment_and_the_package_says_so() 
     if !have_libraries() {
         return;
     }
-    let (dir, made) = fab("met", PHYSICAL, "", &Catalogs::jlcpcb());
+    let (dir, made) = fab("met", PHYSICAL, "", &BuildPolicy::new());
     let made = made.unwrap_or_else(|e| panic!("{e}"));
     let notes = &made[0].notes;
     assert!(
@@ -122,7 +122,7 @@ fn the_same_source_gives_the_same_board_with_relations() {
         return;
     }
     let read = |name: &str| {
-        let (dir, made) = fab(name, PHYSICAL, "", &Catalogs::jlcpcb());
+        let (dir, made) = fab(name, PHYSICAL, "", &BuildPolicy::new());
         made.unwrap_or_else(|e| panic!("{e}"));
         pcb_of(&dir)
     };
@@ -141,7 +141,7 @@ fn rows_put_the_wrong_distance_apart_by_hand_stop_fab_with_every_number() {
     if !have_libraries() {
         return;
     }
-    let (dir, made) = fab("moved", PHYSICAL, MOVED, &Catalogs::jlcpcb());
+    let (dir, made) = fab("moved", PHYSICAL, MOVED, &BuildPolicy::new());
     let e = made.expect_err("the rows are 16 mm apart");
     assert!(
         e.contains("error [constraint] constraint radio.row_b.place.x - radio.row_a.place.x (widget.physical.nsm:")
@@ -160,7 +160,7 @@ fn a_relation_that_cannot_be_met_between_two_locked_parts_is_reported_before_pla
         return;
     }
     // The lock breaks the window, and `lock` says the placer may not move either part.
-    let (_dir, made) = fab("locked", PHYSICAL, LOCKED, &Catalogs::jlcpcb());
+    let (_dir, made) = fab("locked", PHYSICAL, LOCKED, &BuildPolicy::new());
     let e = made.expect_err("both rows are locked 16 mm apart");
     assert!(
         e.contains("the requirements on where parts go cannot all be met")
@@ -176,7 +176,7 @@ fn with_constraints_warn_an_unmet_relation_is_a_warning_in_the_notes() {
     if !have_libraries() {
         return;
     }
-    let catalogs = Catalogs::jlcpcb().with_constraints_warn(true);
+    let policy = BuildPolicy::new().with_constraints_warn(true);
     // Unlocked: the layout file's position wins over the placer, and the check measures it.
     // Every part is given a place, so that where the placer would have put the others does not
     // matter: row B is 26 mm from row A, not 17.5, and nothing else is in anyone's way.
@@ -185,7 +185,7 @@ fn with_constraints_warn_an_unmet_relation_is_a_warning_in_the_notes() {
         [Widget.parts.\"radio.row_b\"]\nat = [40.0, 20.0]\nrotation = 0.0\n\
         [Widget.parts.\"gnss.antenna\"]\nat = [10.0, 40.0]\nrotation = 0.0\n\
         [Widget.parts.\"gnss.coax\"]\nat = [30.0, 40.0]\nrotation = 0.0\n";
-    let (_dir, made) = fab("warned", PHYSICAL, moved, &catalogs);
+    let (_dir, made) = fab("warned", PHYSICAL, moved, &policy);
     let made = made.unwrap_or_else(|e| panic!("{e}"));
     assert!(
         made[0]
@@ -198,9 +198,9 @@ fn with_constraints_warn_an_unmet_relation_is_a_warning_in_the_notes() {
 
 /// Place `physical` (no routing) and give the board.
 fn placed(physical: &str) -> Result<netsmith_pcb::stage::Routed, String> {
-    let loader = Loader::std().with_physical("widget.nsm", "widget.physical.nsm", physical);
+    let loader = Loader::new().with_physical("widget.nsm", "widget.physical.nsm", physical);
     let libs = Libraries::standard();
-    let built = netsmith_pipeline::build_with("widget.nsm", BOARD, &loader, &Catalogs::jlcpcb(), &libs)
+    let built = netsmith_pipeline::build_with("widget.nsm", BOARD, &loader, &BuildPolicy::new(), &libs)
         .unwrap_or_else(|e| panic!("{e}"));
     let libs = crate::common::road::mapped(&libs, built.iter().map(|b| &b.design));
     let design = &built[0].design;
@@ -349,7 +349,7 @@ fn two_relations_that_cannot_both_hold_are_reported_by_the_check_and_not_looped_
     let physical = physical_with(
         "    .radio.row_b.place.x - .radio.row_a.place.x >= 20mm\n    .radio.row_b.place.x - .radio.row_a.place.x <= 18mm\n",
     );
-    let (_dir, made) = fab("contradiction", &physical, "", &Catalogs::jlcpcb());
+    let (_dir, made) = fab("contradiction", &physical, "", &BuildPolicy::new());
     let e = made.expect_err("no placement holds both");
     // `fab` stops before placing and names the two lines that cannot both hold (issue #80,
     // ADR 0045 section 14).

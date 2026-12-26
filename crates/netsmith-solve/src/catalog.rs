@@ -18,25 +18,10 @@ use crate::curve::Curve;
 use crate::generic::{Generic, Sense, Series};
 use crate::lock::{Designators, LockedRow, PickLock};
 use crate::offers::Offers;
-use crate::preferred::Preferred;
 use crate::table::Table;
+use netsmith_core::Preferred;
 
-/// What a source of stock knows about a part (ADR 0047). The solver never asks: only the
-/// step that resolves a generic part to an orderable one does, so that a part with no stock
-/// is passed over there and not silently dropped from the catalog.
-pub trait Availability: std::fmt::Debug + Send + Sync {
-    /// Pieces in stock of the part `sku` in `channel` (the channel that buys it), or `None` if
-    /// nobody knows. `None` is not 0: an unknown stock never excludes a part.
-    fn stock(&self, channel: Channel, sku: &str) -> Option<u64>;
-
-    /// The price of one piece of the part `sku` in `channel`, in the provider's currency, or
-    /// `None` if nobody knows: what a channel that goes by stock, then price, orders the rows
-    /// that fit a generic part by ([`crate::Rule::StockThenPrice`]). Nothing converts a currency.
-    fn price(&self, channel: Channel, sku: &str) -> Option<f64> {
-        let _ = (channel, sku);
-        None
-    }
-}
+pub use netsmith_core::supply::Availability;
 
 /// Why a part is thought to be out of stock (see [`Catalogs::sold_out`]).
 #[derive(Debug, Clone, PartialEq, Eq)]

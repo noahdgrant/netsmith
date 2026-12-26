@@ -138,7 +138,7 @@ fn run_lock(
             return ExitCode::from(2);
         }
     };
-    let (target, loader, catalogs) = match target(file, false) {
+    let (target, loader, policy) = match target(file, false) {
         Ok(t) => t,
         Err(code) => return code,
     };
@@ -185,7 +185,7 @@ fn run_lock(
             &source.name,
             &text,
             &loader,
-            &catalogs,
+            &policy,
             parts,
             numbering,
             Some(&libraries),

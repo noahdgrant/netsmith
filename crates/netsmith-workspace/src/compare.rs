@@ -753,7 +753,12 @@ pub(super) fn digest_of(ws: &Workspace) -> Result<Digest, ApiError> {
         for ((data, stale), tree) in handles.iter().zip(trees) {
             let label = data.built.label();
             let bom = Backend::bom(ws, &label).map_err(|e| e.message);
-            let mut digest = board_digest(data, *stale, tree, bom, catalogs.as_ref().ok());
+            // A board of the old road resolves its generic parts against the old catalogs.
+            let old = catalogs
+                .as_ref()
+                .ok()
+                .filter(|_| data.built.trace.old().is_some());
+            let mut digest = board_digest(data, *stale, tree, bom, old);
             // Placing a board takes seconds on a big one: a cancelled compare ends between boards.
             job::checkpoint();
             // A panic in the placer ends this board's PCB, not the compare (a cancellation goes on).
@@ -784,10 +789,10 @@ fn board_digest(
     stale: bool,
     tree: Option<PowerTree>,
     bom: Result<netsmith_editor::api::Bom, String>,
-    catalogs: Option<&Catalogs>,
+    old: Option<&Catalogs>,
 ) -> BoardDigest {
     let built = &data.built;
-    let sourcing = match catalogs {
+    let sourcing = match old {
         Some(catalogs) => resolve_generics(&built.sourcing, catalogs).0,
         None => built.sourcing.clone(),
     };

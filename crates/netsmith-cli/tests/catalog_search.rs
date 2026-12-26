@@ -402,7 +402,7 @@ fn catalog_add_from_writes_the_row_and_the_offers_the_record_names_and_nothing_e
             "{offer}"
         );
         // The offers file is one the loader reads: a source, a day, no class but JLCPCB's.
-        let mut offers = netsmith_solve::offers::Offers::empty();
+        let mut offers = netsmith_core::offers::Offers::empty();
         offers
             .add_file(supplier, &format!("offers/{supplier}.csv"), &text)
             .unwrap();

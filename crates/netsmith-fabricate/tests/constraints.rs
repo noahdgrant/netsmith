@@ -9,9 +9,9 @@ use std::fs;
 use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::{FabFailure, FabOptions, Fabricated, fab_detailed};
 use netsmith_fabricate::project::Manifest;
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_fab::KicadCliExe;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 /// A 40 by 24 mm board whose supply header must sit on the left edge, turned, centred along
 /// it, and whose LED must stay inside the right of the board.
@@ -74,9 +74,9 @@ fn fab(
     name: &str,
     physical: &str,
     layout: &str,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
 ) -> (TempDir, Result<Vec<Fabricated>, String>) {
-    fab_waiving(name, physical, layout, catalogs, false)
+    fab_waiving(name, physical, layout, policy, false)
 }
 
 /// [`fab`], with `--allow-drc-violations` as `allow`.
@@ -84,10 +84,10 @@ fn fab_waiving(
     name: &str,
     physical: &str,
     layout: &str,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     allow: bool,
 ) -> (TempDir, Result<Vec<Fabricated>, String>) {
-    let (dir, made) = fab_detail(name, physical, layout, catalogs, allow);
+    let (dir, made) = fab_detail(name, physical, layout, policy, allow);
     (dir, made.map_err(|f| f.text))
 }
 
@@ -96,7 +96,7 @@ fn fab_detail(
     name: &str,
     physical: &str,
     layout: &str,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     allow: bool,
 ) -> (TempDir, Result<Vec<Fabricated>, FabFailure>) {
     let dir = out(name);
@@ -108,9 +108,9 @@ fn fab_detail(
     let made = fab_detailed(
         "widget.nsm",
         BOARD,
-        &Loader::std().with_physical("widget.nsm", "widget.physical.nsm", physical),
+        &Loader::new().with_physical("widget.nsm", "widget.physical.nsm", physical),
         &dir.join("fab"),
-        catalogs,
+        policy,
         &Libraries::standard(),
         None,
         &FabOptions {
@@ -131,7 +131,7 @@ fn the_placer_meets_the_requirements_and_the_package_says_so() {
     if !have_libraries() {
         return;
     }
-    let (dir, made) = fab("met", PHYSICAL, "", &Catalogs::jlcpcb());
+    let (dir, made) = fab("met", PHYSICAL, "", &BuildPolicy::new());
     let made = made.unwrap_or_else(|e| panic!("{e}"));
     assert!(
         made[0].notes.contains("design rules check: passed")
@@ -161,7 +161,7 @@ fn a_part_turned_off_the_right_angles_is_placed_checked_and_exported_at_its_turn
         "    .led.place.top >= 3mm\n",
         "    .led.place.top >= 3mm\n    .r1.place.rotation &= 45\n",
     );
-    let (dir, made) = fab("turned-45", &physical, "", &Catalogs::jlcpcb());
+    let (dir, made) = fab("turned-45", &physical, "", &BuildPolicy::new());
     let made = made.unwrap_or_else(|e| panic!("{e}"));
     assert!(
         made[0].notes.contains("design rules check: passed")
@@ -203,7 +203,7 @@ fn the_same_source_gives_the_same_board() {
         return;
     }
     let read = |name: &str| {
-        let (dir, made) = fab(name, PHYSICAL, "", &Catalogs::jlcpcb());
+        let (dir, made) = fab(name, PHYSICAL, "", &BuildPolicy::new());
         made.unwrap_or_else(|e| panic!("{e}"));
         fs::read_to_string(dir.join("fab/Widget/Widget.kicad_pcb")).unwrap()
     };
@@ -218,7 +218,7 @@ fn a_part_moved_by_hand_out_of_its_window_stops_fab_with_every_number() {
     if !have_libraries() {
         return;
     }
-    let (dir, made) = fab("moved", PHYSICAL, MOVED, &Catalogs::jlcpcb());
+    let (dir, made) = fab("moved", PHYSICAL, MOVED, &BuildPolicy::new());
     let e = made.expect_err("the header is nowhere near its window");
     assert!(
         e.contains("error [constraint] constraint power_in.place.left (widget.physical.nsm:")
@@ -238,8 +238,8 @@ fn with_constraints_warn_the_same_board_is_packaged_and_the_notes_list_them() {
     if !have_libraries() {
         return;
     }
-    let catalogs = Catalogs::jlcpcb().with_constraints_warn(true);
-    let (_dir, made) = fab("warned", PHYSICAL, MOVED, &catalogs);
+    let policy = BuildPolicy::new().with_constraints_warn(true);
+    let (_dir, made) = fab("warned", PHYSICAL, MOVED, &policy);
     let made = made.unwrap_or_else(|e| panic!("{e}"));
     let notes = &made[0].notes;
     assert!(
@@ -259,7 +259,7 @@ fn a_part_locked_in_the_layout_file_against_a_requirement_is_refused_before_plac
         "locked",
         PHYSICAL,
         &format!("{MOVED}lock = true\n"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
     );
     let e = made.expect_err("the lock breaks the requirement");
     assert!(
@@ -282,7 +282,7 @@ fn requirements_that_cannot_be_met_together_say_which_and_with_what() {
         "    .led.place.top >= 3mm\n",
         "    .led.place.left >= 10mm\n    .led.place.right <= 10.5mm\n",
     );
-    let (_dir, made) = fab("squeezed", &physical, "", &Catalogs::jlcpcb());
+    let (_dir, made) = fab("squeezed", &physical, "", &BuildPolicy::new());
     let e = made.expect_err("the LED cannot fit between 10 and 10.5 mm");
     assert!(
         e.contains("`led` (D1) cannot meet its requirements")
@@ -323,7 +323,7 @@ fn the_manifest_key_is_warn_or_error_and_reaches_the_catalogs() {
     let g = Manifest::parse("[project]\nname = \"a\"\nguidelines = \"error\"\n").unwrap();
     assert_ne!(g.constraints.as_deref(), Some("warn"));
     assert!(
-        !Catalogs::jlcpcb().constraints_warn(),
+        !BuildPolicy::new().constraints_warn(),
         "an error by default"
     );
 }
@@ -337,7 +337,7 @@ fn a_point_pins_the_part_and_a_keep_in_is_two_windows() {
         "    .led.place.right <= 38mm\n    .led.place.top >= 3mm\n",
         "    .led.place.x &= 20mm\n    .led.place.y &= 12mm\n    .led.place.rotation &= 0\n    .r1.place.left >= 24mm\n    .r1.place.right <= 34mm\n",
     );
-    let (dir, made) = fab("pinned", &physical, "", &Catalogs::jlcpcb());
+    let (dir, made) = fab("pinned", &physical, "", &BuildPolicy::new());
     let made = made.unwrap_or_else(|e| panic!("{e}"));
     assert!(
         made[0].notes.contains("constraints: 8 of 8 satisfied"),
@@ -354,7 +354,7 @@ fn allow_drc_violations_does_not_waive_a_requirement_only_warn_does() {
     if !have_libraries() {
         return;
     }
-    let (dir, made) = fab_waiving("waived", PHYSICAL, MOVED, &Catalogs::jlcpcb(), true);
+    let (dir, made) = fab_waiving("waived", PHYSICAL, MOVED, &BuildPolicy::new(), true);
     let e = made.expect_err("a requirement is not a design rule");
     assert!(
         e.contains("3 requirement(s) of the design on where parts go are not met")
@@ -368,8 +368,8 @@ fn allow_drc_violations_does_not_waive_a_requirement_only_warn_does() {
         "nothing is packaged"
     );
     // With `warn` the same run goes through, and the notes say what is not met.
-    let catalogs = Catalogs::jlcpcb().with_constraints_warn(true);
-    let (_dir2, made) = fab_waiving("waived-warn", PHYSICAL, MOVED, &catalogs, true);
+    let policy = BuildPolicy::new().with_constraints_warn(true);
+    let (_dir2, made) = fab_waiving("waived-warn", PHYSICAL, MOVED, &policy, true);
     let notes = made.unwrap_or_else(|e| panic!("{e}"))[0].notes.clone();
     assert!(
         notes.contains("constraints: 2 of 5 satisfied; 3 not met, listed as warnings because the project or this run asked for `constraints = \"warn\"`"),
@@ -384,7 +384,7 @@ fn a_requirement_the_board_does_not_meet_is_data_in_the_failure_and_in_the_warni
     }
     // An error: the failure carries each requirement with the line, the value, the window and
     // the miss (issue #816).
-    let (_dir, made) = fab_detail("data", PHYSICAL, MOVED, &Catalogs::jlcpcb(), false);
+    let (_dir, made) = fab_detail("data", PHYSICAL, MOVED, &BuildPolicy::new(), false);
     let failure = made.expect_err("the header is out of its window");
     let left = failure
         .requirements
@@ -400,8 +400,8 @@ fn a_requirement_the_board_does_not_meet_is_data_in_the_failure_and_in_the_warni
     assert!(left.over.is_some_and(|o| o > 20.0), "{left:?}");
     assert!(failure.text.contains(&left.text), "{}", failure.text);
     // A warning: each requirement not met is data beside its line of the notes.
-    let catalogs = Catalogs::jlcpcb().with_constraints_warn(true);
-    let (_dir, made) = fab_detail("data-warn", PHYSICAL, MOVED, &catalogs, false);
+    let policy = BuildPolicy::new().with_constraints_warn(true);
+    let (_dir, made) = fab_detail("data-warn", PHYSICAL, MOVED, &policy, false);
     let made = made.unwrap_or_else(|f| panic!("{}", f.text));
     let missed: Vec<&str> = made[0].requirements.iter().map(|r| r.id.as_str()).collect();
     assert!(missed.contains(&"power_in.place.left"), "{missed:?}");

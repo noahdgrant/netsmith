@@ -59,8 +59,7 @@ use netsmith_quantity::{Dimension, Quantity};
 /// The name of the axis that is the board's environment temperature, not a field of the part.
 pub const TEMPERATURE: &str = "temperature";
 
-/// The folder beside a catalog file that holds its curve files, one folder for each catalog.
-pub const FOLDER: &str = "curves";
+pub use netsmith_core::curve::FOLDER;
 
 /// The points of one curve file.
 #[derive(Debug, Clone, PartialEq)]

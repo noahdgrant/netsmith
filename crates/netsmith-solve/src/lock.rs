@@ -100,14 +100,7 @@ pub struct PickLock {
     pub footprints: Footprints,
 }
 
-/// The footprint a part is built with, as a pick lock records it (issue #1683).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LockedFootprint {
-    /// Its id (`Resistor_SMD:R_0402_1005Metric`, `gen:SOT23(pins=3)`).
-    pub id: String,
-    /// The hash of its geometry (`netsmith_pcb::Footprint::geometry_hash`).
-    pub hash: String,
-}
+pub use netsmith_core::LockedFootprint;
 
 /// The footprint of each part of each board and system, by the name of the board or system and
 /// the part's path in it, as [`Designators`] keys them.

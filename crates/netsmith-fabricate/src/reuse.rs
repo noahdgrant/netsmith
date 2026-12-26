@@ -44,8 +44,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use netsmith_pcb::{Layout, place_options};
+use netsmith_pipeline::BuildPolicy;
 use netsmith_pipeline::{Built, Libraries};
-use netsmith_solve::Catalogs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -77,7 +77,7 @@ struct Record {
 pub struct Inputs<'a> {
     pub built: &'a Built,
     pub libraries: &'a Libraries,
-    pub catalogs: &'a Catalogs,
+    pub policy: &'a BuildPolicy,
     pub options: &'a FabOptions,
     /// The layout file as it was read (`None`: there is none).
     pub layout: Option<&'a Layout>,
@@ -128,7 +128,7 @@ pub fn key(inputs: &Inputs) -> Option<String> {
     let Inputs {
         built,
         libraries,
-        catalogs,
+        policy,
         options,
         layout,
         pin_map,
@@ -145,8 +145,13 @@ pub fn key(inputs: &Inputs) -> Option<String> {
         "sourcing",
         format!("{:?}", built.sourcing).as_bytes(),
     );
-    let (resolved, _) = netsmith_pipeline::resolve::resolve_generics(&built.sourcing, catalogs);
-    put(&mut hash, "resolved", format!("{resolved:?}").as_bytes());
+    // The parts as resolved: on the language's road the sourcing is resolved before the design,
+    // so it is the sourcing again, under the name the key has always had.
+    put(
+        &mut hash,
+        "resolved",
+        format!("{:?}", built.sourcing).as_bytes(),
+    );
     put(
         &mut hash,
         "catalog heights",
@@ -253,7 +258,7 @@ pub fn key(inputs: &Inputs) -> Option<String> {
                     options.place_budget,
                     options.routing_objective.to_bits(),
                     options.offline,
-                    catalogs.constraints_warn(),
+                    policy.constraints_warn(),
                 ),
                 options.pdf,
             )

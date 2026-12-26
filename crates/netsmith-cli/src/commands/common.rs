@@ -5,12 +5,11 @@ use std::fs;
 use std::process::ExitCode;
 
 use clap::{Args as ClapArgs, ValueEnum};
-use netsmith_check::Loader;
 use netsmith_core::timings;
 use netsmith_fabricate::project::Target;
 use netsmith_fabricate::track_drop::AtCurrent;
 use netsmith_pipeline::Libraries;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::{BuildPolicy, Loader};
 use netsmith_tools::findings::{Finding, Report, Severity};
 
 use crate::release_warning;
@@ -372,7 +371,8 @@ pub(super) fn sync_pins(file: Option<&str>, locked: bool) -> Option<ExitCode> {
         // The command says it again.
         return None;
     };
-    let Ok(loader) = target.loader() else {
+    // The pin files are read by the old checker (ADR 0101), which only the old road builds with.
+    let Ok(loader) = target.old_loader() else {
         return None;
     };
     for source in &target.files {
@@ -408,7 +408,7 @@ pub(super) fn resolve(file: Option<&str>) -> Result<Target, String> {
 pub(super) fn target(
     file: Option<&str>,
     strict: bool,
-) -> Result<(Target, Loader, Catalogs), ExitCode> {
+) -> Result<(Target, Loader, BuildPolicy), ExitCode> {
     target_offline(file, strict, false)
 }
 
@@ -418,20 +418,20 @@ pub(super) fn target_offline(
     file: Option<&str>,
     strict: bool,
     offline: bool,
-) -> Result<(Target, Loader, Catalogs), ExitCode> {
+) -> Result<(Target, Loader, BuildPolicy), ExitCode> {
     let fail = |e: String| {
         eprintln!("{e}");
         ExitCode::from(2)
     };
     let target = resolve(file).map_err(fail)?.with_offline(offline);
     let loader = target.loader().map_err(fail)?;
-    let mut catalogs = timings::stage("catalogs", "", || target.catalogs()).map_err(fail)?;
+    let mut policy = timings::stage("catalogs", "", || target.policy()).map_err(fail)?;
     // `--strict` makes guideline findings errors for this run; the manifest's
     // `guidelines = "error"` already has (ADR 0036).
     if strict {
-        catalogs = catalogs.with_strict_guidelines(true);
+        policy = policy.with_strict_guidelines(true);
     }
-    Ok((target, loader, catalogs))
+    Ok((target, loader, policy))
 }
 
 /// After a run in which a board failed its check: when the target's project says no netsmith
@@ -515,7 +515,7 @@ pub(super) fn with_placed_board<T>(
     placing: Option<&Placing>,
     then: impl Fn(&netsmith_fabricate::board3d::Placed) -> Result<T, String>,
 ) -> Result<T, ExitCode> {
-    let (target, loader, catalogs) = target(file, false)?;
+    let (target, loader, policy) = target(file, false)?;
     if no_boards(&target) {
         return Err(ExitCode::from(2));
     }
@@ -535,19 +535,15 @@ pub(super) fn with_placed_board<T>(
             ExitCode::from(2)
         })?;
         // The pick lock holds the parts it names to their rows, as for `fab`; it is not written.
-        let (held, _) = netsmith_pipeline::pick_lock::open(
-            &source.path,
-            &catalogs,
-            false,
-            target.locks(source),
-        )
-        .map_err(|e| {
-            eprintln!("{e}");
-            ExitCode::from(2)
-        })?;
+        netsmith_pipeline::pick_lock::open(&source.path, false, target.locks(source)).map_err(
+            |e| {
+                eprintln!("{e}");
+                ExitCode::from(2)
+            },
+        )?;
         // The parts are drawn from the package table, as `fab` draws them.
         if let Ok(outcome) =
-            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
+            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &policy, None)
         {
             libraries.mapping = netsmith_pipeline::reset::add_packages(
                 &libraries.mapping,
@@ -563,7 +559,7 @@ pub(super) fn with_placed_board<T>(
             source: &source.path,
             text: &text,
             loader: &loader,
-            catalogs: held.as_ref().unwrap_or(&catalogs),
+            policy: &policy,
             libraries: &libraries,
             layout: netsmith_fabricate::layout::layout_path(&source.path),
             board,

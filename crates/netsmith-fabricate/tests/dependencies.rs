@@ -80,8 +80,8 @@ fn picked(app: &Path) -> Result<String, Vec<String>> {
     let file = &target.files[0];
     let text = fs::read_to_string(&file.path).unwrap();
     let loader = target.loader().map_err(|e| vec![e])?;
-    let catalogs = target.catalogs().map_err(|e| vec![e])?;
-    let outcome = outcome_with(&file.name, &text, &loader, &catalogs, None)
+    let policy = target.policy().map_err(|e| vec![e])?;
+    let outcome = outcome_with(&file.name, &text, &loader, &policy, None)
         .map_err(|e| e.iter().map(|p| p.message.clone()).collect::<Vec<_>>())?;
     Ok(outcome.boards[0].design.parts[0].kind.clone())
 }

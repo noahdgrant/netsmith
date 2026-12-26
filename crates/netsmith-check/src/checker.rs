@@ -2769,13 +2769,7 @@ impl<'a> Checker<'a> {
 
 const CASE_OUTSIDE: &str = "a `case { }` section belongs in a physical file (`physical for Board { case { ... } }`, ADR 0048)";
 
-/// `led.nsm` has its physical file in `led.physical.nsm` (ADR 0048).
-pub fn physical_file_name(source: &str) -> String {
-    format!(
-        "{}.physical.nsm",
-        source.strip_suffix(".nsm").unwrap_or(source)
-    )
-}
+pub use netsmith_core::physical_file_name;
 
 /// The things a board's physical file declares (ADR 0048, "Syntax decisions" 7 and 8): the
 /// outline, cutouts, mounting holes, fiducials, labels and case models (ADR 0109) belong in

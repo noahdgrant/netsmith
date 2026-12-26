@@ -6,8 +6,8 @@ use std::{env, fs, path::PathBuf, process::ExitCode};
 
 use netsmith_pcb::stage::Routed;
 use netsmith_pcb::{FootprintLibrary, render_svg};
+use netsmith_pipeline::BuildPolicy;
 use netsmith_router::{RouteOptions, route_with};
-use netsmith_solve::Catalogs;
 
 const USAGE: &str = "usage: pcb <file.nsm> [--out <dir>] [--route]";
 
@@ -44,7 +44,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let built = match netsmith_pipeline::build(&file, &text, &Catalogs::sample()) {
+    let built = match netsmith_pipeline::build(&file, &text, &BuildPolicy::new()) {
         Ok(b) => b,
         Err(problems) => {
             eprint!("{problems}");

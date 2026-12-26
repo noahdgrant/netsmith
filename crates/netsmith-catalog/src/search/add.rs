@@ -189,7 +189,7 @@ fn read_offers(path: PathBuf, shown: String) -> Result<OffersText, AddError> {
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            netsmith_solve::migrate::OFFERS_HEADER.to_string()
+            netsmith_core::migrate::OFFERS_HEADER.to_string()
         }
         Err(e) => return Err(stopped(format!("{shown}: {e}"))),
     };

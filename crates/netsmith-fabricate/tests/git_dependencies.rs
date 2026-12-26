@@ -124,8 +124,8 @@ fn built(root: &Path) -> Result<String, String> {
     let file = &target.files[0];
     let text = fs::read_to_string(&file.path).unwrap();
     let loader = target.loader()?;
-    let catalogs = target.catalogs()?;
-    let outcome = outcome_with(&file.name, &text, &loader, &catalogs, None).map_err(|e| {
+    let policy = target.policy()?;
+    let outcome = outcome_with(&file.name, &text, &loader, &policy, None).map_err(|e| {
         e.iter()
             .map(|p| p.message.clone())
             .collect::<Vec<_>>()

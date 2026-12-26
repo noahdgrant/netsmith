@@ -53,7 +53,7 @@ use std::{
     sync::Arc,
 };
 
-use netsmith_check::{InstKind, Loader, PinsOutcome, check};
+use netsmith_check::{InstKind, PinsOutcome, check};
 use netsmith_core::job;
 use netsmith_editor::{
     AnalysisEvent, ApiError, Observer, Work,
@@ -64,7 +64,7 @@ use netsmith_editor::{
 };
 
 use super::{Workspace, hints};
-use netsmith_pipeline::{Built, Libraries, SolvedSystem, Stage, locate, outcome_in};
+use netsmith_pipeline::{Built, Language, Libraries, SolvedSystem, Stage, locate, outcome_in};
 
 /// A board that built, with its drawing.
 pub struct BoardData {
@@ -568,12 +568,23 @@ impl Workspace {
                 return snapshot;
             }
         };
-        let catalogs = match target.catalogs() {
-            Ok(catalogs) => catalogs,
+        let policy = match target.policy() {
+            Ok(policy) => policy,
             Err(e) => {
                 snapshot.problems.push(general(e));
                 return snapshot;
             }
+        };
+        // The old road's own loader and catalogs, for a workspace on the old language.
+        let old = match &self.language {
+            Language::Old => match (target.old_loader_with(unsaved), target.catalogs()) {
+                (Ok(loader), Ok(catalogs)) => Some((loader, catalogs)),
+                (Err(e), _) | (_, Err(e)) => {
+                    snapshot.problems.push(general(e));
+                    return snapshot;
+                }
+            },
+            Language::Reset(_) => None,
         };
         let libraries = Arc::new(target.libraries());
         // Where the target's files are, to find the STEP models its parts are drawn from in
@@ -603,16 +614,19 @@ impl Workspace {
                     .problems
                     .push(general(e.trim_start_matches("error: ").to_string()));
             }
-            // The pick lock beside the source holds its parts to their rows, as for `build`
-            // and `fab`, so that the view shows the parts they use. A lock that cannot be
-            // read is told by `lock_info`; the file is then built as if it had none.
-            let held = netsmith_pipeline::pick_lock::read(
-                &netsmith_pipeline::pick_lock::lock_path(&file.path),
-            )
-            .ok()
-            .flatten()
-            .map(|lock| catalogs.clone().with_pick_lock(lock));
-            let catalogs = held.as_ref().unwrap_or(&catalogs);
+            // On the old road the pick lock beside the source holds its parts to their rows, as
+            // for `build` and `fab`, so that the view shows the parts they use. A lock that
+            // cannot be read is told by `lock_info`; the file is then built as if it had none.
+            // The language's road reads its lock itself.
+            let held = old.as_ref().map(|(loader, catalogs)| {
+                let held = netsmith_pipeline::pick_lock::read(
+                    &netsmith_pipeline::pick_lock::lock_path(&file.path),
+                )
+                .ok()
+                .flatten()
+                .map(|lock| catalogs.clone().with_pick_lock(lock));
+                (loader, held.unwrap_or_else(|| catalogs.clone()))
+            });
             let outcome = match &text {
                 Err(e) => Err(vec![netsmith_pipeline::Problem {
                     message: format!("{}: {e}", file.name),
@@ -624,45 +638,49 @@ impl Workspace {
                     solved: None,
                 }]),
                 Ok(text) => job::reporting(Rc::clone(&sink), || {
-                    outcome_in(
-                        &self.language,
-                        &file.name,
-                        text,
-                        &loader,
-                        catalogs,
-                        None,
-                        &|step: netsmith_pipeline::Step<'_>| {
-                            let stage = if step.stage == Stage::Solve {
-                                "solve"
-                            } else {
-                                "design"
-                            };
-                            let verb = if step.stage == Stage::Solve {
-                                "solving"
-                            } else {
-                                "designing"
-                            };
-                            *current.borrow_mut() = Some(Where {
-                                stage,
-                                board: step.board.to_string(),
-                                done: step.done as u32,
-                                total: step.total as u32,
-                            });
-                            observe(AnalysisEvent::Progress {
-                                stage: stage.to_string(),
-                                board: step.board.to_string(),
-                                done: step.done as u32,
-                                total: step.total as u32,
-                                message: format!(
-                                    "{verb} {} ({} of {})",
-                                    step.board,
-                                    step.done + 1,
-                                    step.total
-                                ),
-                                work: None,
-                            });
-                        },
-                    )
+                    let observer = |step: netsmith_pipeline::Step<'_>| {
+                        let stage = if step.stage == Stage::Solve {
+                            "solve"
+                        } else {
+                            "design"
+                        };
+                        let verb = if step.stage == Stage::Solve {
+                            "solving"
+                        } else {
+                            "designing"
+                        };
+                        *current.borrow_mut() = Some(Where {
+                            stage,
+                            board: step.board.to_string(),
+                            done: step.done as u32,
+                            total: step.total as u32,
+                        });
+                        observe(AnalysisEvent::Progress {
+                            stage: stage.to_string(),
+                            board: step.board.to_string(),
+                            done: step.done as u32,
+                            total: step.total as u32,
+                            message: format!(
+                                "{verb} {} ({} of {})",
+                                step.board,
+                                step.done + 1,
+                                step.total
+                            ),
+                            work: None,
+                        });
+                    };
+                    match &self.language {
+                        Language::Reset(settings) => outcome_in(
+                            settings, &file.name, text, &loader, &policy, None, &observer,
+                        ),
+                        Language::Old => {
+                            let (old_loader, catalogs) =
+                                held.as_ref().expect("an old workspace has the old loader");
+                            netsmith_pipeline::legacy::outcome_observed(
+                                &file.name, text, old_loader, catalogs, None, &observer,
+                            )
+                        }
+                    }
                 }),
             };
             match outcome {
@@ -692,13 +710,13 @@ impl Workspace {
                     let beside = netsmith_fabricate::layout::layout_path(&file.path);
                     snapshot
                         .pins
-                        .insert(file.name.clone(), Arc::new(outcome.pins.clone()));
+                        .insert(file.name.clone(), Arc::new(outcome.old.pins.clone()));
                     // The areas other members of a system cover (issue 1331), as `fab` adds
                     // them, so that the placing and the views keep to them too.
                     if let Ok(libraries) = libraries.as_ref() {
                         netsmith_fabricate::system_areas::add(
                             &mut outcome.boards,
-                            &outcome.systems,
+                            &outcome.old.systems,
                             &loader,
                             Some(&beside),
                             libraries,
@@ -834,7 +852,7 @@ impl Workspace {
                                 libraries: libraries.clone(),
                                 layout,
                                 physical: netsmith_fabricate::physical::physical_path(&physical),
-                                constraints_warn: catalogs.constraints_warn(),
+                                constraints_warn: policy.constraints_warn(),
                                 place_seeds: netsmith_fabricate::layout::place_seeds(
                                     target.project.as_ref(),
                                 ),
@@ -871,7 +889,7 @@ impl Workspace {
                             false,
                         ));
                     }
-                    for solved in outcome.systems {
+                    for solved in outcome.old.systems {
                         snapshot.systems.push((
                             Arc::new(SystemData {
                                 file: file.name.clone(),
@@ -890,14 +908,12 @@ impl Workspace {
                     // reason keeps the map it had.
                     // The reset road has no pin map yet (switch plan B2): its check is not the
                     // old checker's.
-                    let failed_pins = text
-                        .as_ref()
-                        .ok()
-                        .filter(|_| !self.on_reset_road())
-                        .and_then(|text| {
-                            let checked = check(&file.name, text, &loader);
+                    let failed_pins = text.as_ref().ok().zip(held.as_ref()).and_then(
+                        |(text, (old_loader, _))| {
+                            let checked = check(&file.name, text, old_loader);
                             (!checked.pins.unserved.is_empty()).then(|| Arc::new(checked.pins))
-                        });
+                        },
+                    );
                     match (failed_pins, previous) {
                         (Some(pins), _) => {
                             snapshot.pins.insert(file.name.clone(), pins);
@@ -935,7 +951,12 @@ impl Workspace {
                 }
             }
         }
-        self.check_modules(&target, unsaved, &loader, &mut snapshot, observe);
+        match &old {
+            Some((old_loader, _)) => {
+                self.check_modules(&target, unsaved, old_loader, &mut snapshot, observe)
+            }
+            None => self.check_reset_modules(&target, unsaved, &loader, &mut snapshot),
+        }
         // A mistake in a module shows once, however many files import it.
         let mut seen = Vec::new();
         snapshot.problems.retain(|p| {
@@ -947,21 +968,18 @@ impl Workspace {
         snapshot
     }
 
+    /// The modules of a project on the old road, each checked on its own.
     fn check_modules(
         &self,
         target: &netsmith_fabricate::project::Target,
         unsaved: &HashMap<PathBuf, String>,
-        loader: &Loader,
+        loader: &netsmith_check::Loader,
         snapshot: &mut Snapshot,
         observe: &dyn Fn(AnalysisEvent),
     ) {
         let Some(project) = &target.project else {
             return;
         };
-        if self.on_reset_road() {
-            self.check_reset_modules(target, unsaved, loader, snapshot);
-            return;
-        }
         let Ok(modules) = project.modules() else {
             return;
         };
@@ -1017,7 +1035,7 @@ impl Workspace {
         &self,
         target: &netsmith_fabricate::project::Target,
         unsaved: &HashMap<PathBuf, String>,
-        loader: &Loader,
+        loader: &netsmith_pipeline::Loader,
         snapshot: &mut Snapshot,
     ) {
         if !target.files.is_empty() {

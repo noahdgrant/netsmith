@@ -23,14 +23,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use netsmith_check::{Loader, PinFile};
+use netsmith_check::PinFile;
 use netsmith_elaborate::model::InstPath;
 use netsmith_resolve::model::{BoardLock, LockedPick, SourceLock};
-use netsmith_solve::{Catalogs, PickLock};
+use netsmith_solve::PickLock;
 
 use super::Settings;
 use crate::pick_lock::{Kept, Numbering, Parts, Refresh};
-use crate::{Libraries, Outcome, Trace, render_problems};
+use crate::{BuildPolicy, Libraries, Loader, Outcome, Trace, render_problems};
 
 /// Whether `text` is a lock of the old format: one with a `version` number at its top. The new
 /// format has only a table for each board.
@@ -98,14 +98,13 @@ pub fn convert(old: &PickLock) -> SourceLock {
     lock
 }
 
-/// The source a refresh builds: its path, its name, its text and what it is checked and solved
-/// with.
+/// The source a refresh builds: its path, its name, its text and what it is built with.
 pub struct Source<'a> {
     pub path: &'a Path,
     pub name: &'a str,
     pub text: &'a str,
     pub loader: &'a Loader,
-    pub catalogs: &'a Catalogs,
+    pub policy: &'a BuildPolicy,
 }
 
 /// `project lock --update` and `--check` of the source on the reset road, as
@@ -162,7 +161,7 @@ pub fn refresh(
             source.name,
             source.text,
             source.loader,
-            source.catalogs,
+            source.policy,
             &Settings {
                 locked: false,
                 ..settings.clone()
@@ -223,7 +222,7 @@ pub fn refresh(
             source.name,
             source.text,
             source.loader,
-            source.catalogs,
+            source.policy,
             &Settings {
                 locked: true,
                 ..settings.clone()

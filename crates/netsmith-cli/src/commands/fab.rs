@@ -377,14 +377,14 @@ fn run_fab(
     let mut report = Report::new("fab");
     // The places of its findings (the placement's boxes) are in the outline's frame.
     report.frame = Some(crate::frame::Frame::Outline.name());
-    let (target, loader, mut catalogs) = match target_offline(file, strict, offline) {
+    let (target, loader, mut policy) = match target_offline(file, strict, offline) {
         Ok(t) => t,
         Err(code) => return code,
     };
     // `--constraints warn|error` is for this run and wins over the manifest's `constraints`
     // (ADR 0045).
     if let Some(warn) = constraints_warn {
-        catalogs = catalogs.with_constraints_warn(warn);
+        policy = policy.with_constraints_warn(warn);
     }
     if no_boards(&target) {
         return ExitCode::from(2);
@@ -476,32 +476,27 @@ fn run_fab(
             }
         };
         // The road reads its own lock, which `fab` settles as `build` does (switch plan B).
-        let (held, using) = match netsmith_pipeline::pick_lock::open(
-            &source.path,
-            &catalogs,
-            locked,
-            target.locks(source),
-        ) {
-            Ok((held, using)) => (held, Some(using)),
-            Err(e) => {
-                eprintln!("{e}");
-                return ExitCode::from(2);
-            }
-        };
+        let using =
+            match netsmith_pipeline::pick_lock::open(&source.path, locked, target.locks(source)) {
+                Ok(using) => Some(using),
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::from(2);
+                }
+            };
         // `--locked` (13 4.6.3): a locked choice that no longer works is an error of the
         // resolve, named as `build --locked` names it, before anything is placed or written.
         if locked {
-            let language =
-                netsmith_pipeline::Language::Reset(Box::new(netsmith_pipeline::reset::Settings {
-                    locked: true,
-                    ..Default::default()
-                }));
+            let settings = netsmith_pipeline::reset::Settings {
+                locked: true,
+                ..Default::default()
+            };
             if let Err(problems) = netsmith_pipeline::outcome_in(
-                &language,
+                &settings,
                 &source.name,
                 &text,
                 &loader,
-                held.as_ref().unwrap_or(&catalogs),
+                &policy,
                 None,
                 &|_| {},
             ) {
@@ -521,7 +516,7 @@ fn run_fab(
         // library to know which rows the mapping needs. A build that fails fails again in
         // `fab`, which says why.
         if let Ok(outcome) =
-            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
+            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &policy, None)
         {
             match netsmith_pipeline::reset::add_packages(
                 &libraries.mapping,
@@ -558,7 +553,7 @@ fn run_fab(
             &text,
             &loader,
             out,
-            held.as_ref().unwrap_or(&catalogs),
+            &policy,
             &libraries,
             kicad.as_ref().map(|k| k as &dyn KicadCli),
             &options,
@@ -897,12 +892,12 @@ pub(super) fn run_order(
     format: Format,
 ) -> ExitCode {
     let json = format == Format::Json;
-    let (target, loader, mut catalogs) = match target_offline(None, strict, offline) {
+    let (target, loader, mut policy) = match target_offline(None, strict, offline) {
         Ok(t) => t,
         Err(code) => return code,
     };
     if let Some(warn) = constraints_warn {
-        catalogs = catalogs.with_constraints_warn(warn);
+        policy = policy.with_constraints_warn(warn);
     }
     let orders = target
         .project
@@ -1021,7 +1016,7 @@ pub(super) fn run_order(
         order,
         &target,
         &loader,
-        &catalogs,
+        &policy,
         &libraries,
         kicad.as_ref().map(|k| k as &dyn KicadCli),
         &options,
