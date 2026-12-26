@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.13.0](https://github.com/noahdgrant/netsmith/compare/v0.12.0...v0.13.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* the language is the spec's: the reset road is the default, and the examples, std and the guide move to it ([#1897](https://github.com/noahdgrant/netsmith/issues/1897))
+
+### Features
+
+* the language is the spec's: the reset road is the default, and the examples, std and the guide move to it ([#1897](https://github.com/noahdgrant/netsmith/issues/1897)) ([b67c64f](https://github.com/noahdgrant/netsmith/commit/b67c64fe3a88bbce20ab01e19f7d263e3b6ca59e))
+
+
+### Bug Fixes
+
+* **resolve:** four DC analysis and check faults on the reset road ([#1903](https://github.com/noahdgrant/netsmith/issues/1903)) ([3288725](https://github.com/noahdgrant/netsmith/commit/32887257f9f55b3a419a21ee1ae3df05ed3d93db)), refs [#1901](https://github.com/noahdgrant/netsmith/issues/1901)
+
 ## [0.12.0](https://github.com/noahdgrant/netsmith/compare/v0.11.0...v0.12.0) (2026-12-25)
 
 
