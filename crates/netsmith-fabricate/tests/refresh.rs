@@ -19,7 +19,7 @@ use netsmith_fabricate::refresh::{
     resolve_targets,
 };
 use netsmith_pipeline::supply::Supply;
-use netsmith_solve::parse_csv;
+use netsmith_core::csv::parse_csv;
 
 /// 2026-11-02 12:00 UTC.
 const NOW: u64 = 1_793_620_800;
@@ -80,7 +80,7 @@ fn small_catalog() -> String {
 /// offers in `offers/lcsc.csv` (added to the ones there). The path of
 /// the catalog file and of LCSC's offers file.
 fn project(root: &Path, name: &str, text: &str) -> (PathBuf, PathBuf) {
-    use netsmith_solve::migrate;
+    use netsmith_core::migrate;
     let file = format!("catalogs/{name}.csv");
     let m = migrate::catalog(&file, text).unwrap().unwrap();
     let catalog = write(root, &file, &m.catalog);
@@ -857,7 +857,7 @@ fn a_projects_own_offers_are_refreshed_with_no_argument_and_the_standard_ones_ar
     let root = dir("project");
     write(&root, "netsmith.toml", "[project]\nname = \"acme\"\n");
     write(&root, "src/main.nsm", "");
-    let (catalog, path) = project(&root, "acme_res", &small_catalog());
+    let (_, path) = project(&root, "acme_res", &small_catalog());
     let targets = resolve_targets(&root, &[]).unwrap();
     assert_eq!(targets.catalogs.len(), 1);
     assert_eq!(targets.catalogs[0].shown, "catalogs/acme_res.csv");
@@ -876,18 +876,9 @@ fn a_projects_own_offers_are_refreshed_with_no_argument_and_the_standard_ones_ar
     assert!(report.files[0].written);
     let after = fs::read_to_string(&path).unwrap();
     assert_eq!(rows(&after)[0]["checked"], TODAY);
-    // The loader accepts the refreshed files (the fixture's parts are standard ones, so with no
-    // standard catalogs beside them).
-    let mut catalogs = netsmith_solve::Catalogs::empty();
-    catalogs
-        .add_file(
-            "acme_res",
-            "catalogs/acme_res.csv",
-            &fs::read_to_string(&catalog).unwrap(),
-        )
-        .unwrap();
-    catalogs
-        .add_offers_file("lcsc", "offers/lcsc.csv", &after)
+    // The offers reader accepts the refreshed file.
+    netsmith_core::offers::Offers::empty()
+        .add_file("lcsc", "offers/lcsc.csv", &after)
         .unwrap();
 }
 

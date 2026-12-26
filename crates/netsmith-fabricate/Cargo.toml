@@ -14,9 +14,7 @@ path = "tests/main.rs"
 [dependencies]
 netsmith-3d = { path = "../netsmith-3d" }
 netsmith-catalog = { path = "../netsmith-catalog" }
-netsmith-check = { path = "../netsmith-check" }
 netsmith-core = { path = "../netsmith-core" }
-netsmith-design = { path = "../netsmith-design" }
 netsmith-draw = { path = "../netsmith-draw" }
 netsmith-dxf = { path = "../netsmith-dxf" }
 netsmith-fab = { path = "../netsmith-fab" }
@@ -29,7 +27,6 @@ netsmith-placer = { path = "../netsmith-placer" }
 netsmith-router = { path = "../netsmith-router" }
 netsmith-semantics = { path = "../netsmith-semantics" }
 netsmith-sexp = { path = "../netsmith-sexp" }
-netsmith-solve = { path = "../netsmith-solve" }
 netsmith-view = { path = "../netsmith-view" }
 serde = { version = "1.0.229", features = ["derive"] }
 # `float_roundtrip`: a placed board read back (`netsmith dev route`) has the numbers it was saved with.
@@ -50,7 +47,6 @@ test-support = ["netsmith-pipeline/test-support"]
 [dev-dependencies]
 automod = "1.0.17"
 netsmith-pipeline = { path = "../netsmith-pipeline", features = ["test-support"] }
-netsmith-quantity = { path = "../netsmith-quantity" }
 # The placer's `common` (`router_quality.rs`) resolves its processes on the new road.
 netsmith-elaborate = { path = "../netsmith-elaborate" }
 netsmith-resolve = { path = "../netsmith-resolve" }

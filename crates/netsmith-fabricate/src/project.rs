@@ -18,8 +18,6 @@ use netsmith_core::{Preferred, Series};
 use netsmith_pipeline::{BuildPolicy, Loader};
 use serde::{Deserialize, Serialize};
 
-mod old_road;
-
 use crate::order::{self, Order, RawOrders, RenderedOrder};
 use netsmith_pipeline::supply::{Cache, Channel, FileProvider, Supply};
 
@@ -1047,16 +1045,6 @@ pub fn is_project_name(name: &str) -> bool {
 }
 
 /// A path in the manifest stays inside the project: relative, and no `..`.
-/// The E-series of generic resistors a manifest's `series` asks for: E24 unless it says
-/// another or `"none"` (the manifest was validated).
-pub(crate) fn series_of(word: Option<&str>) -> Option<Series> {
-    match word {
-        None => Some(Series::E24),
-        Some("none") => None,
-        Some(word) => Series::parse(word),
-    }
-}
-
 fn check_relative(key: &str, path: &str) -> Result<(), String> {
     let inside = !path.is_empty()
         && Path::new(path)
@@ -1578,7 +1566,7 @@ impl Project {
     }
 }
 
-/// One curve file of a project (`netsmith_solve::curve`, issue #1260):
+/// One curve file of a project (issue #1260):
 /// `curves/<catalog>/<row>.csv` in a `catalog_dirs` folder or beside a file `catalogs` lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CurveFile {
@@ -1739,21 +1727,12 @@ impl Project {
     /// The project's preferred parts, `preferred.csv` beside the manifest (issue #802), or
     /// `None` when the project has no such file. A problem names the file and line.
     pub fn preferred(&self) -> Result<Option<Preferred>, String> {
-        self.preferred_with(None)
-    }
-
-    /// [`Self::preferred`], with the offers that name the `mpn` of each number of a file that
-    /// still has an `lcsc` column, in the message that refuses it (ADR 0143).
-    pub(crate) fn preferred_with(
-        &self,
-        offers: Option<&netsmith_core::offers::Offers>,
-    ) -> Result<Option<Preferred>, String> {
         let path = self.root.join(PREFERRED);
         if !path.is_file() {
             return Ok(None);
         }
         let text = fs::read_to_string(&path).map_err(|e| format!("{PREFERRED}: {e}"))?;
-        Preferred::parse_with(PREFERRED, &text, offers).map(Some)
+        Preferred::parse(PREFERRED, &text).map(Some)
     }
 
     /// The providers of the `[supply]` table, with the cache in front of them, read again on
@@ -1816,7 +1795,7 @@ impl Project {
             let (module, _) = environment_key(spelled, &self.manifest.dependencies)?;
             // The old std's modules, as when this loader held them: the build then says that
             // `environment` is gone.
-            if !old_road::OLD_STD_MODULES.contains(&module.as_str())
+            if !OLD_STD_MODULES.contains(&module.as_str())
                 && !loader.modules().iter().any(|(key, _, _)| *key == module)
             {
                 return Err(format!(
@@ -2018,6 +1997,34 @@ fn normal_folder(path: &str) -> String {
         steps.join("/")
     }
 }
+
+/// The modules of the old road's std (`std-old/`): a manifest's `environment` that names one is
+/// let through to the build, which says that `environment` is gone, as it did when the
+/// project's loader held the old std.
+const OLD_STD_MODULES: &[&str] = &[
+    "std::bus",
+    "std::checks",
+    "std::env",
+    "std::layouts",
+    "std::logic",
+    "std::mfg::acme",
+    "std::mfg::jlcpcb",
+    "std::mfg::jlcpcb_buildups",
+    "std::mfg::stackup",
+    "std::parts::connector",
+    "std::parts::diode",
+    "std::parts::logic",
+    "std::parts::mcu",
+    "std::parts::mechanical",
+    "std::parts::passive",
+    "std::parts::regulator",
+    "std::parts::switch",
+    "std::parts::transistor",
+    "std::pcb",
+    "std::prelude",
+    "std::radio",
+    "std::sources",
+];
 
 /// The module key and the definition name that the manifest's `environment` spells
 /// (ADR 0099): `std::env::Environment` is the definition `Environment` of the standard module

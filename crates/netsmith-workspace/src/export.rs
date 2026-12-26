@@ -32,19 +32,7 @@ impl Workspace {
                 .clone()
                 .map_err(ApiError::internal)
         };
-        // A system: its own sheet, then each member's; a picture of it is its own sheet.
-        let svgs = match snapshot.system(board) {
-            Some(system) => {
-                let mut svgs = vec![schematic::system_svg(&system.solved)];
-                if format == Format::Pdf {
-                    for (member, _, _) in &system.solved.boards {
-                        svgs.push(svg_of(&format!("{board}/{member}"))?);
-                    }
-                }
-                svgs
-            }
-            None => vec![svg_of(board)?],
-        };
+        let svgs = [svg_of(board)?];
         let target = self.target();
         let heading = schematic::heading(
             target.project.as_ref().map(|p| p.manifest.name.as_str()),

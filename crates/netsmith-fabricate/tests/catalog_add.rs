@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use common::endpoints::Fake;
 use netsmith_fabricate::refresh::{AddError, add, render_added};
-use netsmith_solve::parse_csv;
+use netsmith_core::csv::parse_csv;
 use netsmith_testkit::TempDir;
 
 /// 2026-11-02 12:00 UTC.
@@ -33,7 +33,7 @@ fn catalog(root: &Path) -> (PathBuf, PathBuf) {
         &offers,
         format!(
             "{}{}",
-            netsmith_solve::migrate::OFFERS_HEADER,
+            netsmith_core::migrate::OFFERS_HEADER,
             ",KT-0603W,C2290,,\"records, read by hand\",,\n"
         ),
     )
@@ -124,9 +124,8 @@ fn a_row_gets_the_records_number_package_and_source_and_its_offer_the_number() {
     );
     // The offers read as a build reads them (the fixture's parts are standard ones, so with no
     // standard offers beside them).
-    let mut catalogs = netsmith_solve::Catalogs::empty();
-    catalogs
-        .add_offers_file("lcsc", OFFERS, &offers_after)
+    netsmith_core::offers::Offers::empty()
+        .add_file("lcsc", OFFERS, &offers_after)
         .unwrap();
     // LCSC was asked, and only LCSC.
     assert!(fake.seen().iter().all(|s| s.lcsc() == "C2286"));
@@ -149,7 +148,7 @@ fn an_offers_file_that_is_not_there_is_made_with_its_header() {
     .unwrap();
     let text = fs::read_to_string(&offers).unwrap();
     assert!(
-        text.starts_with(netsmith_solve::migrate::OFFERS_HEADER),
+        text.starts_with(netsmith_core::migrate::OFFERS_HEADER),
         "{text}"
     );
     assert_eq!(rows(&text).len(), 1);

@@ -394,7 +394,6 @@ fn run_fab(
         only: None,
         strict_heights: strict_heights(&target, constraints_warn),
         lock: None,
-        pins: None,
         pin_map_source: None,
         track_margin: track_margin(&target),
         rip_rounds: rip_rounds_of(&target, rip_rounds),
@@ -917,8 +916,6 @@ pub(super) fn run_order(
         cross_check,
         strict_heights: strict_heights(&target, constraints_warn),
         lock: None,
-        // An order is a release: it never moves a pin by itself.
-        pins: None,
         pin_map_source: None,
         track_margin: track_margin(&target),
         rip_rounds: rip_rounds_of(&target, rip_rounds),

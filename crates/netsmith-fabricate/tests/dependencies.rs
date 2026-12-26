@@ -110,8 +110,6 @@ fn a_dependencys_catalogs_are_read_with_the_projects_own() {
     assert_eq!(files, ["../shared/catalogs/acme_r.csv"]);
     // The project's own catalog files are still only its own.
     assert!(project.catalog_files().unwrap().is_empty());
-    // The old road's reader: the reset road reads the rows itself (switch plan, item 20).
-    assert!(project.old_catalogs().unwrap().contains("acme_r"));
     // A dependency's catalog is watched, so the editor builds again when it changes.
     let target = Target::resolve_from(&root.join("app"), None).unwrap();
     let watched = target.watched();
@@ -124,18 +122,6 @@ fn a_dependencys_catalogs_are_read_with_the_projects_own() {
     assert!(
         watched.iter().any(|p| p.ends_with("shared/src/rf.nsm")),
         "{watched:?}"
-    );
-}
-
-#[test]
-fn a_catalog_in_the_project_and_in_a_dependency_is_refused_naming_both() {
-    let root = workspace("shared = { path = \"../shared\" }\n");
-    write(&root.join("app/catalogs/acme_r.csv"), ROWS);
-    let project = Project::load(&root.join("app")).unwrap();
-    // The old road's reader: the reset road reads the rows itself (switch plan, item 20).
-    assert_eq!(
-        project.old_catalogs().unwrap_err(),
-        "netsmith.toml: the catalog `acme_r` is in two files, catalogs/acme_r.csv and ../shared/catalogs/acme_r.csv; a catalog is one file. Rename or remove one"
     );
 }
 

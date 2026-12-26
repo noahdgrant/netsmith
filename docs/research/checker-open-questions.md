@@ -717,3 +717,9 @@ Issue #1931, PR 1's fix-ups. `scale::memory_grows_about_linearly_with_the_board`
 Switch PR 2, step 3a. With no `--reset`, `catalog check` measured the rows of the old road's built-in catalogs, against the definitions of the old std. Those go with the old road.
 
 - **Taken for the owner's review: `catalog check` measures the standard library's catalogs (`std/catalogs`) always, against the kinds of the new std**, what `--reset` did. A project's own catalogs are measured as before. The hidden `--reset` flag stays, accepted and doing nothing, so no command line of 0.13.0 breaks.
+
+## Fab, the workspace and the tools off the old road (2026-12-26)
+
+Switch PR 2, step 3b. `netsmith-fabricate`, `netsmith-workspace`, `netsmith-tools` and `netsmith-3d` no longer depend on the old checker, solver, design stage or quantity crate.
+
+- **Taken for the owner's review: `catalog add --to` checks a row's package against the new std's parts, with or without `--reset`.** `package_check::Context::of`, which it reads when it is given no `--reset`, took the kinds of the old std (`std-old`'s catalog-backed parts) and their footprints. It now takes the new std's and the project's, as `--reset` did. A project row of a kind only the old std had is no longer matched to a footprint, and a row the old std's mapping refused may now pass, or the other way round. There is no old std left to read once the old road is gone.

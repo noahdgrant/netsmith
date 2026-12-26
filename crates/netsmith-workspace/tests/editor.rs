@@ -1159,7 +1159,7 @@ fn project_with_priced_catalog(name: &str) -> (TempDir, String) {
     let catalog = "lcsc,mpn,resistance,max_power,package,library,price,stock,date,checked,source\n\
          C9999999,ZZR-316,316ohm +/- 1%,250mW,0402,Extended,0.0123,42,2026-10-31,,https://example.invalid/zzr\n"
         .to_string();
-    netsmith_solve::migrate::write_to(&root, "catalogs/resistor.csv", &catalog).unwrap();
+    netsmith_core::migrate::write_to(&root, "catalogs/resistor.csv", &catalog).unwrap();
     let led = include_str!("../../../examples/led.nsm").replace(
         ".r1: Resistor\n",
         ".r1: Resistor { .resistance &= 316ohm +/- 1% }\n",

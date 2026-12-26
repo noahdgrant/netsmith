@@ -5,7 +5,7 @@
 //! current, and the tracks, the vias and the two checks are held to that one; the track drop
 //! stays at the peak.
 //!
-//! The current is the design stage's (`netsmith_design::guidelines::plan_tracks`, ADR 0036): the
+//! The current is the design's (its `net_currents`, ADR 0036): the
 //! sum of the rails and parts on the net with every load on at once, or the DC analysis' worst
 //! case where it solved the net, or one rail or part on the net that draws more than the
 //! analysis finds (a part's stated `.current`). Copper that only feeds the pins of branches is

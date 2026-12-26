@@ -531,37 +531,6 @@ mod board {
         );
     }
 
-    /// The pin optimizer (ADR 0101) moves only a pin that a request got. The board has none:
-    /// every pin of the microcontroller and of the edge connector is joined to the pin the
-    /// design joins it to, and the check's `spaces` for the board are empty.
-    #[test]
-    fn the_optimizer_cannot_move_a_pin() {
-        let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-        let source = &target.files[0];
-        let text = std::fs::read_to_string(&source.path).unwrap();
-        let (loader, policy) = (target.loader().unwrap(), target.policy().unwrap());
-        let libraries = libraries();
-        let outcome =
-            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &policy, Some(&libraries))
-                .unwrap_or_else(|p| panic!("{}", p[0].rendered));
-        let requests = outcome
-            .old.pins
-            .spaces
-            .get("PowerManifoldCharger")
-            .map_or(0, |parts| {
-                parts.iter().map(|s| s.requests.len()).sum::<usize>()
-            });
-        assert_eq!(requests, 0, "the board asks for a pin somewhere");
-        assert!(
-            outcome
-                .old.pins
-                .file
-                .boards
-                .get("PowerManifoldCharger")
-                .is_none_or(|e| e.is_empty())
-        );
-    }
-
     /// What the solver does and does not check on the power path (README, "What the solver
     /// checks"). The microcontroller's and the comparator's supply windows are checked against
     /// the 3.3 V rail and the protector's against the 5 V rail; the port switch's gate drive is

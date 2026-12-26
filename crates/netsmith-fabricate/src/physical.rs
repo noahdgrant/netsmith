@@ -128,19 +128,6 @@ pub fn attach(
     Ok(())
 }
 
-/// [`attach`] for the old road's loader, which goes with the old road.
-pub fn attach_old(
-    loader: &mut netsmith_check::Loader,
-    name: &str,
-    path: &Path,
-    unsaved: &HashMap<PathBuf, String>,
-) -> Result<(), String> {
-    if let Some(text) = beside(path, unsaved)? {
-        loader.attach_physical(name, &physical_file_name(name), &text);
-    }
-    Ok(())
-}
-
 /// The text of the physical file beside `path`, from `unsaved` or from disk; `None` when there
 /// is none.
 fn beside(path: &Path, unsaved: &HashMap<PathBuf, String>) -> Result<Option<String>, String> {
