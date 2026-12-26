@@ -1,8 +1,9 @@
 // The last two extensions of the comparison (ADR 0059, "Built in the extensions"): a part that is another library part says
 // what it was and what it is, and the checker's warnings and notes are compared by severity, between a ref and the files on
 // disk and between two refs. It needs `launch --git` (see compare.mjs and fixtures/gitrepo.mjs). The kind is changed in the
-// work tree (a header becomes a socket); the warnings are on two branches the recipe makes, `warn-wide` and `warn-narrow`, a
-// small board whose supply is drawn with a wide and with a narrow track (IPC-2221, ADR 0036), and removes at the end.
+// work tree (a header becomes a socket); the warnings are on two branches the recipe makes, `warn-cool` and `warn-hot`, a
+// small board whose two resistors across its supply dissipate little and over half their rating (the margin of spec page 09
+// 4.2.2), and removes at the end.
 import { whenIdle } from '../settle.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,31 +13,27 @@ import { git } from '../fixtures/gitrepo.mjs';
 export const fixture = 'two_boards';
 export const needs = 'git';
 
-const heater = (width) => `import std::mfg::jlcpcb::TwoLayer
+const heater = (resistance) => `import std::env::Commercial
+import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
+import std::parts::passive::Resistor
 import std::sources::Rail
 
 board Heater {
-    .process: TwoLayer {
-        .stackup.thickness &= 1.6mm
-    }
-    .load: Rail {
-        .pos.net &= "5V"
-        .neg.net &= "GND"
-        .current &= 0A..2A
-        .min_track &= ${width}..
-    }
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
+    .env: Commercial
     .source: Rail {
+        .voltage &= 5V +/- 5%
         .pos.net &= "5V"
         .neg.net &= "GND"
-        .current &= -2A..0A
     }
+    .heat_a: Resistor { .resistance &= ${resistance} +/- 1% }
+    .heat_b: Resistor { .resistance &= ${resistance} +/- 1% }
     .supply: Header1x2
-    .out: Header1x2
     .supply.p1 ~ .source.pos
     .supply.p2 ~ .source.neg
-    .out.p1 ~ .load.pos
-    .out.p2 ~ .load.neg
+    .source.pos ~> .heat_a ~> .source.neg
+    .source.pos ~> .heat_b ~> .source.neg
 }
 `;
 
@@ -56,13 +53,13 @@ export async function run({ page, shot, step, expect, project, resetRepo, allowC
   // The branches are made with the page away: it asks the server for the files it has open.
   await page.goto('about:blank');
   resetRepo();
-  for (const b of ['warn-wide', 'warn-narrow']) tryGit('branch', '-D', b);
-  git(project, 'checkout', '-q', '-b', 'warn-wide');
-  fs.writeFileSync(main, heater('1mm'));
-  git(project, 'commit', '-q', '-am', 'A board with a wide track');
-  git(project, 'checkout', '-q', '-b', 'warn-narrow');
-  fs.writeFileSync(main, heater('0.2mm'));
-  git(project, 'commit', '-q', '-am', 'The same board with a narrow track');
+  for (const b of ['warn-cool', 'warn-hot']) tryGit('branch', '-D', b);
+  git(project, 'checkout', '-q', '-b', 'warn-cool');
+  fs.writeFileSync(main, heater('2.2kohm'));
+  git(project, 'commit', '-q', '-am', 'A board with two cool resistors');
+  git(project, 'checkout', '-q', '-b', 'warn-hot');
+  fs.writeFileSync(main, heater('620ohm'));
+  git(project, 'commit', '-q', '-am', 'The same board with two hot resistors');
   git(project, 'checkout', '-q', 'feature');
   try {
     await page.goto(url);
@@ -108,20 +105,21 @@ export async function run({ page, shot, step, expect, project, resetRepo, allowC
     expect(/Changed/.test(rowText), 'and the badge says it changed');
     await shot('kind-changed');
     // A part whose value changed and kind did not has no such pill.
-    fs.writeFileSync(main, fs.readFileSync(main, 'utf8').replace('.r1: Resistor {}', '.r1: Resistor { .resistance &= 150ohm +/- 1% }'));
+    fs.writeFileSync(main, fs.readFileSync(main, 'utf8').replace('.r1: Resistor\n', '.r1: Resistor { .resistance &= 150ohm +/- 1% }\n'));
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="cmp-row"]').length >= 3, null);
     const r1 = page.locator('[data-testid="cmp-row"]', { has: page.locator('.cr-title', { hasText: /^r1$/ }) });
     expect(/Resistor/.test(await r1.innerText()) && (await r1.locator('[data-testid="kind-changed"]').count()) === 0, 'a row says what the part is, and no kind changed for a value');
-    fs.writeFileSync(main, fs.readFileSync(main, 'utf8').replace('.power_in: Socket1x2', '.power_in: Header1x2').replace('.r1: Resistor { .resistance &= 150ohm +/- 1% }', '.r1: Resistor {}'));
+    fs.writeFileSync(main, fs.readFileSync(main, 'utf8').replace('.power_in: Socket1x2', '.power_in: Header1x2').replace('.r1: Resistor { .resistance &= 150ohm +/- 1% }\n', '.r1: Resistor\n'));
     await sentenceIs('No circuit changes');
 
     // ------------------------------------------------------------------ warnings
-    step('two refs: a narrow track is two new warnings, said by severity in the sentence, the tile and the tab');
-    await choose('base', 'warn-wide');
-    await choose('against', 'warn-narrow');
+    step('two refs: two hot resistors are two new warnings, said by severity in the sentence, the tile and the tab');
+    await choose('base', 'warn-cool');
+    await choose('against', 'warn-hot');
     await sentenceIs('2 new warnings');
     const warn = await summary();
-    expect(/^2 new warnings/.test(warn.trim()) && !/error/.test(warn), `the sentence (${warn})`);
+    // The resistors' values changed too (what makes them hot), so the sentence says those first.
+    expect(/(^|, )2 new warnings/.test(warn.trim()) && !/error/.test(warn), `the sentence (${warn})`);
     const problems = await tile('problems');
     expect(/Problems 2 new/.test(problems) && /\+2 warnings/.test(problems), `the Problems tile (${problems})`);
     expect((await page.locator('[data-testid="tile-problems"] .tchip.del').count()) >= 1, 'a new warning is red');
@@ -129,7 +127,7 @@ export async function run({ page, shot, step, expect, project, resetRepo, allowC
     const sev = await page.locator('[data-testid^="sev-"]').allInnerTexts();
     expect(sev.length === 4 && /^All \d+$/.test(sev[0]) && /^Warnings 2$/.test(sev[2]), `the severity filter has the counts (${sev.join(', ')})`);
     expect((await page.locator('[data-testid="cmp-row"][data-status="new"]').count()) >= 2, 'the new warnings are rows');
-    expect((await page.locator('[data-testid="cmp-row"][data-kind="problem"] .cr-title').allInnerTexts()).some((t) => /IPC-2221/.test(t)), 'with the guideline that was broken');
+    expect((await page.locator('[data-testid="cmp-row"][data-kind="problem"] .cr-title').allInnerTexts()).some((t) => /power_margin/.test(t)), 'with the guideline that was broken');
     await shot('warnings-new');
     await page.click('[data-testid="sev-warning"]');
     await whenIdle(page);
@@ -151,8 +149,8 @@ export async function run({ page, shot, step, expect, project, resetRepo, allowC
     await page.click('[data-testid="sev-all"]');
 
     step('the other way round the warnings are resolved: the sentence, the tile and the tab are green');
-    await choose('base', 'warn-narrow');
-    await choose('against', 'warn-wide');
+    await choose('base', 'warn-hot');
+    await choose('against', 'warn-cool');
     await sentenceIs('2 warnings resolved');
     const gone = await tile('problems');
     expect(/Problems 0 new/.test(gone) && /−2 warnings|-2 warnings/.test(gone), `the tile (${gone})`);
@@ -163,7 +161,7 @@ export async function run({ page, shot, step, expect, project, resetRepo, allowC
   } finally {
     await page.evaluate(() => (localStorage.clear(), sessionStorage.clear())).catch(() => {});
     await page.goto('about:blank').catch(() => {});
-    for (const b of ['warn-wide', 'warn-narrow']) tryGit('branch', '-D', b);
+    for (const b of ['warn-cool', 'warn-hot']) tryGit('branch', '-D', b);
     resetRepo();
     await page.goto(url).catch(() => {});
   }

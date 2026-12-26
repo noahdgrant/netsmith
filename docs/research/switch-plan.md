@@ -624,7 +624,7 @@ This track is drafted on its own branch from the start (section 7). Owner questi
 
 ### 3.9 Shipped without in 0.13.0
 
-What the new road lacks, whose tests step 3 deleted. Each row names the deleted tests and the issue that brings them back.
+What the new road lacks, whose tests step 3 deleted. Each row names the deleted tests and the issue that brings them back. The old road's own tests stay on `legacy::` (3.2) and are not listed. A browser recipe is named by its file in `scripts/editor-verify-js/recipes`, and a recipe that keeps its other steps lists the steps it lost.
 
 | Feature | Deleted tests | Issue |
 |---|---|---|
@@ -661,15 +661,20 @@ What the new road lacks, whose tests step 3 deleted. Each row names the deleted 
 | `fab`'s track drop guideline (#652) | `netsmith-fabricate`: `track_drop.rs`: 2 tests | #1918 |
 | `fab`'s environment check of a generic part's row (ADR 0099) | `netsmith-fabricate`: `fab_environment.rs` (3) | #1924 |
 | The old `panel` definition's own checks (the panel is the physical file's `.panel`, P2 4.6) | `netsmith-fabricate`: `panel.rs`: `the_panel_definition_is_checked_like_the_rest_of_the_language` | none: replaced (owner question 1) |
-
----
-
-### 3.9 Shipped without in 0.13.0
-
-What the new road does not do yet, with the tests PR 1 deleted for it and the issue that brings each back. The old road's own tests stay on `legacy::` (3.2) and are not listed. The rows of `netsmith-workspace` are below; the other crates add theirs.
-
-| Feature | Deleted tests | Issue |
-|---|---|---|
+| The pin spaces in the editor: the pin map, its lock and the pin budget | recipes `pin-map.mjs`, `pin-lock.mjs`, `pin-budget.mjs` (fixture `pin_map`) | #1913 |
+| A cancel the resolve hears | recipe `cancel.mjs` | #1923 |
+| The solver's note causes in the problems list | recipe `big-problems.mjs` | #1921 |
+| A polygon outline, and a part's STEP model in the physical file, in the editor | recipes `pcb-polygon.mjs`, `pcb-3d-model.mjs` | #1910 |
+| An HDI process's blind and buried vias in the editor | recipe `pcb-routes-blind.mjs` (fixture `hdi_vias`) | #1914 |
+| A project's offers files read again on a refresh | recipe `refresh.mjs` | #1912 |
+| A system's 3D scene in the editor, and a system's ports in a comparison and its PDF | recipe `pcb-3d-system.mjs`; the system steps of `compare-system-pcb.mjs` and `schematic-export.mjs` | #1920 |
+| A pin's own pour connection in the PCB summary | the pin step of `pcb-summary-refresh.mjs` | #1911 |
+| The schematic's power symbols of the model's rails, a chain's relation note, a part's scopes, the source order of the sheets, the outline's panel kind | `schematic.mjs`: the relation note and its steps; `big-schematic.mjs`: the VIN symbol and the source order; `schematic-rules.mjs`: the ground and supply symbols of the regulator and the connector, a decoupling capacitor within 25 mm, the output capacitor by the inductor, the modem's supply on one wire; `schematic-bus.mjs`: the supply's flag; `source-editor.mjs`: the card of a module instance; `panel.mjs`: the tree's row of the panel | #1922 |
+| A value printed as a range of one point (`4.7uH..4.7uH`) | `schematic-rules.mjs`: the spacing of such a value text | #1927 |
+| The place in the source of a check's or a guideline's warning (the new road's warning has no `at`) | recipes `warning-marks.mjs` (fixture `warn_bench`), `problems-leftovers.mjs` | #1922 |
+| The old swap (the new one is `bom-swap-reset.mjs`) | recipe `bom-swap.mjs` (fixture `swap`) | none |
+| Cut by the spec: a board's `defaults { }` block (page 04) | recipe `board-defaults.mjs` | none |
+| Cut by the spec: a not-fitted part's value as a range (page 08 4.3.5) | the range step of `bom-not-fitted.mjs` | none |
 | `alternate` parts and `bom-alternates.csv` | `netsmith-workspace/tests/alternates.rs` (all) | #1915 |
 | Price, stock and a date in a catalog row, the offers files, a line's channel and sku | `supply.rs` `a_provider_answer_wins_over_the_row_cells_and_the_cells_are_the_last_resort`; `editor.rs` `the_bom_reads_price_and_stock_from_the_projects_own_catalog_files_too`, `the_bom_dates_each_price_and_marks_the_old_ones_stale`, `the_check_runs_the_command_over_the_projects_catalogs_and_writes_only_checked_so_the_bom_is_unchanged`; `bom_channels.rs` (all) | #1912 |
 | The pin spaces: the pin map, its writes and the pin budget (B2) | `editor_pin_write.rs` (all); `editor_sidecars.rs`'s pin-map tests and `the_board_detail_has_the_pin_budget_of_its_host`; the pin functions half of an `editor_fields.rs` test | #1913 |

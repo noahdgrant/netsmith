@@ -11,11 +11,13 @@ import std::mfg::jlcpcb::FourLayer
 board LedExample {
     /// Made by JLCPCB's four-layer process: a ground plane on the first inner layer, a 5 V plane
     /// on the second, and ground poured on the back.
-    .process: FourLayer {
-        .inner1.net &= "GND"
-        .inner2.net &= "VCC"
-        .bottom.net &= "GND"
-    }
+    .process: FourLayer
+    .ground: Plane { .layer &= Layer::Inner1 }
+    .power: Plane { .layer &= Layer::Inner2 }
+    .back: Pour { .layer &= Layer::Bottom }
+    .ground.copper ~ .supply.neg
+    .power.copper ~ .supply.pos
+    .back.copper ~ .supply.neg
 
     .supply: Rail {
         .voltage &= 5V +/- 5%

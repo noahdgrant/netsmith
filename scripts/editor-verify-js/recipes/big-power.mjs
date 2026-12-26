@@ -22,8 +22,8 @@ export async function run({ page, shot, step, expect, section }) {
   await rail8.locator('.pt-summary').click();
   const who = await rail8.locator('.pt-list .pt-row .pt-who').allInnerTexts();
   expect(
-    JSON.stringify(who) === JSON.stringify(['out8', 'light8.power', 'pulls8.power']),
-    `out8 (up to 60 mA), then light8 (15 mA), then pulls8 (2 mA) (${who.join(', ')})`,
+    JSON.stringify(who) === JSON.stringify(['light8.limit.a', 'pulls8.c.a', 'pulls8.a.a']),
+    `the light (up to 13 mA), then the pull-ups' strings (372 uA, then 175 uA) (${who.join(', ')})`,
   );
 
   step('an overdrawn supply is red');

@@ -1,5 +1,5 @@
 // A case model in the 3D view is drawn in a colour (issue #756): the base states `.color &=
-// Color::Blue` over a STEP file that has none, and the lid states none and is drawn in the colour
+// "Blue"` over a STEP file that has none, and the lid states none and is drawn in the colour
 // its file styles it in (`#cc3366`). The scene file carries each as a `case:#rrggbb` material, the
 // page tints the case's solids with it (see-through, or opaque in Solid), and hiding a model
 // leaves the other in its own colour. A model that has neither would be the theme's grey (the

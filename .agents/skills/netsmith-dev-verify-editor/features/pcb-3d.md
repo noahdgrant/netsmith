@@ -33,6 +33,8 @@ The bar under the camera's (`[data-testid=tool-measure]`, `tool-section`, `tool-
 
 ## A system's boards together (recipe `pcb-3d-system`, fixture `two_boards`)
 
+The recipe `pcb-3d-system` was deleted: a system's 3D scene waits for issue 1920.
+
 The _System scene_ (ADR 0110): `scripts/editor-verify launch --fixture two_boards`, then `drive pcb-3d-system`. On a board of a system (`TwoBoards/power`) the 3D bar starts with a list (`[data-testid=view-system]`): `System TwoBoards` first, then its boards. The page's board picker (top bar) is not changed: it still lists boards only, for the sections that show one board.
 
 1. `System TwoBoards` (value `system:TwoBoards`) fetches `GET /api/pcb/3d?board=TwoBoards` (the system's `.glb`, each member as the 2D view has it placed, its `X-Netsmith-Layout-Stamp` the members' stamps joined with `,`) and draws both boards: the LED board face down on the power board, its socket over the header, 10.65 mm up (the least mated height). The view's parts are named `member/path` (`led/power_in`, `view3d.parts()`). The chip `[data-testid=system-chip]` says `System TwoBoards: 2 boards, mated at 10.65–11.35 mm`, with `· N findings` when there are some (class `bad` with an error, `warn` with warnings). The coverage chip is hidden; the legend counts every member's parts.
@@ -62,6 +64,8 @@ The handle also has `nets()` (the nets with copper in the scene), `previewCount(
 For a recipe the host carries a handle: `document.querySelector('[data-testid=pcb-3d]').view3d` with `project(path)` (a point of the window where a pick finds the part, found by raycasting over its bounds: a package shape has leads and a lower body, not a box; null when it is hidden), `sample()` (the share of the canvas that is not the background, and how many colours), `colourAt(x, y)`, `parts()`, `preset()`, `ortho()`, and for the tools `toScreen([x, y, z])` (a point of the scene's frame of docs/BOARD3D.md in the window), `snap(x, y)`, `slots()` (the stackup's layers and where each is now), `exploded()`, `command()` and `board()` (the root's extras).
 
 ## A part drawn from its STEP model (recipe `pcb-3d-model`, fixture `model_3d`)
+
+The recipe `pcb-3d-model` was deleted: a part's STEP model in the physical file waits for issue 1910 (the fixture stays, for the Rust tests).
 
 `scripts/editor-verify launch --fixture model_3d`, then `drive pcb-3d-model`. The launcher copies `fixtures/model_3d.models/` to the project's `models/`: `header.step`, a model written by hand for the fixture (a black plastic block, two gold pins, a red mark by pin 1, in KiCad's frame for a model). The physical file names it for the header (`power_in`, 8.5 mm stated) and a file that is not there for the resistor (ADR 0108; docs/BOARD3D.md, "A part's STEP model").
 

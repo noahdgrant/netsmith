@@ -7,7 +7,7 @@
 
 import std::parts::connector::{Header1x2, ProgrammingPads6}
 import std::parts::passive::{Capacitor, Led, Resistor}
-import std::parts::regulator::LinearRegulator
+import std::parts::regulator::LdoIc
 import std::sources::Rail
 import std::mfg::jlcpcb::TwoLayer
 
@@ -25,10 +25,9 @@ board Inspected {
         .voltage &= 3.3V +/- 5%
         .pos.net &= "3V3"
         .neg.net &= "GND"
-        .current &= 0mA..50mA
     }
 
-    .regulator: LinearRegulator
+    .regulator: LdoIc
     .input_cap: Capacitor { .effective_capacitance >= 1uF }
     .output_cap: Capacitor { .effective_capacitance >= 4.7uF }
     .input_cap.max_voltage >= .input.voltage * 1.5

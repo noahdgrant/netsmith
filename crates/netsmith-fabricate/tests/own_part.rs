@@ -51,20 +51,9 @@ fn block(kind: &str, needle: &str) -> String {
         .1
 }
 
-/// The guide's circuit, the part `Sensor` given an order table: the reset road needs every
-/// part's `.mpn` (page 07), and the package the `kicad.toml` rows map, which the guide's part
-/// does not state yet.
+/// The guide's circuit, the part `Sensor` with its order table.
 fn sensor() -> String {
-    let text = block("nsm-fragment", "part Sensor");
-    let pins_end = "        .gnd passive \"GND\" \"3\"\n    }\n";
-    assert!(text.contains(pins_end), "{text}");
-    text.replacen(
-        pins_end,
-        &format!(
-            "{pins_end}    order (.mpn, .package) {{\n        \"SENSOR-1\" \"SOT-23\" source \"invented for netsmith's tests\"\n    }}\n"
-        ),
-        1,
-    )
+    block("nsm-fragment", "part Sensor")
 }
 
 /// The `[[part]]` blocks of the guide's section that map `Sensor`.

@@ -1,0 +1,81 @@
+# The footprints of the invented parts of system_view.nsm: a row of pins from netsmith's
+# PinHeader generator for each (the processor's 41 pads are a QFN's 40 and its exposed pad). No row
+# names a symbol, so the schematic draws each part as the box its pin table makes.
+
+[[part]]
+kind = "InletConnector"
+package = "INVENTED-2"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=2, pitch=2.54mm)"
+
+[[part]]
+kind = "SurgeGuard"
+package = "INVENTED-3"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=3, pitch=2.54mm)"
+
+[[part]]
+kind = "Buck5V"
+package = "INVENTED-3"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=3, pitch=2.54mm)"
+
+[[part]]
+kind = "Ldo3V3"
+package = "INVENTED-3"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=3, pitch=2.54mm)"
+
+[[part]]
+kind = "Boost12V"
+package = "INVENTED-3"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=3, pitch=2.54mm)"
+
+[[part]]
+kind = "Processor"
+package = "INVENTED-41"
+default = true
+footprint = "gen:QFN(pins=40, pitch=0.5mm, body=6x6mm, ep=4.5x4.5mm, lead_width=0.2-0.3mm, lead_length=0.35-0.45mm)"
+
+[[part]]
+kind = "CellModem"
+package = "INVENTED-14"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=14, pitch=2.54mm)"
+
+[[part]]
+kind = "FlashChip"
+package = "INVENTED-7"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=7, pitch=2.54mm)"
+
+[[part]]
+kind = "MotionSensor"
+package = "INVENTED-7"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=7, pitch=2.54mm)"
+
+[[part]]
+kind = "AdcChip"
+package = "INVENTED-7"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=7, pitch=2.54mm)"
+
+[[part]]
+kind = "GnssReceiver"
+package = "INVENTED-6"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=6, pitch=2.54mm)"
+
+[[part]]
+kind = "DebugHeader"
+package = "INVENTED-4"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=4, pitch=2.54mm)"
+
+[[part]]
+kind = "LampDriver"
+package = "INVENTED-2"
+default = true
+footprint = "gen:PinHeader(rows=1, pins=2, pitch=2.54mm)"

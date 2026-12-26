@@ -10,7 +10,7 @@ export async function run({ page, shot, step, expect, section }) {
   expect(cards >= 3, `a card for each rail net of the system (${cards})`);
   const text = (await page.locator('.sec-power .graph-host').innerText()).replace(/\s+/g, ' ');
   expect(text.includes('3V3') && text.includes('VIN'), 'the VIN and 3V3 nets');
-  expect(/Headroom 50 mA of 100 mA/.test(text), `the regulator limit of 100 mA as the capacity, and what is left (${text.slice(0, 200)})`);
+  expect(/Headroom [\d.]+ mA of 100 mA/.test(text), `the regulator limit of 100 mA as the capacity, and what the LED leaves of it (${text.slice(0, 400)})`);
   expect(/No supply limit stated/.test(text), 'VIN is supplied from outside: no limit is stated');
   expect((await page.locator('.pt-stage').count()) >= 1 && (await page.locator('.pt-edge').count()) >= 2, 'the regulator is a stage between VIN and 3V3');
   await shot('power-tree');

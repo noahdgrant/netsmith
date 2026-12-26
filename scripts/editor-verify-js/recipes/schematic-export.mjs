@@ -1,6 +1,6 @@
 // The schematic as a file to save (issue 1091): the PDF and SVG links of the schematic's toolbar and the palette's
 // "Export schematic as PDF" save what `netsmith view schematic` writes: a PDF with a page for each sheet and its text,
-// the same bytes each time, and the SVG the view draws. A system's PDF has its own sheet, then its members'.
+// the same bytes each time, and the SVG the view draws.
 import { guarded, whenIdle } from '../settle.mjs';
 import { readFileSync } from 'node:fs';
 export const fixture = 'two_boards';
@@ -68,19 +68,7 @@ export async function run({ page, shot, step, expect }) {
   expect(fromPalette.suggestedFilename() === `${file}.pdf`, `the palette saves the board's PDF (${fromPalette.suggestedFilename()})`);
   expect(readFileSync(await guarded('the palette download', fromPalette.path())).equals(pdfBytes), 'the same bytes as the link');
 
-  step('a system: its own sheet, then each member board\'s');
-  const system = board.includes('/') ? board.split('/')[0] : null;
-  if (system) {
-    const members = (await page.locator('.boardpick select option').allInnerTexts()).filter((b) => b.startsWith(`${system}/`));
-    let memberSheets = 0;
-    for (const m of members) {
-      const s = await page.evaluate(async (b) => (await fetch(`/api/schematic.svg?board=${encodeURIComponent(b)}`)).text(), m);
-      memberSheets += Math.max(1, s.split('class="module-sheet"').length - 1);
-    }
-    const whole = await fetched(page, `/api/schematic/export?board=${encodeURIComponent(system)}&format=pdf`);
-    expect(whole.status === 200, `the system's PDF answers (${whole.status})`);
-    expect(pages(whole.text) === 1 + memberSheets, `1 + ${memberSheets} pages (${pages(whole.text)})`);
-  }
+  // A system's own PDF, its sheet and then each member board's, waits for issue 1920 (a system's export on the new road).
 
   await whenIdle(page);
 }

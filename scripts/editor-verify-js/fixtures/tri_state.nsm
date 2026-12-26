@@ -1,6 +1,7 @@
 //! An invented SPI flash and its processor, for the schematic's fallback box: the flash's data out
 //! is `tri_state`, drawn with the other kinds (ADR 0064). No part has a KiCad symbol, so every
-//! part is the box the view draws from the pin table.
+//! part is the box the view draws from the pin table; `tri_state.kicad.toml` beside this file
+//! gives each a generated footprint.
 
 import std::bus::{Spi, SpiRole}
 import std::sources::Rail
@@ -22,6 +23,10 @@ part Zcpu {
         .gpio     bidirectional "IO7"  "7"
         .nc       no_connect    "NC"   "8"
     }
+
+    order (.mpn, .package) {
+        "ZCPU-1" "ZCPU-8" source "invented for netsmith's editor recipes; not a real part"
+    }
 }
 
 /// Zflash, an invented serial flash on 3.3 V.
@@ -41,6 +46,11 @@ part Zflash {
         .spi.cs   input     "/CS" "1"
         // A second line of the same kind, left open: the mark names its kind.
         .ready    tri_state "RDY" "3"
+        .nc       no_connect "NC" "7"
+    }
+
+    order (.mpn, .package) {
+        "ZFLASH-1" "ZFLASH-8" source "invented for netsmith's editor recipes; not a real part"
     }
 }
 
@@ -55,4 +65,6 @@ board TriStateBoard {
     .supply ~ .cpu.vdd
     .supply ~ .flash.vdd
     .cpu.spi ~ .flash.spi
+    // A bus's chip select is its own end's (`own`): the master's select joins this slave's.
+    .cpu.spi.cs ~ .flash.spi.cs
 }

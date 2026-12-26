@@ -7,6 +7,6 @@ footprints = "libs/own.pretty"
 
 [[part]]
 kind = "Antenna"
-package = "SOT-23"
+package = "ANT-2"
 default = true
 footprint = "own:Antenna"

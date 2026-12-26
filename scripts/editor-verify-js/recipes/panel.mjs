@@ -1,16 +1,13 @@
-// A panel (launch --fixture led_panel): the tree lists it, and a click on it draws the panel in
-// the PCB view with its boards named, the cut lines and the panel checks (ADR 0040).
+// A panel (launch --fixture led_panel): the PCB view's button draws the panel with its boards named, the cut lines and the panel checks (ADR 0040).
 export const fixture = 'led_panel';
 
 export async function run({ page, shot, step, expect, section }) {
-  await section('source');
-  step('the tree lists the panel');
-  const row = page.locator('.ft-def', { hasText: 'LedPanel' });
-  await row.waitFor();
-  expect((await row.locator('.ft-icon.kind-panel').count()) === 1, 'a panel icon');
-  step('click it: the PCB section draws the panel');
-  await row.click();
+  // The tree's row of the panel, with its panel icon, waits for the outline's panel kind on the new road (issue 1922):
+  // the panel is reached from the board's PCB view.
+  step('the PCB view offers the panel: a click draws it');
   await section('pcb');
+  await page.waitForSelector('.pcb-host svg');
+  await page.getByRole('button', { name: /Panel LedPanel/ }).click();
   await page.waitForSelector('[data-testid="panel-preview"] svg');
   const drawing = await page.locator('.panel-drawing').innerHTML();
   expect(drawing.includes('LedTile 6') && drawing.includes('stroke-dasharray'), 'six named cells and the cut lines');

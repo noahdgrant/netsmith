@@ -1,4 +1,3 @@
-import std::parts::passive::Color
 import std::pcb::{CaseModel, Outline}
 
 physical for Tinted {
@@ -13,7 +12,7 @@ physical for Tinted {
             .x &= -2.3mm
             .y &= -2.3mm
             .z &= -6mm
-            .color &= Color::Blue
+            .color &= "Blue"
             .check &= "none"
         }
         // The lid, 8 mm over the board's top face, in the colour its file gives it.

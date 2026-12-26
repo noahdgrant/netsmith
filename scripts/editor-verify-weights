@@ -14,13 +14,11 @@
 a11y 13
 big-pcb 18
 big-power 2
-big-problems 4
 big-schematic 5
 big-tree 2
 bom 1
 broken-start 2
 build 4
-cancel 15
 cancel-jobs 9
 comment-only 5
 compare 36
@@ -49,10 +47,8 @@ pcb-3d-case-colour 8
 pcb-3d-control 12
 pcb-3d-measure 10
 pcb-3d-stackup 12
-pcb-3d-system 12
 pcb-3d-inspect 14
 pcb-3d-mask-colour 8
-pcb-3d-model 10
 pcb-constraints 5
 pcb-edit 15
 pcb-findings 6
@@ -63,8 +59,6 @@ power 2
 power-issues 4
 power-tree 12
 problems-dock 4
-problems-leftovers 7
-refresh 4
 schematic 8
 schematic-board-switch 7
 schematic-bus 16
@@ -91,4 +85,3 @@ tree-files 11
 tree-nested 9
 tri-state 3
 view-help 8
-warning-marks 4
