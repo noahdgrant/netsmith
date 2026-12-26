@@ -647,6 +647,7 @@ What the new road lacks, whose tests step 3 deleted. Each row names the deleted 
 | A row's stock and the stock note (#202), and the unresolved generic warning (#208) | `netsmith-fabricate`: `consigned.rs`: 2 tests | #1912 |
 | `fab`'s pin optimizer (`--pins`, ADR 0101) | `netsmith-fabricate`: `pin_swaps.rs`: 10 tests | #1913 |
 | The firmware pin map (`pins.h`, `pins.json`) | `netsmith-fabricate`: `pin_export.rs`: 7 tests | #1913 |
+| A board's pin file (`<stem>.pins.toml`, ADR 0101) and the guide's section _A pin by capability_ | `netsmith-fabricate`: `pins.rs`: `the_pin_file_in_the_guide_is_what_a_run_writes` (the guide's port, #1928, cut the section; the build's pin choice is kept in the lock) | #1913 |
 | An HDI process (no part provides `HdiFourLayer`, `HdiSixLayer` or `HdiEightLayer`) | `netsmith-fabricate`: `hdi.rs` (2) | #1914 |
 | An `alternate` part and `bom-alternates.csv` (#1415) | `netsmith-fabricate`: `alternates.rs` (3) | #1915 |
 | The pours of `examples/power_manifold_charger` (the port states none) | `netsmith-fabricate`: `kicad_load.rs`: `kicad_opens_the_board_of_power_manifold_charger` | #1916 |
