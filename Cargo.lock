@@ -730,28 +730,12 @@ name = "netsmith-catalog"
 version = "0.13.0"
 dependencies = [
  "automod",
- "netsmith-check",
  "netsmith-core",
- "netsmith-design",
- "netsmith-lang",
- "netsmith-quantity",
  "netsmith-semantics",
- "netsmith-solve",
  "netsmith-testkit",
  "serde_json",
  "toml",
  "ureq",
-]
-
-[[package]]
-name = "netsmith-check"
-version = "0.13.0"
-dependencies = [
- "automod",
- "netsmith-core",
- "netsmith-lang",
- "netsmith-quantity",
- "toml",
 ]
 
 [[package]]
@@ -763,7 +747,6 @@ dependencies = [
  "flate2",
  "netsmith-3d",
  "netsmith-catalog",
- "netsmith-check",
  "netsmith-core",
  "netsmith-dxf",
  "netsmith-editor",
@@ -777,7 +760,6 @@ dependencies = [
  "netsmith-pcb",
  "netsmith-pipeline",
  "netsmith-router",
- "netsmith-solve",
  "netsmith-syntax",
  "netsmith-testkit",
  "netsmith-tools",
@@ -799,20 +781,6 @@ dependencies = [
  "netsmith-testkit",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "netsmith-design"
-version = "0.13.0"
-dependencies = [
- "automod",
- "netsmith-check",
- "netsmith-core",
- "netsmith-geom",
- "netsmith-lang",
- "netsmith-quantity",
- "netsmith-solve",
- "netsmith-testkit",
 ]
 
 [[package]]
@@ -883,9 +851,7 @@ dependencies = [
  "automod",
  "netsmith-3d",
  "netsmith-catalog",
- "netsmith-check",
  "netsmith-core",
- "netsmith-design",
  "netsmith-draw",
  "netsmith-dxf",
  "netsmith-elaborate",
@@ -897,12 +863,10 @@ dependencies = [
  "netsmith-pcb",
  "netsmith-pipeline",
  "netsmith-placer",
- "netsmith-quantity",
  "netsmith-resolve",
  "netsmith-router",
  "netsmith-semantics",
  "netsmith-sexp",
- "netsmith-solve",
  "netsmith-testkit",
  "netsmith-view",
  "rustix",
@@ -952,11 +916,8 @@ name = "netsmith-lint"
 version = "0.13.0"
 dependencies = [
  "automod",
- "netsmith-check",
- "netsmith-lang",
  "netsmith-pipeline",
  "netsmith-semantics",
- "netsmith-solve",
  "netsmith-syntax",
  "netsmith-testkit",
 ]
@@ -998,9 +959,7 @@ dependencies = [
  "automod",
  "netsmith-3d",
  "netsmith-catalog",
- "netsmith-check",
  "netsmith-core",
- "netsmith-design",
  "netsmith-editor",
  "netsmith-elaborate",
  "netsmith-fab",
@@ -1009,12 +968,9 @@ dependencies = [
  "netsmith-lang",
  "netsmith-pcb",
  "netsmith-pipeline",
- "netsmith-placer",
- "netsmith-quantity",
  "netsmith-realize",
  "netsmith-resolve",
  "netsmith-semantics",
- "netsmith-solve",
  "netsmith-syntax",
  "netsmith-testkit",
  "serde_json",
@@ -1037,13 +993,6 @@ dependencies = [
  "netsmith-semantics",
  "netsmith-testkit",
  "serde_json",
-]
-
-[[package]]
-name = "netsmith-quantity"
-version = "0.13.0"
-dependencies = [
- "automod",
 ]
 
 [[package]]
@@ -1112,17 +1061,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "netsmith-solve"
-version = "0.13.0"
-dependencies = [
- "automod",
- "netsmith-check",
- "netsmith-core",
- "netsmith-lang",
- "netsmith-quantity",
-]
-
-[[package]]
 name = "netsmith-syntax"
 version = "0.13.0"
 dependencies = [
@@ -1139,9 +1077,7 @@ version = "0.13.0"
 dependencies = [
  "automod",
  "netsmith-3d",
- "netsmith-check",
  "netsmith-core",
- "netsmith-design",
  "netsmith-dxf",
  "netsmith-editor",
  "netsmith-fab",
@@ -1157,7 +1093,6 @@ dependencies = [
  "netsmith-resolve",
  "netsmith-router",
  "netsmith-semantics",
- "netsmith-solve",
  "netsmith-syntax",
  "netsmith-testkit",
  "netsmith-view",
@@ -1189,9 +1124,7 @@ dependencies = [
  "automod",
  "netsmith-3d",
  "netsmith-catalog",
- "netsmith-check",
  "netsmith-core",
- "netsmith-design",
  "netsmith-editor",
  "netsmith-elaborate",
  "netsmith-fab",
@@ -1202,11 +1135,9 @@ dependencies = [
  "netsmith-pcb",
  "netsmith-pipeline",
  "netsmith-placer",
- "netsmith-quantity",
  "netsmith-resolve",
  "netsmith-router",
  "netsmith-semantics",
- "netsmith-solve",
  "netsmith-syntax",
  "netsmith-testkit",
  "netsmith-view",

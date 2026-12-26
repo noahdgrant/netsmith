@@ -389,7 +389,7 @@ fn main() -> ExitCode {
             Ok(t) => t,
             Err(e) => return fail(e),
         };
-        let (loader, catalogs) = match (target.loader(), target.catalogs()) {
+        let (loader, policy) = match (target.loader(), target.policy()) {
             (Ok(l), Ok(c)) => (l, c),
             (Err(e), _) | (_, Err(e)) => return fail(e),
         };
@@ -399,7 +399,7 @@ fn main() -> ExitCode {
                 Ok(t) => t,
                 Err(e) => return fail(format!("{}: {e}", source.name)),
             };
-            let outcome = match outcome_with(&source.name, &text, &loader, &catalogs, None) {
+            let outcome = match outcome_with(&source.name, &text, &loader, &policy, None) {
                 Ok(o) => o,
                 Err(problems) => {
                     return fail(

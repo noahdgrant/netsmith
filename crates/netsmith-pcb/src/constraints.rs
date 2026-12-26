@@ -61,7 +61,7 @@
 //! error before placing. The check is `netsmith_geom::ConstraintRelation`, the rule
 //! `constraint`: an error, or a warning with `constraints = "warn"`, never waived by
 //! `--allow-drc-violations`. A `row` statement of the physical file lowers to these relations
-//! (`netsmith-check/src/row.rs`). Not planned until a board needs it: a module's box or a turn
+//! (the old checker's `row.rs`). Not planned until a board needs it: a module's box or a turn
 //! as an end of a relation (both could be added without changing the syntax), a relation among
 //! three places, the line between the two parts in the PCB view, and a drag that keeps a
 //! relation.

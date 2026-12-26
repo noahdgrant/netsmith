@@ -1,5 +1,5 @@
 //! The current a track or a via carries, by IPC-2221 (ADR 0036): the formula the design stage
-//! sizes each net's tracks with (`netsmith_design::guidelines`, whose header has the decisions)
+//! sizes each net's tracks with (the old design stage's `guidelines`, whose header had the decisions)
 //! and the design rules check holds the copper of a branch to (issue #1113). It is here, below
 //! both, so the two size copper with one formula. [`sizing_of`] reads a process's copper, rise,
 //! tolerance and via for it, which the old design stage and the reset language's

@@ -12,19 +12,17 @@
 //! `free`, `open_emitter`) or whose stacked pads disagree is written `TODO_KIND`, which does not
 //! parse, and listed in the header, so the file does not build until each is decided.
 //!
-//! In the reset language ([`Language::Reset`], `docs/spec`) the pin table is the same (page 07),
-//! the part's name is `UpperCamelCase` with no `_` (page 02: `LP2985-3.3` is `Lp298533`, as
-//! `netsmith import port skeleton` names the part it imports), and the part ends with its order
-//! codes as a comment to fill in (page 07; a part is a thing that can be ordered, page 06 4.1
-//! rule 0): the symbol says nothing of what is sold, and a row with no source does not check.
+//! The pin table is the language's (`docs/spec`, page 07), the part's name is `UpperCamelCase`
+//! with no `_` (page 02: `LP2985-3.3` is `Lp298533`, as `netsmith import port skeleton` names
+//! the part it imports), and the part ends with its order codes as a comment to fill in (page
+//! 07; a part is a thing that can be ordered, page 06 4.1 rule 0): the symbol says nothing of
+//! what is sold, and a row with no source does not check.
 //! A draft that parses is in the formatter's layout (`netsmith_syntax::format`); one with a
 //! `TODO_KIND` does not parse, and keeps the draft's own columns.
 
 use std::collections::BTreeMap;
 
 use netsmith_kicad::{PinType, Symbol};
-
-use crate::Language;
 
 /// The kind a symbol's electrical type gives a pin, or `None` when the type does not decide it.
 pub fn kind_of(kind: PinType) -> Option<&'static str> {
@@ -84,36 +82,10 @@ fn path_of(name: &str, low: bool) -> String {
     out
 }
 
-/// A part name from a symbol's name: `STM32G071C8T6` is `Stm32g071c8t6`, `LP2985-3.3` is
-/// `Lp2985_3_3`.
-fn part_name(symbol: &str) -> String {
-    let base = symbol.rsplit_once(':').map_or(symbol, |(_, n)| n);
-    let mut out = String::new();
-    let mut upper = true;
-    for c in base.chars() {
-        if c.is_ascii_alphanumeric() {
-            if upper {
-                out.push(c.to_ascii_uppercase());
-                upper = false;
-            } else {
-                out.push(c.to_ascii_lowercase());
-            }
-        } else if !out.ends_with('_') && !out.is_empty() {
-            out.push('_');
-        }
-    }
-    let out = out.trim_end_matches('_').to_string();
-    if out.starts_with(|c: char| c.is_ascii_digit()) || out.is_empty() {
-        format!("P{out}")
-    } else {
-        out
-    }
-}
-
-/// A part name in the reset language: the symbol's words, each with a capital first letter and
-/// no `_` between them (page 02's `UpperCamelCase`), `P` before it when it does not start with
+/// A part name from a symbol's name: its words, each with a capital first letter and no `_`
+/// between them (page 02's `UpperCamelCase`), `P` before it when it does not start with
 /// a letter.
-fn reset_part_name(symbol: &str) -> String {
+fn part_name(symbol: &str) -> String {
     let base = symbol.rsplit_once(':').map_or(symbol, |(_, n)| n);
     let mut out = String::new();
     for word in base
@@ -154,11 +126,6 @@ struct Row {
 
 /// The draft part file of `symbol`, read from `file` as `asked`.
 pub fn draft(symbol: &Symbol, file: &str, asked: &str) -> String {
-    draft_in(symbol, file, asked, Language::Old)
-}
-
-/// [`draft`], written in `language`.
-pub fn draft_in(symbol: &Symbol, file: &str, asked: &str, language: Language) -> String {
     // The pads of one printed name in one unit are one row; a hidden stacked pad takes the kind of
     // the pad it is stacked on. A name in several units (the `-` input of each half of a dual
     // amplifier) is a pin of each, and its path ends in the unit's letter. Unit 0 is every unit's.
@@ -270,10 +237,7 @@ pub fn draft_in(symbol: &Symbol, file: &str, asked: &str, language: Language) ->
     out.push_str("// It is the symbol's pin table, not the datasheet's. Check every row against the datasheet's pin\n");
     out.push_str("// table (names, numbers, kinds) and say so with the page; KiCad's types are often looser than the\n");
     out.push_str("// datasheet (a GPIO is `bidirectional`, a comparator's open-drain output is `output`). Group the\n");
-    out.push_str(match language {
-        Language::Old => "// supply pins into rails, give a pin its functions (`fn`), and give the part its catalog.\n",
-        Language::Reset => "// supply pins into rails, give a pin its functions (`fn`, page 07b), and give the part its order\n// codes, each row with its source (page 07), from the datasheet and the supplier's record.\n",
-    });
+    out.push_str("// supply pins into rails, give a pin its functions (`fn`, page 07b), and give the part its order\n// codes, each row with its source (page 07), from the datasheet and the supplier's record.\n");
     if undecided.is_empty() {
         out.push_str("// The symbol's types decided the kind of every pin.\n");
     } else {
@@ -282,10 +246,7 @@ pub fn draft_in(symbol: &Symbol, file: &str, asked: &str, language: Language) ->
             out.push_str(&format!("//   {line}\n"));
         }
     }
-    let name = match language {
-        Language::Old => part_name(asked),
-        Language::Reset => reset_part_name(asked),
-    };
+    let name = part_name(asked);
     out.push_str(&format!("part {name} {{\n"));
     out.push_str(&format!("    .designator &= \"{designator}\"\n\n"));
     out.push_str("    pins {\n");
@@ -295,32 +256,21 @@ pub fn draft_in(symbol: &Symbol, file: &str, asked: &str, language: Language) ->
         .map(|r| r.kind.unwrap_or("TODO_KIND").len())
         .max()
         .unwrap_or(0);
-    out.push_str(&match language {
-        Language::Old => format!(
-            "        //{:<w$} {:<k$} name pads\n",
-            "pin",
-            "kind",
-            w = width - 1,
-            k = kind_width
-        ),
-        // Over the formatter's columns: each as wide as its widest cell, one space apart.
-        Language::Reset => {
-            let name_width = rows
-                .iter()
-                .map(|r| r.name.replace('"', "'").len() + 2)
-                .max()
-                .unwrap_or(0);
-            format!(
-                "        {:<w$}{:<k$}{:<n$}pads\n",
-                "//pin",
-                "kind",
-                "name",
-                w = width.max(5) + 1,
-                k = kind_width.max(4) + 1,
-                n = name_width.max(4) + 1
-            )
-        }
-    });
+    // Over the formatter's columns: each as wide as its widest cell, one space apart.
+    let name_width = rows
+        .iter()
+        .map(|r| r.name.replace('"', "'").len() + 2)
+        .max()
+        .unwrap_or(0);
+    out.push_str(&format!(
+        "        {:<w$}{:<k$}{:<n$}pads\n",
+        "//pin",
+        "kind",
+        "name",
+        w = width.max(5) + 1,
+        k = kind_width.max(4) + 1,
+        n = name_width.max(4) + 1
+    ));
     for row in &rows {
         let pads: Vec<String> = row.pads.iter().map(|p| format!("\"{p}\"")).collect();
         out.push_str(&format!(
@@ -334,21 +284,16 @@ pub fn draft_in(symbol: &Symbol, file: &str, asked: &str, language: Language) ->
         ));
     }
     out.push_str("    }\n");
-    if language == Language::Reset {
-        // The order codes, to fill in: the symbol states none, and a row needs its source.
-        out.push_str(concat!(
-            "\n    // order (.mpn, .manufacturer) {\n",
-            "    //     \"<mpn>\" \"<manufacturer>\" source \"<the datasheet or record, its revision and page>\"\n",
-            "    // }\n",
-        ));
-    }
+    // The order codes, to fill in: the symbol states none, and a row needs its source.
+    out.push_str(concat!(
+        "\n    // order (.mpn, .manufacturer) {\n",
+        "    //     \"<mpn>\" \"<manufacturer>\" source \"<the datasheet or record, its revision and page>\"\n",
+        "    // }\n",
+    ));
     out.push_str("}\n");
-    match language {
-        // The formatter's layout, as `netsmith project fmt --reset` writes it, when the draft
-        // parses: a `TODO_KIND` does not, and the draft keeps its own columns until it is decided.
-        Language::Reset => netsmith_syntax::format(&out).unwrap_or(out),
-        Language::Old => out,
-    }
+    // The formatter's layout, as `netsmith project fmt` writes it, when the draft parses: a
+    // `TODO_KIND` does not, and the draft keeps its own columns until it is decided.
+    netsmith_syntax::format(&out).unwrap_or(out)
 }
 
 #[cfg(test)]
@@ -368,19 +313,10 @@ mod tests {
     }
 
     #[test]
-    fn a_part_name_is_the_symbols_without_its_library() {
+    fn a_part_name_is_the_symbols_without_its_library_and_has_no_underscore() {
         assert_eq!(part_name("Local Library:STM32G071C8T6"), "Stm32g071c8t6");
-        assert_eq!(part_name("LP2985-3.3"), "Lp2985_3_3");
-    }
-
-    #[test]
-    fn a_reset_part_name_has_no_underscore() {
-        assert_eq!(
-            reset_part_name("Local Library:STM32G071C8T6"),
-            "Stm32g071c8t6"
-        );
-        assert_eq!(reset_part_name("LP2985-3.3"), "Lp298533");
-        assert_eq!(reset_part_name("74HC595"), "P74hc595");
+        assert_eq!(part_name("LP2985-3.3"), "Lp298533");
+        assert_eq!(part_name("74HC595"), "P74hc595");
     }
 
     #[test]

@@ -405,11 +405,11 @@ fn the_license_is_the_mit_text_of_orbits_author_and_keeps_its_notice() {
 #[test]
 fn the_board_checks_and_solves() {
     let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-    let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
+    let (loader, policy) = (target.loader().unwrap(), target.policy().unwrap());
     assert_eq!(target.files.len(), 1);
     let source = &target.files[0];
     let text = fs::read_to_string(&source.path).unwrap();
-    let outcome = outcome_with(&source.name, &text, &loader, &catalogs, None)
+    let outcome = outcome_with(&source.name, &text, &loader, &policy, None)
         .unwrap_or_else(|p| panic!("{}: {}", source.name, p[0].rendered));
     let names: Vec<_> = outcome
         .boards
@@ -500,7 +500,7 @@ board SmallPartsFixture {
             &project().join("src/fixture.nsm").display().to_string(),
             FIXTURE,
             &target.loader().unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries(),
         )
         .unwrap_or_else(|e| panic!("{e}"))
@@ -817,7 +817,7 @@ board SmallPartsFixture {
         }
         // The headers have no number in ORBIT's schematic and are soldered by hand.
         for path in ["west", "east"] {
-            assert_eq!(sourced(path).assembly, netsmith_design::Assembly::Hand);
+            assert_eq!(sourced(path).assembly, netsmith_core::Assembly::Hand);
         }
         // Every part has the designator letters of ORBIT's (U10, the crystal, is `Y` here: the
         // standard crystal's letter).
@@ -1090,7 +1090,7 @@ board Ics {
             &project().join("src/ics.nsm").display().to_string(),
             source,
             &target.loader().unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries(),
         )
         .map(|mut boards| boards.remove(0))
@@ -1900,7 +1900,7 @@ mod board {
             name,
             text,
             &target.loader_with(&unsaved).unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries(),
         )
         .map(|mut boards| boards.remove(0))
@@ -2189,7 +2189,7 @@ mod board {
         let mut by_hand = Vec::new();
         for s in &built.sourcing {
             if s.assembled() {
-                if s.sku.is_none() || s.generic.is_some() {
+                if s.sku.is_none() || s.is_generic() {
                     unsourced.push(format!("{} {}", s.refdes, s.kind));
                 }
             } else {
@@ -2288,7 +2288,7 @@ mod board {
                 .collect::<Vec<_>>()
         );
         // No generic part is left unresolved: every pick is a catalog row.
-        assert!(built.sourcing.iter().all(|s| s.generic.is_none()));
+        assert!(built.sourcing.iter().all(|s| !s.is_generic()));
     }
 
     /// A board of its own that has the REAL `src/buck_boost.nsm` between a battery and a 3.3 V

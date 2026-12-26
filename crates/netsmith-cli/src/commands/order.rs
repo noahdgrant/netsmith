@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 use clap::Args as ClapArgs;
 
-use super::common::{self, sync_pins};
+use super::common;
 use super::fab::{self, Constraints, OrderRequest};
 
 #[derive(Debug, PartialEq, ClapArgs)]
@@ -108,9 +108,6 @@ impl Args {
 
 /// Lists the project's orders, or makes one.
 pub fn run(args: Args) -> ExitCode {
-    if let Some(code) = sync_pins(None, args.locked) {
-        return code;
-    }
     args.watching.tell_progress("order", args.quiet);
     let code = common::with_stage_events(|| {
         fab::run_order(

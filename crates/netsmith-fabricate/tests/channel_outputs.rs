@@ -103,7 +103,7 @@ fn order(root: &Path) -> netsmith_fabricate::order::Made {
         &o,
         &target,
         &target.loader().unwrap(),
-        &target.catalogs().unwrap(),
+        &target.policy().unwrap(),
         &Libraries::for_project(Some(root)).unwrap(),
         None,
         &FabOptions::default(),

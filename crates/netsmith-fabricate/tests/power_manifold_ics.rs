@@ -122,7 +122,7 @@ fn built() -> netsmith_pipeline::Built {
         "ics.nsm",
         FIXTURE,
         &target.loader().unwrap(),
-        &target.catalogs().unwrap(),
+        &target.policy().unwrap(),
         &libraries(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -306,7 +306,7 @@ fn largest(rows: &[(String, f64, f64)]) -> f64 {
 #[test]
 fn the_fixture_builds_with_no_kicad_and_every_part_is_sourced() {
     let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-    assert!(target.catalogs().is_ok(), "the project's catalogs load");
+    assert!(target.policy().is_ok(), "the project's catalogs load");
     let built = built();
     // The build ran `validate_pinout` on each part (a pad of the pin table that the footprint
     // lacks, or a footprint pad that no pin names, stops it).

@@ -31,7 +31,15 @@ use netsmith_syntax::{
     },
 };
 
-use super::definition::Found;
+/// What go to definition found: where the definition is, its signature and its doc.
+pub struct Found {
+    pub at: Location,
+    /// `module LdoStage { .vin: Rail .vout: Rail ... }`, or `.vin: Rail` for a member.
+    pub signature: Option<String>,
+    /// The `///` lines above it (the `//!` lines of a module's file for an imported
+    /// module), joined with newlines.
+    pub doc: Option<String>,
+}
 
 /// The most members a signature names before it says `...`.
 const SIGNATURE_MEMBERS: usize = 6;
@@ -1039,7 +1047,11 @@ fn byte_of(text: &str, utf16: usize) -> Option<usize> {
 
 /// The 1-based line of the byte `offset` of `text`.
 fn line_at(text: &str, offset: usize) -> u32 {
-    super::outline::line_at(text, offset)
+    text.as_bytes()[..netsmith_lang::floor_boundary(text, offset)]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count() as u32
+        + 1
 }
 
 /// The line the last character of `span` is on (`span.end` is one past it).

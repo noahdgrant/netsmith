@@ -57,7 +57,7 @@ pub struct NetDrop {
 }
 
 /// The drop of each net of the routed `board` whose rail has a voltage in `voltages` (by net
-/// name; `netsmith_design::guidelines::net_voltages`), the largest share of its budget first:
+/// name), the largest share of its budget first:
 /// the one measure `fab`, `board nets` and `board drc` read (issue #1540).
 pub fn drops(board: &Routed, voltages: &[(String, f64)]) -> Vec<NetDrop> {
     let mut drops: Vec<NetDrop> = board
@@ -70,36 +70,6 @@ pub fn drops(board: &Routed, voltages: &[(String, f64)]) -> Vec<NetDrop> {
         .collect();
     drops.sort_by(|a, b| b.share.total_cmp(&a.share).then(a.net.cmp(&b.net)));
     drops
-}
-
-/// [`drops`] of the routed `board` of a design whose checked model is `model`, its rails'
-/// voltages read from it: what `fab`, `board nets` and `board drc` call.
-pub fn drops_of(board: &Routed, model: &netsmith_check::Model) -> Vec<NetDrop> {
-    drops(board, &rail_voltages(model))
-}
-
-/// The nets of the routed `board` of a design whose checked model is `model` that [`drops_of`]
-/// does not measure, each as a line that says so and why (issue #1765): a power net whose rail
-/// has a voltage, with tracks, and a plane, pour or zone that carries some of its current.
-/// `fab` notes each, so that a net the guideline does not judge is never silent.
-pub fn unmeasured_of(board: &Routed, model: &netsmith_check::Model) -> Vec<String> {
-    unmeasured(board, &rail_voltages(model))
-}
-
-/// [`unmeasured_of`] with the rails' voltages given.
-pub fn unmeasured(board: &Routed, voltages: &[(String, f64)]) -> Vec<String> {
-    board
-        .track_drops_unmeasured()
-        .into_iter()
-        .filter(|u| voltages.iter().any(|(n, v)| *n == u.net && *v > 0.0))
-        .map(|u| format!("net {}: {}", u.net, u.why))
-        .collect()
-}
-
-/// The voltage of each net's rail in the checked `model`, by net name, as [`drops_of`] reads
-/// them: what `routes tidy --widen-to-guideline` measures the drop against (issue #1611).
-pub fn rail_voltages(model: &netsmith_check::Model) -> Vec<(String, f64)> {
-    netsmith_design::guidelines::net_voltages(model)
 }
 
 /// The drop of `d` against `budget` of `volts`, or `None` for a rail of no voltage.
@@ -364,7 +334,7 @@ pub fn text(drops: &[NetDrop], moved: (f64, f64)) -> String {
 }
 
 /// A finding for each net of the routed `board` whose tracks drop more than the budget of its
-/// rail's voltage, from `voltages` (by net name; `netsmith_design::guidelines::net_voltages`).
+/// rail's voltage, from `voltages` (by net name).
 pub fn findings(board: &Routed, voltages: &[(String, f64)]) -> Vec<String> {
     drops(board, voltages)
         .iter()

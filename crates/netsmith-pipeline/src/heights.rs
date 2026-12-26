@@ -87,12 +87,8 @@
 use std::collections::BTreeMap;
 
 use netsmith_3d::HeightProvenance;
-use netsmith_core::{Design, PartHeight};
-use netsmith_design::Sourced;
+use netsmith_core::Design;
 use netsmith_pcb::StandardHeight;
-use netsmith_solve::Catalogs;
-
-use crate::resolve::resolve_generics;
 
 /// A part whose height is the catalog row's, because the design states none.
 #[derive(Debug, Clone, PartialEq)]
@@ -117,41 +113,6 @@ impl CatalogHeight {
             (None, None) => "a catalog row".to_string(),
         }
     }
-}
-
-/// Give every part that the design states no height for the height of its catalog row, if
-/// the row has one, and return which parts got one. A part whose height the design states is
-/// left as the design says, whatever its row says.
-pub(crate) fn from_catalog_rows(
-    design: &mut Design,
-    sourcing: &[Sourced],
-    catalogs: &Catalogs,
-) -> Vec<CatalogHeight> {
-    let (resolved, _) = resolve_generics(sourcing, catalogs);
-    let mut found = Vec::new();
-    for (part, s) in design.parts.iter().zip(&resolved) {
-        let Some(height) = s.catalog_height else {
-            continue;
-        };
-        if design.features.heights.iter().any(|h| h.path == part.path) {
-            continue;
-        }
-        found.push(CatalogHeight {
-            refdes: part.refdes.clone(),
-            path: part.path.clone(),
-            height,
-            lcsc: s.sku.clone(),
-            mpn: s.mpn.clone(),
-        });
-    }
-    for h in &found {
-        design.features.heights.push(PartHeight {
-            path: h.path.clone(),
-            height: h.height,
-        });
-    }
-    design.features.heights.sort_by(|a, b| a.path.cmp(&b.path));
-    found
 }
 
 /// Where each part's height came from in the design (the glossary's _Height provenance_), by

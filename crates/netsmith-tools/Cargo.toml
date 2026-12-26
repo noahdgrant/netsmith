@@ -33,8 +33,6 @@ toml = "1.1.8"
 
 [dev-dependencies]
 automod = "1.0.17"
-netsmith-check = { path = "../netsmith-check" }
-netsmith-design = { path = "../netsmith-design" }
 netsmith-kicad = { path = "../netsmith-kicad", features = ["test-support"] }
 netsmith-lint = { path = "../netsmith-lint" }
 # `Libraries::sample()`, over the sample libraries of netsmith-testkit.
@@ -44,7 +42,6 @@ netsmith-placer = { path = "../netsmith-placer" }
 # reset language.
 netsmith-resolve = { path = "../netsmith-resolve" }
 netsmith-semantics = { path = "../netsmith-semantics" }
-netsmith-solve = { path = "../netsmith-solve" }
 netsmith-testkit = { path = "../netsmith-testkit" }
 # The editor's backend, for the tests that open a board in it (`scale`, `project`).
 netsmith-workspace = { path = "../netsmith-workspace" }

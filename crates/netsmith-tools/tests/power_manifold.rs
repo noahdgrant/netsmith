@@ -209,11 +209,11 @@ fn the_license_is_the_cern_ohl_p_text_with_its_notice() {
 #[test]
 fn the_board_checks_and_solves() {
     let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-    let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
+    let (loader, policy) = (target.loader().unwrap(), target.policy().unwrap());
     assert_eq!(target.files.len(), 1);
     let source = &target.files[0];
     let text = fs::read_to_string(&source.path).unwrap();
-    let outcome = outcome_with(&source.name, &text, &loader, &catalogs, None)
+    let outcome = outcome_with(&source.name, &text, &loader, &policy, None)
         .unwrap_or_else(|p| panic!("{}: {}", source.name, p[0].rendered));
     let names: Vec<_> = outcome
         .boards
@@ -257,12 +257,12 @@ mod board {
     fn built() -> netsmith_pipeline::Built {
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
         let source = &target.files[0];
-        let catalogs = target.catalogs().unwrap();
+        let policy = target.policy().unwrap();
         build_with(
             &source.name,
             &read("src/main.nsm"),
             &target.loader().unwrap(),
-            &catalogs,
+            &policy,
             &libraries(),
         )
         .map(|mut boards| boards.remove(0))
@@ -528,37 +528,6 @@ mod board {
         assert_eq!(
             crate::common::erc::with_the_machines_libraries(found),
             Vec::<String>::new()
-        );
-    }
-
-    /// The pin optimizer (ADR 0101) moves only a pin that a request got. The board has none:
-    /// every pin of the microcontroller and of the edge connector is joined to the pin the
-    /// design joins it to, and the check's `spaces` for the board are empty.
-    #[test]
-    fn the_optimizer_cannot_move_a_pin() {
-        let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-        let source = &target.files[0];
-        let text = std::fs::read_to_string(&source.path).unwrap();
-        let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
-        let libraries = libraries();
-        let outcome =
-            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, Some(&libraries))
-                .unwrap_or_else(|p| panic!("{}", p[0].rendered));
-        let requests = outcome
-            .pins
-            .spaces
-            .get("PowerManifoldCharger")
-            .map_or(0, |parts| {
-                parts.iter().map(|s| s.requests.len()).sum::<usize>()
-            });
-        assert_eq!(requests, 0, "the board asks for a pin somewhere");
-        assert!(
-            outcome
-                .pins
-                .file
-                .boards
-                .get("PowerManifoldCharger")
-                .is_none_or(|e| e.is_empty())
         );
     }
 

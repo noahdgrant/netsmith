@@ -146,8 +146,7 @@ pub enum Widen {
     /// Each narrow track to the width its net wants ([`wanted_width`], `--widen`).
     ToNet,
     /// As `ToNet`, and each track of a net over its track-drop budget to the width the
-    /// guideline suggests (`--widen-to-guideline`): the rails' voltages by net name
-    /// ([`crate::track_drop::rail_voltages`]).
+    /// guideline suggests (`--widen-to-guideline`): the rails' voltages by net name.
     ToGuideline(Vec<(String, f64)>),
     /// Only the widenings, of the tracks of these nets (of every net when empty), each to the
     /// widest width that keeps every space of the check ([`widest_fit`], found for each track),

@@ -23,14 +23,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use netsmith_check::{Loader, PinFile};
 use netsmith_elaborate::model::InstPath;
 use netsmith_resolve::model::{BoardLock, LockedPick, SourceLock};
-use netsmith_solve::{Catalogs, PickLock};
 
 use super::Settings;
+use super::old_files::{OldLock, PinFile};
 use crate::pick_lock::{Kept, Numbering, Parts, Refresh};
-use crate::{Libraries, Outcome, Trace, render_problems};
+use crate::{BuildPolicy, Libraries, Loader, Outcome, Trace, render_problems};
 
 /// Whether `text` is a lock of the old format: one with a `version` number at its top. The new
 /// format has only a table for each board.
@@ -76,9 +75,9 @@ pub(crate) fn parse(file: &Path, text: &str) -> Result<SourceLock, String> {
 /// its path with every index left out as the new lock keys a pick (`caps[1]` is `caps`, and the
 /// first entry of a group stands for it), and the designators as they are. A part with no `mpn`
 /// (a lock of version 1) is left out and picked again.
-pub fn convert(old: &PickLock) -> SourceLock {
+pub fn convert(old: &OldLock) -> SourceLock {
     let mut lock = SourceLock::default();
-    for (unit, rows) in old.units() {
+    for (unit, rows) in &old.parts {
         let board = lock.boards.entry(unit.to_string()).or_default();
         for row in rows {
             let Some(mpn) = &row.mpn else { continue };
@@ -91,21 +90,20 @@ pub fn convert(old: &PickLock) -> SourceLock {
             });
         }
     }
-    for (unit, designators) in old.designators.units() {
+    for (unit, designators) in &old.designators {
         let board = lock.boards.entry(unit.to_string()).or_default();
         board.designators = designators.clone();
     }
     lock
 }
 
-/// The source a refresh builds: its path, its name, its text and what it is checked and solved
-/// with.
+/// The source a refresh builds: its path, its name, its text and what it is built with.
 pub struct Source<'a> {
     pub path: &'a Path,
     pub name: &'a str,
     pub text: &'a str,
     pub loader: &'a Loader,
-    pub catalogs: &'a Catalogs,
+    pub policy: &'a BuildPolicy,
 }
 
 /// `project lock --update` and `--check` of the source on the reset road, as
@@ -129,7 +127,7 @@ pub fn refresh(
     let converted = found.as_deref().is_some_and(is_old);
     let before = match &found {
         None => None,
-        Some(_) if converted => crate::pick_lock::read(&file)?.map(|old| convert(&old)),
+        Some(_) if converted => OldLock::read(&file)?.map(|old| convert(&old)),
         Some(text) => Some(parse(&file, text).map_err(|e| format!("error: {e}"))?),
     };
     let pin_path = pin_file(source.path);
@@ -162,7 +160,7 @@ pub fn refresh(
             source.name,
             source.text,
             source.loader,
-            source.catalogs,
+            source.policy,
             &Settings {
                 locked: false,
                 ..settings.clone()
@@ -223,7 +221,7 @@ pub fn refresh(
             source.name,
             source.text,
             source.loader,
-            source.catalogs,
+            source.policy,
             &Settings {
                 locked: true,
                 ..settings.clone()
@@ -346,13 +344,12 @@ pub fn refresh(
     Ok(Refresh {
         file: file.clone(),
         existed: found.is_some(),
-        now: PickLock::new(&file.display().to_string()),
         diff,
         paths: paths.into_iter().collect(),
         reported,
         held,
         not_judged,
-        reset: Some(now),
+        lock: now,
         folded: pin_file.is_some().then_some(pin_path),
     })
 }
@@ -362,9 +359,7 @@ pub fn refresh(
 fn present_parts(outcome: &Outcome) -> BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> {
     let mut present: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
     for built in &outcome.boards {
-        let Trace::Reset(trace) = &built.trace else {
-            continue;
-        };
+        let Trace::Reset(trace) = &built.trace;
         let unit = built.system.clone().unwrap_or_else(|| built.board.clone());
         let (paths, designators) = present.entry(unit).or_default();
         for &origin in &trace.origins {
@@ -418,9 +413,7 @@ fn moved_picks(outcome: &Outcome) -> String {
     let mut seen = BTreeSet::new();
     let mut out = String::new();
     for built in &outcome.boards {
-        let Trace::Reset(trace) = &built.trace else {
-            continue;
-        };
+        let Trace::Reset(trace) = &built.trace;
         for d in &trace.resolved.diagnostics {
             if d.rule != netsmith_resolve::messages::LOCK_MOVED {
                 continue;

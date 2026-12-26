@@ -11,10 +11,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args as ClapArgs, Subcommand};
-use netsmith_check::PinFile;
 use netsmith_editor::api::{Analysis, BoardSummary, PinLock, PinMove, PinRequestInfo, Severity};
 use netsmith_editor::{ApiError, Backend};
 use netsmith_fabricate::project::Target as Source;
+use netsmith_pipeline::reset::old_files::PinFile;
 use netsmith_workspace::Workspace;
 use serde_json::{Value, json};
 
@@ -230,37 +230,13 @@ fn act(command: &Command, target: &Target, name: &str) -> Result<Done, Failed> {
                 .proposal
                 .clone()
                 .unwrap_or_else(|| source.fab_out.join("pins.proposed.toml"));
-            let proposal = fs::read_to_string(&path).map_err(|e| {
+            fs::read_to_string(&path).map_err(|e| {
                 Failed::usage(format!(
                     "{}: {e} (`netsmith board fab --pins locked` writes it when it proposes a swap)",
                     path.display()
                 ))
             })?;
-            let applied = workspace
-                .apply_pins(&board.summary.name, &proposal)
-                .map_err(Failed::api)?;
-            let mut text = String::new();
-            if applied.moved.is_empty() {
-                text.push_str(&format!(
-                    "{} already has every pin of the proposal: nothing to apply\n",
-                    applied.file
-                ));
-            } else {
-                text.push_str(&format!("wrote {}\n", applied.file));
-                for line in &applied.moved {
-                    text.push_str(&format!("  {}: {line}\n", board.summary.name));
-                }
-            }
-            Ok(Done {
-                text,
-                json: json!({
-                    "command": name,
-                    "ok": true,
-                    "board": board.summary.name,
-                    "file": applied.file,
-                    "moved": applied.moved,
-                }),
-            })
+            Err(Failed::api(workspace.no_pin_map(&board.summary.name)))
         }
     }
 }

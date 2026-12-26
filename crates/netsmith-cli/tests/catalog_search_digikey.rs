@@ -28,7 +28,9 @@ const WITH_ACCOUNT: &str = "[project]\nname = \"acme\"\n\n[supply.digikey]\nclie
 
 const BOTH: &str = "[project]\nname = \"acme\"\n\n[supply.nexar]\nclient_id_env = \"TEST_NEXAR_ID\"\nclient_secret_env = \"TEST_NEXAR_SECRET\"\n\n[supply.digikey]\nclient_id_env = \"TEST_DK_ID\"\nclient_secret_env = \"TEST_DK_SECRET\"\n";
 
-const CATALOG: &str = "manufacturer,mpn,name,label,capacitance,package,source,notes\n";
+/// A catalog of page 08's format, with its codes in the row, and the part that reads it.
+const CATALOG: &str = "manufacturer,mpn,package,source\n";
+const PART: &str = "part AcmeCap {\n    pins {\n        .a passive \"1\" \"1\"\n        .b passive \"2\" \"2\"\n    }\n    order (.mpn, .manufacturer, .package) from \"acme_cap\"\n}\n";
 
 /// The made-up part, as Digi-Key's `Product` has it: two packagings.
 fn product() -> Value {
@@ -106,6 +108,8 @@ fn project(name: &str, manifest: &str) -> TempDir {
     fs::write(root.join("netsmith.toml"), manifest).unwrap();
     fs::create_dir_all(root.join("catalogs")).unwrap();
     fs::write(root.join("catalogs/acme_cap.csv"), CATALOG).unwrap();
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("src/parts.nsm"), PART).unwrap();
     root
 }
 
@@ -283,12 +287,12 @@ fn catalog_add_from_digikey_checks_digikeys_own_record_and_writes_only_its_offer
     assert_eq!(added["written"], json!({"file": "catalogs/acme_cap.csv", "line": 2}));
     assert_eq!(
         added["offers"],
-        json!([{"supplier": "digikey", "sku": "TEST-DK-1", "file": "offers/digikey.csv", "line": 2}])
+        json!([{"supplier": "digikey", "sku": "TEST-DK-1", "file": "catalogs/acme_cap.csv", "line": 2}])
     );
     // No package in Digi-Key's record: it is a cell to fill, not a guess.
     assert_eq!(added["package"], Value::Null);
     let to_fill = added["to_fill"].to_string();
-    assert!(to_fill.contains("package") && to_fill.contains("capacitance"), "{to_fill}");
+    assert!(to_fill.contains("package"), "{to_fill}");
     // Without an account id the record is a keyword search for the number, taken only by an exact sku.
     let seen = fake.seen();
     let last = seen.last().unwrap();
@@ -303,11 +307,10 @@ fn catalog_add_from_digikey_checks_digikeys_own_record_and_writes_only_its_offer
         row.contains(&format!("Digi-Key record of TESTCAP-100N by Acme Passives (https://www.digikey.example/testcap-100n), read {today} from http://127.0.0.1:")),
         "{row}"
     );
-    let offers = fs::read_to_string(root.join("offers/digikey.csv")).unwrap();
-    let mut loaded = netsmith_solve::offers::Offers::empty();
-    loaded.add_file("digikey", "offers/digikey.csv", &offers).unwrap();
-    assert!(offers.lines().nth(1).unwrap().starts_with("Acme Passives,TESTCAP-100N,TEST-DK-1,,"), "{offers}");
-    assert!(!root.join("offers/lcsc.csv").exists() && !root.join("offers/mouser.csv").exists());
+    // Digi-Key's code is a cell of the row (page 08), and no other supplier's is written.
+    assert!(row.contains(",TEST-DK-1"), "{row}");
+    assert!(!row.contains("C9900101"), "{row}");
+    assert!(!root.join("offers").exists());
 
     // By the mpn: two packagings, so the sku must say which (exit 1), nothing written.
     let two = netsmith(&root, &fake, &["catalog", "add", "--from", "digikey", "TESTCAP-100N", "--delay", "0"]);

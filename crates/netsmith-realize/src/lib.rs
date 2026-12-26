@@ -66,7 +66,7 @@ pub struct Realized {
 }
 
 /// Where a part comes from: what the bill of materials and the fab notes need (design 1.3).
-/// The pipeline's adapter makes the old `netsmith_design::Sourced` from it (design 5.3).
+/// The pipeline's adapter makes a `netsmith_core::Sourced` from it (design 5.3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sourcing {
     pub refdes: String,

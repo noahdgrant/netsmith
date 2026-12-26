@@ -381,7 +381,7 @@ pub fn add(
 }
 
 /// Asks `provider` for the record of `number` at `supplier`, checks it names one part (as
-/// `catalog add --from` does on the old road), and with `to` appends a row of page 08's format
+/// `catalog add --from` always has), and with `to` appends a row of page 08's format
 /// with the named supplier's code and each other supplier's only code in their cells.
 pub fn add_from(
     provider: &mut dyn SearchProvider,

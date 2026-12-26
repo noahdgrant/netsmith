@@ -8,13 +8,12 @@ use std::path::Path;
 use netsmith_pipeline::build_with;
 use netsmith_workspace::Workspace;
 use netsmith_fabricate::fab::fab_with;
-use netsmith_tools::Language;
-use netsmith_tools::init::{init, init_in, refresh};
+use netsmith_tools::init::{init, refresh};
 use netsmith_fabricate::project::{Manifest, Project, Target};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_editor::Backend;
 use netsmith_fab::KicadCliExe;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
 const STATUS: &str = include_str!("../../../examples/status_indicator.nsm");
@@ -152,13 +151,13 @@ fn init_makes_the_project_files_and_says_what_to_run() {
     assert!(!root.join(".git").exists(), "init does not run git");
 }
 
-/// On the reset road (`--reset`) the starter board is the LED example's port, with its process:
-/// it checks clean and builds through the reset language's stages, under the project's name.
+/// The starter board is the LED example less its file comment, with its process: it checks clean
+/// and builds, under the project's name.
 #[test]
-fn init_in_the_reset_language_writes_a_board_that_checks_and_builds() {
+fn init_writes_a_board_that_checks_and_builds() {
     let root = TempFile::new("project-test-reset", "my-sensor");
     fs::create_dir_all(&root).unwrap();
-    init_in(&root, None, Language::Reset).unwrap_or_else(|e| panic!("{e}"));
+    init(&root, None).unwrap_or_else(|e| panic!("{e}"));
     let main = read(&root, "src/main.nsm");
     assert!(main.contains("board MySensor {"), "{main}");
     assert!(
@@ -628,13 +627,17 @@ fn refresh_recreates_the_link_to_the_skills_and_updates_a_folder_of_copies() {
     assert_eq!(read(&root, ".claude/skills/other/SKILL.md"), "other\n");
 }
 
+/// The starter board is the LED example, less the example's file comment.
 #[test]
 fn the_scaffolded_board_is_the_led_example() {
     let root = scaffold("ledcopy");
-    assert_eq!(
-        read(&root, "src/main.nsm"),
-        LED.replace("LedExample", "Ledcopy")
-    );
+    let example: String = LED
+        .replace("LedExample", "Ledcopy")
+        .lines()
+        .skip_while(|l| l.starts_with("//!") || l.is_empty())
+        .map(|l| format!("{l}\n"))
+        .collect();
+    assert_eq!(read(&root, "src/main.nsm"), example);
 }
 
 #[test]
@@ -648,7 +651,7 @@ fn the_scaffolded_project_builds() {
         &target.files[0].name,
         &fs::read_to_string(&target.files[0].path).unwrap(),
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &netsmith_pipeline::Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -669,7 +672,7 @@ fn the_scaffolded_project_passes_fab() {
     // The parts are mapped as `board fab` maps them (`reset::add_packages`).
     let mut libraries = netsmith_pipeline::Libraries::standard();
     let outcome =
-        netsmith_pipeline::outcome_with(&target.files[0].name, &text, &loader, &Catalogs::jlcpcb(), None)
+        netsmith_pipeline::outcome_with(&target.files[0].name, &text, &loader, &BuildPolicy::new(), None)
             .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)));
     libraries.mapping = netsmith_pipeline::reset::add_packages(
         &libraries.mapping,
@@ -681,7 +684,7 @@ fn the_scaffolded_project_passes_fab() {
         &text,
         &loader,
         &target.fab_out,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
         Some(&kicad),
     )
@@ -779,7 +782,7 @@ fn a_file_with_no_manifest_works_as_before() {
         "led.nsm",
         LED,
         &target.loader().unwrap(),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &netsmith_pipeline::Libraries::sample(),
     )
     .unwrap();
@@ -830,7 +833,7 @@ fn build_project(root: &Path) -> Result<Vec<netsmith_pipeline::Built>, String> {
             &f.name,
             &text,
             &target.loader()?,
-            &Catalogs::jlcpcb(),
+            &BuildPolicy::new(),
             &netsmith_pipeline::Libraries::sample(),
         )?);
     }
@@ -848,8 +851,8 @@ fn a_file_imports_another_file_of_the_project_by_its_path_under_src() {
     let whole = netsmith_pipeline::build_with(
         "status_indicator.nsm",
         STATUS,
-        &Loader::std(),
-        &Catalogs::jlcpcb(),
+        &Loader::new(),
+        &BuildPolicy::new(),
         &netsmith_pipeline::Libraries::sample(),
     )
     .unwrap();

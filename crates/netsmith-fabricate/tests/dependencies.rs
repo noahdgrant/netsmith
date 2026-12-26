@@ -80,8 +80,8 @@ fn picked(app: &Path) -> Result<String, Vec<String>> {
     let file = &target.files[0];
     let text = fs::read_to_string(&file.path).unwrap();
     let loader = target.loader().map_err(|e| vec![e])?;
-    let catalogs = target.catalogs().map_err(|e| vec![e])?;
-    let outcome = outcome_with(&file.name, &text, &loader, &catalogs, None)
+    let policy = target.policy().map_err(|e| vec![e])?;
+    let outcome = outcome_with(&file.name, &text, &loader, &policy, None)
         .map_err(|e| e.iter().map(|p| p.message.clone()).collect::<Vec<_>>())?;
     Ok(outcome.boards[0].design.parts[0].kind.clone())
 }
@@ -98,20 +98,11 @@ fn a_module_of_a_project_with_no_such_dependency_is_unknown() {
 }
 
 #[test]
-fn a_dependencys_catalogs_are_read_with_the_projects_own() {
+fn a_dependencys_catalogs_are_watched_with_the_projects_own() {
     let root = workspace("shared = { path = \"../shared\" }\n");
     let project = Project::load(&root.join("app")).unwrap();
-    let files: Vec<String> = project
-        .all_catalog_files()
-        .unwrap()
-        .into_iter()
-        .map(|f| f.file)
-        .collect();
-    assert_eq!(files, ["../shared/catalogs/acme_r.csv"]);
-    // The project's own catalog files are still only its own.
+    // The project's own catalog files are only its own.
     assert!(project.catalog_files().unwrap().is_empty());
-    // The old road's reader: the reset road reads the rows itself (switch plan, item 20).
-    assert!(project.old_catalogs().unwrap().contains("acme_r"));
     // A dependency's catalog is watched, so the editor builds again when it changes.
     let target = Target::resolve_from(&root.join("app"), None).unwrap();
     let watched = target.watched();
@@ -124,18 +115,6 @@ fn a_dependencys_catalogs_are_read_with_the_projects_own() {
     assert!(
         watched.iter().any(|p| p.ends_with("shared/src/rf.nsm")),
         "{watched:?}"
-    );
-}
-
-#[test]
-fn a_catalog_in_the_project_and_in_a_dependency_is_refused_naming_both() {
-    let root = workspace("shared = { path = \"../shared\" }\n");
-    write(&root.join("app/catalogs/acme_r.csv"), ROWS);
-    let project = Project::load(&root.join("app")).unwrap();
-    // The old road's reader: the reset road reads the rows itself (switch plan, item 20).
-    assert_eq!(
-        project.old_catalogs().unwrap_err(),
-        "netsmith.toml: the catalog `acme_r` is in two files, catalogs/acme_r.csv and ../shared/catalogs/acme_r.csv; a catalog is one file. Rename or remove one"
     );
 }
 

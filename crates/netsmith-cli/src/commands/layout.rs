@@ -764,7 +764,7 @@ fn capture(args: &CaptureArgs) -> ExitCode {
                         &built.design,
                         &file,
                         placed.libraries,
-                        placed.catalogs.constraints_warn(),
+                        placed.policy.constraints_warn(),
                         placed.seeds,
                     )
                     .map(|(captured, layout)| (captured, layout, file))
@@ -922,7 +922,7 @@ fn regenerate(args: &RegenerateArgs) -> ExitCode {
                         &built.design,
                         &file,
                         placed.libraries,
-                        placed.catalogs.constraints_warn(),
+                        placed.policy.constraints_warn(),
                         placed.seeds,
                         &request,
                     )

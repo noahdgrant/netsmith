@@ -1,23 +1,15 @@
 //! std's processes (`std/mfg/`, step 10 of the new std): each checks clean on a board
-//! of its own, the seam (`netsmith_pipeline::reset::process`) builds it into a
-//! `netsmith_core::Process`, and that process is the one the old road builds from today's std
-//! (`std/mfg/`) for the same process, field by field. A board that says nothing gets the
-//! provider std lists first (P9 4.1 rule 6).
-//!
-//! A board here states no area, so each inner layer of a process of more than two layers is a
-//! signal layer on the reset road (P9 4.8 rule 2), and the old road's boards state each one
-//! `"signal"`: the use of the inner layers is compared too.
+//! of its own, and the seam (`netsmith_pipeline::reset::process`) builds it into a
+//! `netsmith_core::Process`. A board that says nothing gets the provider std lists first (P9 4.1
+//! rule 6).
 
 use std::path::{Path, PathBuf};
 
-use netsmith_check::Loader;
 use netsmith_core::Process;
 use netsmith_elaborate::model::InstId;
-use netsmith_pipeline::legacy::outcome_with;
 use netsmith_pipeline::reset::{self, process};
 use netsmith_resolve::{Preferences, Project, resolve};
 use netsmith_semantics::{Checked, ModulePath, Severity, check};
-use netsmith_solve::Catalogs;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -103,109 +95,9 @@ fn new_processes(text: &str, count: usize) -> Vec<Process> {
         .collect()
 }
 
-/// Today's std's name of a provider: `std::mfg::jlcpcb`'s four- and six-layer defaults had a
-/// letter that ordered them by name (`JlcFourLayerA04161H7628`).
-fn old_name(offer: &Offer) -> String {
-    if offer.module != "jlcpcb" {
-        return offer.name.clone();
-    }
-    for family in ["JlcFourLayer", "JlcSixLayer"] {
-        if let Some(code) = offer.name.strip_prefix(family) {
-            let letter = match &code[2..5] {
-                "161" => "A",
-                "081" => "B",
-                "101" => "C",
-                "121" => "D",
-                "201" => "E",
-                other => panic!("{other}"),
-            };
-            return format!("{family}{letter}{code}");
-        }
-    }
-    offer.name.clone()
-}
-
-/// The process the old road builds from today's std for each offer, by the board that names it
-/// (its inner layers signal layers), in order.
-fn old_processes(offers: &[Offer], layers: &[u32]) -> Vec<Process> {
-    let mut text = String::from(
-        "import std::parts::connector::Header1x2\nimport std::sources::Rail\n",
-    );
-    for o in offers {
-        text.push_str(&format!("import std::mfg::{}::{}\n", o.module, old_name(o)));
-    }
-    text.push('\n');
-    for (i, o) in offers.iter().enumerate() {
-        let inner: String = (1..layers[i].saturating_sub(1))
-            .map(|k| format!("    .process.inner{k}.use &= \"signal\"\n"))
-            .collect();
-        text.push_str(&format!(
-            "board P{i} {{\n    .process: {}\n{inner}    .input: Rail {{ .voltage &= 5V +/- 5%; .pos.net &= \"VIN\" }}\n    .j1: Header1x2\n    .input.pos ~ .j1.p1\n    .input.neg ~ .j1.p2\n}}\n\n",
-            old_name(o)
-        ));
-    }
-    let outcome = outcome_with(
-        "main.nsm",
-        &text,
-        &Loader::std(),
-        &Catalogs::jlcpcb(),
-        None,
-    )
-    .unwrap_or_else(|e| {
-        panic!(
-            "{:#?}",
-            e.iter().map(|p| p.message.clone()).collect::<Vec<_>>()
-        )
-    });
-    (0..offers.len())
-        .map(|i| {
-            let board = format!("P{i}");
-            outcome
-                .boards
-                .iter()
-                .find(|b| b.board == board)
-                .and_then(|b| b.design.process.clone())
-                .unwrap_or_else(|| panic!("{board} has a process on the old road"))
-        })
-        .collect()
-}
-
-/// The fields of two processes that differ, as JSON, after what the roads write differently by
-/// design: the name (today's letters), `fictional` (the old road's list, `is_fictional()`
-/// compared instead), and a thickness the old process leaves a range: today's `TwoLayer` offers
-/// 0.4 to 2 mm and makes none until the board chooses, where std's makes 1.6 mm unless the
-/// board says (P9 2), a thickness inside that range.
-fn differ(mine: &Process, theirs: &Process) -> Vec<String> {
-    assert_eq!(mine.is_fictional(), theirs.is_fictional(), "{}", mine.name);
-    let mut theirs = theirs.clone();
-    let (lo, hi) = theirs.stackup.thickness;
-    let (one, also) = mine.stackup.thickness;
-    if lo < hi && one == also && (lo..=hi).contains(&one) {
-        theirs.stackup.thickness = mine.stackup.thickness;
-    }
-    let theirs = &theirs;
-    let normal = |p: &Process| {
-        let mut p = p.clone();
-        p.name = String::new();
-        p.fictional = false;
-        serde_json::to_value(&p).expect("a process is JSON")
-    };
-    let (serde_json::Value::Object(mine), serde_json::Value::Object(theirs)) =
-        (normal(mine), normal(theirs))
-    else {
-        panic!("a process is an object");
-    };
-    let fields: std::collections::BTreeSet<&String> = mine.keys().chain(theirs.keys()).collect();
-    fields
-        .into_iter()
-        .filter(|f| mine.get(*f) != theirs.get(*f))
-        .map(|f| format!("{f}: {:?} != {:?}", mine.get(f), theirs.get(f)))
-        .collect()
-}
-
-/// Every offer of the modules, on a board of its own: it checks and resolves clean, the seam
-/// builds it, and it is the old road's process of the same offer.
-fn each_offer_is_todays(modules: &[&str]) {
+/// Every offer of the modules, on a board of its own: it checks and resolves clean, and the seam
+/// builds it as a process of its name.
+fn each_offer_builds(modules: &[&str]) {
     let offers: Vec<Offer> = modules.iter().flat_map(|m| offers(m)).collect();
     assert!(!offers.is_empty());
     let mut text = String::new();
@@ -219,28 +111,20 @@ fn each_offer_is_todays(modules: &[&str]) {
     text.push('\n');
     text.push_str(&boards(&bodies));
     let mine = new_processes(&text, offers.len());
-    let layers: Vec<u32> = mine.iter().map(|p| p.stackup.layers).collect();
-    let theirs = old_processes(&offers, &layers);
-    let mut wrong = Vec::new();
-    for ((o, m), t) in offers.iter().zip(&mine).zip(&theirs) {
+    for (o, m) in offers.iter().zip(&mine) {
         assert_eq!(m.name, o.name);
-        let d = differ(m, t);
-        if !d.is_empty() {
-            wrong.push(format!("{}:\n  {}", o.name, d.join("\n  ")));
-        }
     }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    println!("{} processes are today's", offers.len());
+    println!("{} processes are built", offers.len());
 }
 
 #[test]
-fn jlcpcbs_and_acmes_processes_are_todays() {
-    each_offer_is_todays(&["jlcpcb", "acme"]);
+fn jlcpcbs_and_acmes_processes_build() {
+    each_offer_builds(&["jlcpcb", "acme"]);
 }
 
 #[test]
-fn the_build_ups_are_todays() {
-    each_offer_is_todays(&["jlcpcb_buildups"]);
+fn the_build_ups_build() {
+    each_offer_builds(&["jlcpcb_buildups"]);
 }
 
 /// The process a board gets from the generic it writes, with `body` beside `.process`.

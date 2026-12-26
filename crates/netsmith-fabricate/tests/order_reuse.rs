@@ -56,7 +56,7 @@ fn project(name: &str) -> TempDir {
 fn plain_fab(root: &Path, reuse: Reuse) {
     let target = Target::resolve_from(root, None).unwrap();
     let loader = target.loader().unwrap();
-    let catalogs = target.catalogs().unwrap();
+    let policy = target.policy().unwrap();
     let libraries = Libraries::for_project(Some(root)).unwrap();
     for source in &target.files {
         let text = fs::read_to_string(&source.path).unwrap();
@@ -65,7 +65,7 @@ fn plain_fab(root: &Path, reuse: Reuse) {
             &text,
             &loader,
             &target.fab_out,
-            &catalogs,
+            &policy,
             &libraries,
             None,
             &FabOptions {
@@ -79,7 +79,6 @@ fn plain_fab(root: &Path, reuse: Reuse) {
                     .project
                     .as_ref()
                     .and_then(|p| p.manifest.revision.clone()),
-                pin_map_source: Some(source.stable_name(target.project.as_ref())),
                 reuse: reuse.clone(),
                 progress: Some(say),
                 ..FabOptions::default()
@@ -93,7 +92,7 @@ fn plain_fab(root: &Path, reuse: Reuse) {
 fn order(root: &Path, name: &str, options: FabOptions) -> Made {
     let target = Target::resolve_from(root, None).unwrap();
     let loader = target.loader().unwrap();
-    let catalogs = target.catalogs().unwrap();
+    let policy = target.policy().unwrap();
     let libraries = Libraries::for_project(Some(root)).unwrap();
     let o = target
         .project
@@ -108,7 +107,7 @@ fn order(root: &Path, name: &str, options: FabOptions) -> Made {
         o,
         &target,
         &loader,
-        &catalogs,
+        &policy,
         &libraries,
         None,
         &FabOptions {

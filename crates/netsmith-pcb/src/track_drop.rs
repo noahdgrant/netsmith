@@ -1,6 +1,6 @@
 //! The voltage the routed tracks of a power net drop at its current (issue #652).
 //!
-//! A track is sized for heat before the board is routed (ADR 0036; `netsmith_design::guidelines`
+//! A track is sized for heat before the board is routed (ADR 0036; the old design stage's `guidelines`
 //! says why a drop budget is not part of that sizing), and the voltage it drops depends on the
 //! length the router then draws. This measures it on the routed board, on the net's copper as
 //! the one network of current (`netsmith_geom::Network`, which `track_current`, `via_current`

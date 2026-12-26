@@ -3,10 +3,10 @@
 //! `catalog add` makes before it writes a row.
 //!
 //! A row names its package; the footprint is the `kicad.toml` row of the part's kind and that
-//! package (the project's mapping, then the standard one). The kinds of a catalog are the
-//! definitions whose `catalog` statement names it, in the standard library and the project's
-//! sources; a catalog no definition names yet is checked against every footprint the mapping
-//! gives its package. Each footprint is measured against the known size of the package
+//! package (the project's mapping, then the standard one). The kinds of a catalog are the part
+//! that reads it and the generics it provides, in the standard library and the project's
+//! sources; a catalog no `kicad.toml` row maps the kinds of is checked against every footprint
+//! the mapping gives its package. Each footprint is measured against the known size of the package
 //! ([`netsmith_core::package_sizes`], [`netsmith_pcb::check_package`]); a package netsmith does
 //! not know the size of is listed and not measured.
 
@@ -14,7 +14,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use netsmith_core::package_sizes;
 use netsmith_kicad::Mapping;
-use netsmith_lang::ast::Item;
 use netsmith_pcb::{FootprintLibrary, PackageCheck, check_package};
 
 use crate::project::Project;
@@ -67,47 +66,14 @@ impl Found {
     }
 }
 
-/// The definitions whose `catalog` statement names each catalog, in `texts` (a parse error
-/// leaves that file out: the checker says it).
-pub fn catalog_kinds<'a>(
-    texts: impl IntoIterator<Item = &'a str>,
-) -> BTreeMap<String, BTreeSet<String>> {
-    let mut kinds: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for text in texts {
-        let Ok(file) = netsmith_lang::parse(text) else {
-            continue;
-        };
-        for d in &file.definitions {
-            for item in &d.items {
-                if let Item::Catalog(c) = item {
-                    kinds
-                        .entry(c.name.name.clone())
-                        .or_default()
-                        .insert(d.name.name.clone());
-                }
-            }
-        }
-    }
-    kinds
-}
-
 impl Context {
     /// The project's (its sources, `kicad.toml` and libraries), or the standard library's with
-    /// no project.
+    /// no project: [`Context::of_reset`] with the sources the language's road checks
+    /// ([`crate::refresh::reset_sources`]). The old road read the old std's kinds here; it is
+    /// gone, so this is the language's road, with or without `--reset`.
     pub fn of(project: Option<&Project>) -> Result<Context, String> {
-        let (loader, libraries) = match project {
-            Some(p) => (p.loader()?, p.libraries()?),
-            None => (
-                netsmith_check::Loader::std(),
-                netsmith_pipeline::Libraries::for_project(None)?,
-            ),
-        };
-        Ok(Context {
-            kinds: catalog_kinds(loader.texts().map(|(_, text)| text)),
-            mapping: libraries.mapping,
-            footprints: libraries.footprints,
-            by_package_when_unmapped: false,
-        })
+        let sources = crate::refresh::reset_sources(project)?;
+        Context::of_reset(project, &sources)
     }
 
     /// The reset road's context (`--reset`): the kinds of each catalog are the part that reads
@@ -325,7 +291,7 @@ pub fn check_files(
 ) -> Result<Report, String> {
     let mut report = Report::default();
     for (catalog, shown, text) in files {
-        let records = netsmith_solve::parse_csv(text).map_err(|e| format!("{shown}: {e}"))?;
+        let records = netsmith_core::csv::parse_csv(text).map_err(|e| format!("{shown}: {e}"))?;
         let Some(((_, header), body)) = records.split_first() else {
             continue;
         };

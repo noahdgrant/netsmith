@@ -56,7 +56,7 @@ fn make_with(
 ) -> Result<netsmith_fabricate::order::Made, String> {
     let target = Target::resolve_from(root, None)?;
     let loader = target.loader()?;
-    let catalogs = target.catalogs()?;
+    let policy = target.policy()?;
     let libraries = Libraries::for_project(Some(root))?;
     let o = target
         .project
@@ -71,7 +71,7 @@ fn make_with(
         o,
         &target,
         &loader,
-        &catalogs,
+        &policy,
         &libraries,
         kicad,
         &FabOptions::default(),

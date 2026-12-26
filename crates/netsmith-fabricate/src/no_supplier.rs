@@ -4,8 +4,7 @@
 //! row says, the channels that were tried, and what to write, and where, to say that the board
 //! house is not to assemble it (ADR 0024, `.assembly`).
 
-use netsmith_check::Sources;
-use netsmith_design::Sourced;
+use netsmith_core::Sourced;
 
 use netsmith_pipeline::Built;
 use netsmith_pipeline::supply::Channel;
@@ -48,12 +47,6 @@ pub struct Module {
     pub direct: bool,
 }
 
-fn place(sources: &Sources, source: netsmith_check::SourceId, span: netsmith_lang::Span) -> String {
-    let s = sources.get(source);
-    let line = s.text[..span.start.min(s.text.len())].matches('\n').count() + 1;
-    format!("{}:{line}", s.name)
-}
-
 /// The parts of `built` that the board house is to assemble and that have no supplier number in
 /// `sourcing` (the sourcing after generic parts were resolved), in the design's order. A generic
 /// part that resolved to a row no channel has an offer of is one; a generic part that resolved
@@ -62,58 +55,7 @@ pub fn find(built: &Built, sourcing: &[Sourced]) -> Vec<Unnumbered> {
     if let Some(trace) = built.trace.reset() {
         return find_reset(built, sourcing, trace);
     }
-    let Some(trace) = built.trace.old() else {
-        return Vec::new();
-    };
-    let model = &trace.model;
-    let mut found = Vec::new();
-    for (i, s) in sourcing.iter().enumerate() {
-        let unresolved = s.generic.is_some() && s.resolved_row.is_none();
-        if !s.needs_part_number() || s.lcsc_number().is_some() || unresolved {
-            continue;
-        }
-        let (Some(part), Some(origin)) = (built.design.parts.get(i), trace.origins.get(i)) else {
-            continue;
-        };
-        let inst = model.instance(*origin);
-        let (source, span) = inst.at();
-        // The board's member that holds the part, if the part is inside a module.
-        let mut top = *origin;
-        while let Some(parent) = model.instance(top).parent
-            && !model.path_of(parent).is_empty()
-        {
-            top = parent;
-        }
-        let module = (top != *origin).then(|| {
-            let holder = model.instance(inst.parent.unwrap_or(top));
-            let member = model.instance(top);
-            Module {
-                member: member.name.clone(),
-                definition: holder.type_name.clone(),
-                inner: model.path_below(*origin, inst.parent.unwrap_or(top)),
-                defined: place(&trace.sources, holder.source, holder.span),
-                direct: model.instance(*origin).parent == Some(top),
-            }
-        });
-        let declared = match &module {
-            Some(_) => {
-                let (source, span) = model.instance(top).at();
-                place(&trace.sources, source, span)
-            }
-            None => place(&trace.sources, source, span),
-        };
-        found.push(Unnumbered {
-            refdes: s.refdes.clone(),
-            path: part.path.clone(),
-            kind: s.kind.clone(),
-            value: s.value.clone(),
-            mpn: s.mpn.clone(),
-            declared,
-            module,
-            bought_in: s.channel.zip(s.sku.clone()),
-        });
-    }
-    found
+    Vec::new()
 }
 
 /// [`find`] for a board the reset road built: the places are its sources', and the module
@@ -143,7 +85,7 @@ fn find_reset(
     let root = board.inst(trace.root).path.0.clone();
     let mut found = Vec::new();
     for (i, s) in sourcing.iter().enumerate() {
-        let unresolved = s.generic.is_some() && s.resolved_row.is_none();
+        let unresolved = s.is_unresolved_generic();
         if !s.needs_part_number() || s.lcsc_number().is_some() || unresolved {
             continue;
         }
@@ -278,8 +220,8 @@ pub fn message(board: &str, parts: &[Unnumbered], channels: &[Channel]) -> Strin
 pub fn note(sourcing: &[Sourced]) -> Option<String> {
     let left: Vec<String> = sourcing
         .iter()
-        .filter(|s| s.assembly == netsmith_design::Assembly::Hand)
-        .filter(|s| s.sku.is_none() && s.mpn.is_some() && s.generic.is_none())
+        .filter(|s| s.assembly == netsmith_core::Assembly::Hand)
+        .filter(|s| s.sku.is_none() && s.mpn.is_some() && !s.is_generic())
         .map(|s| s.refdes.clone())
         .collect();
     if left.is_empty() {

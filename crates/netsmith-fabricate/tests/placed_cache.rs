@@ -8,13 +8,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
 use netsmith_fabricate::layout::{Placing, place, place_cached};
 use netsmith_fabricate::placed_cache::PlacedCache;
 use netsmith_pcb::Layout;
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 /// A board of `parts` resistors across a rail, with a header, on a 40 x 30 mm outline.
@@ -61,7 +61,7 @@ physical for Widget {
 ";
 
 fn loader() -> Loader {
-    Loader::std().with_physical("widget.nsm", "widget.physical.nsm", PHYSICAL)
+    Loader::new().with_physical("widget.nsm", "widget.physical.nsm", PHYSICAL)
 }
 
 fn design(parts: usize) -> netsmith_core::Design {
@@ -69,7 +69,7 @@ fn design(parts: usize) -> netsmith_core::Design {
         "widget.nsm",
         &source(parts),
         &loader(),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"))[0]
@@ -253,7 +253,7 @@ fn a_fab_from_a_warm_cache_writes_the_bytes_a_fab_from_none_writes() {
             &source(4),
             &loader(),
             &out,
-            &Catalogs::jlcpcb(),
+            &BuildPolicy::new(),
             &Libraries::sample(),
             None,
             &FabOptions {

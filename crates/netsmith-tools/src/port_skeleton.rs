@@ -40,24 +40,21 @@
 //! command guesses no pin kinds. When the file is there, its part's pin table gives the pins
 //! their names; the first table that has every pad the board joins is used.
 //!
-//! **In the reset language** ([`Language::Reset`], `docs/spec`) the source is the same: std's
-//! `Resistor`, `Capacitor`, `Inductor` and `Led` are generics with these members and pins, each
-//! picked from its `Catalog*` provider (page 06 4.1 rule 0), and a quoted name, a join and a net
-//! name are written as page 02 and page 05 write them. What differs: a join has two sides (page
-//! 05), so a net of more than two pins is a join of each other pin to its first, one to a line
-//! (`.u1.gnd ~ .c1.b`, `.u1.gnd ~ .c2.b`); a brace in a net name is doubled, since `{` begins
-//! a value in text (page 09 4.5: `~{RESET}` is `"~{{RESET}}"`); a part file in the project is read as the reset
-//! language (`netsmith_syntax`); and the header says the board states no process (page 06 4.6),
-//! which the original does not give. The source is in the formatter's layout
-//! (`netsmith_syntax::format`).
+//! **The language** (`docs/spec`). std's `Resistor`, `Capacitor`, `Inductor` and `Led` are
+//! generics with these members and pins, each picked from its `Catalog*` provider (page 06 4.1
+//! rule 0), and a quoted name, a join and a net name are written as page 02 and page 05 write
+//! them. A join has two sides (page 05), so a net of more than two pins is a join of each other
+//! pin to its first, one to a line (`.u1.gnd ~ .c1.b`, `.u1.gnd ~ .c2.b`); a brace in a net name
+//! is doubled, since `{` begins a value in text (page 09 4.5: `~{RESET}` is `"~{{RESET}}"`); a
+//! part file in the project is read with `netsmith_syntax`; and the header says the board states
+//! no process (page 06 4.6), which the original does not give. The source is in the formatter's
+//! layout (`netsmith_syntax::format`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use netsmith_kicad::Sexp;
 use netsmith_netlist::Netlist;
-
-use crate::Language;
 
 /// The tolerances the skeleton gives a standard part's value, since a KiCad value states none.
 const RESISTOR_TOLERANCE: &str = "1%";
@@ -100,17 +97,6 @@ pub struct Skeleton {
 /// original's name, for the header comment, and `src` the folder the source goes in, where a
 /// part file `<name>.nsm` that is there turns a gap into a member of that part.
 pub fn skeleton(pcb: &str, file: &str, board: &str, src: &Path) -> Result<Skeleton, String> {
-    skeleton_in(pcb, file, board, src, Language::Old)
-}
-
-/// [`skeleton`], written in `language`, with the part files of `src` read as that language.
-pub fn skeleton_in(
-    pcb: &str,
-    file: &str,
-    board: &str,
-    src: &Path,
-    language: Language,
-) -> Result<Skeleton, String> {
     let netlist = Netlist::from_kicad_pcb(pcb).map_err(|e| format!("{file}: {e}"))?;
     let mut order: Vec<usize> = (0..netlist.components.len()).collect();
     order.sort_by_key(|&i| designator_key(&netlist.components[i].refdes));
@@ -128,7 +114,7 @@ pub fn skeleton_in(
         let pads: Vec<&str> = c.pins.iter().map(|(p, _)| p.as_str()).collect();
         let kind = standard_part(&c.refdes, &c.value, &c.footprint, &pads)
             .map(Kind::Standard)
-            .unwrap_or_else(|| Kind::Own(own_part(&c.refdes, &c.value, &pads, src, language)));
+            .unwrap_or_else(|| Kind::Own(own_part(&c.refdes, &c.value, &pads, src)));
         let pins = member_pins(&kind, &c.pins, pin_names.get(&c.refdes));
         members.push(Member {
             component: i,
@@ -159,13 +145,11 @@ pub fn skeleton_in(
          //! original's bill of materials. `reference/parts.toml` holds the original's designator\n\
          //! of each member.\n"
     ));
-    if language == Language::Reset {
-        out.push_str(
-            "//!\n\
-             //! The board states no process, which the original does not say: until it has one\n\
-             //! (`.process: TwoLayer`, from `std::mfg::jlcpcb`) it has a schematic and no layout.\n",
-        );
-    }
+    out.push_str(
+        "//!\n\
+         //! The board states no process, which the original does not say: until it has one\n\
+         //! (`.process: TwoLayer`, from `std::mfg::jlcpcb`) it has a schematic and no layout.\n",
+    );
     out.push('\n');
 
     // The imports: each own part's file, then the standard parts.
@@ -275,27 +259,24 @@ pub fn skeleton_in(
         out.push_str(&format!("\n    // {}\n", one_line(&net.name)));
         if pins.len() >= 2 {
             joins += 1;
-            out.push_str(&match language {
-                Language::Old => join_line(&pins),
-                Language::Reset => join_lines(&pins),
-            });
+            out.push_str(&join_lines(&pins));
         }
         if own_name {
             named += 1;
-            let mut name = net.name.replace('\\', "\\\\").replace('"', "\\\"");
-            if language == Language::Reset {
-                // `{` begins a value in text (page 09 4.5), so a brace of the name is doubled:
-                // KiCad's overbar, `~{RESET}`, is `~{{RESET}}`.
-                name = name.replace('{', "{{").replace('}', "}}");
-            }
+            // `{` begins a value in text (page 09 4.5), so a brace of the name is doubled:
+            // KiCad's overbar, `~{RESET}`, is `~{{RESET}}`.
+            let name = net
+                .name
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('{', "{{")
+                .replace('}', "}}");
             out.push_str(&format!("    {}.net &= \"{name}\"\n", pins[0]));
         }
     }
     out.push_str("}\n");
-    if language == Language::Reset
-        && let Ok(formatted) = netsmith_syntax::format(&out)
-    {
-        // The formatter's layout, as `netsmith project fmt --reset` writes it. It moves no
+    if let Ok(formatted) = netsmith_syntax::format(&out) {
+        // The formatter's layout, as `netsmith project fmt` writes it. It moves no
         // line break, but may drop a blank line, so the lines of the tolerances are found again.
         let refdes: Vec<String> = tolerances.drain(..).map(|(_, r)| r).collect();
         let lines = formatted
@@ -354,15 +335,6 @@ pub fn skeleton_in(
 /// (the folder above the source's folder). Neither file may exist yet: the command never
 /// overwrites a port's work. The board is named after the original's file.
 pub fn write(original: &Path, out: Option<&Path>) -> Result<(Skeleton, PathBuf), String> {
-    write_in(original, out, Language::Old)
-}
-
-/// [`write`], with the skeleton written in `language`.
-pub fn write_in(
-    original: &Path,
-    out: Option<&Path>,
-    language: Language,
-) -> Result<(Skeleton, PathBuf), String> {
     let out = out.map_or_else(|| PathBuf::from("src/main.nsm"), Path::to_path_buf);
     // An empty path is the current folder, and joins without a `./`.
     let src = out.parent().map_or_else(PathBuf::new, Path::to_path_buf);
@@ -385,7 +357,7 @@ pub fn write_in(
     let stem = original
         .file_stem()
         .map_or(String::new(), |s| s.to_string_lossy().into_owned());
-    let skeleton = skeleton_in(&text, &name, &type_name(&stem, "Board"), &src, language)?;
+    let skeleton = skeleton(&text, &name, &type_name(&stem, "Board"), &src)?;
     for (path, text) in [(&out, &skeleton.source), (&parts_path, &skeleton.parts)] {
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -651,7 +623,7 @@ fn standard_part(refdes: &str, value: &str, footprint: &str, pads: &[&str]) -> O
 }
 
 /// The part kind named after `value`, and whether `src` has its file.
-fn own_part(refdes: &str, value: &str, pads: &[&str], src: &Path, language: Language) -> Own {
+fn own_part(refdes: &str, value: &str, pads: &[&str], src: &Path) -> Own {
     let letters: String = refdes
         .chars()
         .take_while(char::is_ascii_alphabetic)
@@ -665,46 +637,13 @@ fn own_part(refdes: &str, value: &str, pads: &[&str], src: &Path, language: Lang
     };
     let module = ty.to_lowercase();
     let path = src.join(format!("{module}.nsm"));
-    let file = path.is_file().then(|| match language {
-        Language::Old => pins_of(&path, &ty, pads),
-        Language::Reset => reset_pins_of(&path, &ty, pads),
-    });
+    let file = path.is_file().then(|| pins_of(&path, &ty, pads));
     Own { ty, module, file }
 }
 
-/// The pin on each of `pads` in the part `ty` of the file at `path`: the first pin table that has
-/// every one of them.
+/// The pin on each of `pads` in the part `ty` of the file at `path`: the first pin table (page
+/// 07) that has every one of them.
 fn pins_of(path: &Path, ty: &str, pads: &[&str]) -> Result<BTreeMap<String, String>, String> {
-    let shown = path.display();
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{shown}: {e}"))?;
-    let file = netsmith_lang::parse(&text).map_err(|_| format!("{shown} does not parse"))?;
-    let part = file
-        .definitions
-        .iter()
-        .find(|d| d.kind == netsmith_lang::ast::DefKind::Part && d.name.name == ty)
-        .ok_or_else(|| format!("{shown} has no `part {ty}`"))?;
-    for item in &part.items {
-        let netsmith_lang::ast::Item::Pins(table) = item else {
-            continue;
-        };
-        let mut by_pad = BTreeMap::new();
-        for row in &table.rows {
-            let pin: Vec<&str> = row.pin.segments.iter().map(|s| s.name.as_str()).collect();
-            for pad in &row.pads {
-                by_pad.insert(pad.text.clone(), pin.join("."));
-            }
-        }
-        if pads.iter().all(|p| by_pad.contains_key(*p)) {
-            return Ok(by_pad);
-        }
-    }
-    Err(format!(
-        "no pin table of `{ty}` in {shown} has every pad the board joins"
-    ))
-}
-
-/// [`pins_of`] for a part file of the reset language: the rows of its `pins` tables (page 07).
-fn reset_pins_of(path: &Path, ty: &str, pads: &[&str]) -> Result<BTreeMap<String, String>, String> {
     use netsmith_syntax::ast::{DefinitionKind, ItemKind, PathSegment, StmtKind};
     let shown = path.display();
     let text = std::fs::read_to_string(path).map_err(|e| format!("{shown}: {e}"))?;
@@ -890,27 +829,6 @@ fn is_generated(name: &str) -> bool {
 /// Text for a `//` comment, on one line.
 fn one_line(text: &str) -> String {
     text.replace(['\n', '\r'], " ")
-}
-
-/// `.a ~ .b ~ .c`, broken after a `~` when it grows long.
-fn join_line(pins: &[String]) -> String {
-    let mut out = String::from("    ");
-    let mut width = 4;
-    for (i, pin) in pins.iter().enumerate() {
-        if i > 0 {
-            if width + pin.len() + 3 > 100 {
-                out.push_str(" ~\n        ");
-                width = 8;
-            } else {
-                out.push_str(" ~ ");
-                width += 3;
-            }
-        }
-        out.push_str(pin);
-        width += pin.len();
-    }
-    out.push('\n');
-    out
 }
 
 /// `.a ~ .b`, `.a ~ .c`: a join of two sides for each pin after the first (page 05), one to a

@@ -1,5 +1,5 @@
 //! Reference designators: the order parts are numbered in, and the numbering (owner decisions
-//! of issues #634 and #1653). Both design stages, the old one (`netsmith-design`) and the reset
+//! of issues #634 and #1653). Both design stages, the old one and the reset
 //! language's (`netsmith-realize`), call this code, so they number a board the same way.
 //!
 //! The rule:

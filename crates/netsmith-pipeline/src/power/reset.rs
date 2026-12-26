@@ -25,11 +25,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::quantity::{Dimension, Quantity};
 use netsmith_editor::api::{Draw, Edge, EdgeKind, PowerNode, PowerTree, Range, Stage};
 use netsmith_elaborate::model::{
     Board, InstId, InstKind, NetId, Operand, PinId, PinSource, Slotted,
 };
-use netsmith_quantity::{Dimension, Quantity};
 use netsmith_resolve::model::Bounds;
 use netsmith_semantics::ir::DcElement;
 
@@ -423,7 +423,7 @@ impl<'a> Cx<'a> {
                             .is_some_and(|(parent, _)| parent == scope) =>
                     {
                         let definite = current.is_some_and(|c| {
-                            let q = |lo, hi| Quantity::interval(Dimension::CURRENT, lo, hi).ok();
+                            let q = |lo, hi| Quantity::interval(Dimension::CURRENT, lo, hi);
                             q(c.outer.lo, c.outer.hi).is_some_and(|q| supplies(&q) || draws(&q))
                         });
                         if !definite {
@@ -457,8 +457,8 @@ impl<'a> Cx<'a> {
                 at: None,
             };
             for (who, Summed { kind, current, at }) in draws_of {
-                let range = current
-                    .and_then(|(lo, hi)| Quantity::interval(Dimension::CURRENT, lo, hi).ok());
+                let range =
+                    current.and_then(|(lo, hi)| Quantity::interval(Dimension::CURRENT, lo, hi));
                 let item = Draw {
                     who,
                     kind: kind.to_string(),
@@ -486,9 +486,8 @@ impl<'a> Cx<'a> {
                     n.at = Some(self.declared(holder));
                 }
                 let total = n.capacity.as_ref().map_or(0.0, |c| c.hi) + limit;
-                n.capacity = Quantity::interval(Dimension::CURRENT, 0.0, total)
-                    .ok()
-                    .map(|q| range_of(&q));
+                n.capacity =
+                    Quantity::interval(Dimension::CURRENT, 0.0, total).map(|q| range_of(&q));
                 n.capacity_from = Some(match &n.capacity_from {
                     Some(old) => format!("{old}, {from}"),
                     None => from,
@@ -540,12 +539,44 @@ fn range(dim: Dimension, b: Bounds) -> Option<Range> {
     quantity(dim, b).map(|q| range_of(&q))
 }
 
+/// The quantity kind of the language's unit `dim`, for the six kinds the editor shows a
+/// settled value of: volts, amperes, watts, ohms, farads and henries.
+fn dimension_of(dim: netsmith_semantics::units::Dim) -> Option<Dimension> {
+    use netsmith_semantics::units::Dim;
+    [
+        (Dim::VOLT, Dimension::VOLTAGE),
+        (Dim::AMPERE, Dimension::CURRENT),
+        (Dim::WATT, Dimension::POWER),
+        (Dim::OHM, Dimension::RESISTANCE),
+        (Dim::FARAD, Dimension::CAPACITANCE),
+        (Dim::HENRY, Dimension::INDUCTANCE),
+    ]
+    .into_iter()
+    .find_map(|(d, out)| (d == dim).then_some(out))
+}
+
+/// A settled range of a value in the language's unit `dim`, as the editor's API has it, its
+/// ends as [`shown`] gives them: what the part card's solved values show. `None` when the
+/// resolve did not bound it, or `dim` is not volts, amperes, watts, ohms, farads or henries.
+pub fn settled_range(dim: netsmith_semantics::units::Dim, b: Bounds) -> Option<Range> {
+    range(dimension_of(dim)?, b)
+}
+
+/// `lo..hi` of a value in the language's unit `dim` as a range's text (`3.135V..3.465V`);
+/// `None` when an end is not finite, or `dim` is none of those [`settled_range`] knows.
+pub fn range_text(dim: netsmith_semantics::units::Dim, lo: f64, hi: f64) -> Option<String> {
+    if !lo.is_finite() || !hi.is_finite() {
+        return None;
+    }
+    Quantity::interval(dimension_of(dim)?, lo, hi).map(|q| q.to_string())
+}
+
 /// A settled range as a quantity of `dim`, its ends as [`shown`] gives them; `None` when the
 /// resolve did not bound it. The part card's solved values read it too.
-pub fn quantity(dim: Dimension, b: Bounds) -> Option<Quantity> {
+pub(crate) fn quantity(dim: Dimension, b: Bounds) -> Option<Quantity> {
     if !b.outer.lo.is_finite() || !b.outer.hi.is_finite() {
         return None;
     }
     let (lo, hi) = shown(b);
-    Quantity::interval(dim, lo, hi).ok()
+    Quantity::interval(dim, lo, hi)
 }

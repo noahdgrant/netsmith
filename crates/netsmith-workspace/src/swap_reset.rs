@@ -16,11 +16,11 @@ use netsmith_editor::ApiError;
 use netsmith_editor::api::{
     Location, Swap, SwapAlternative, SwapApply, SwapCheck, SwapEdit, Swapped,
 };
+use netsmith_pipeline::BuildPolicy;
 use netsmith_pipeline::ResetTrace;
 use netsmith_pipeline::power::api_location;
 use netsmith_resolve::model::{LockedPick, SourceLock};
 use netsmith_resolve::{Nearby, Project};
-use netsmith_solve::Catalogs;
 
 use super::Workspace;
 use super::analysis::BoardData;
@@ -49,11 +49,11 @@ impl Workspace {
         &self,
         data: &BoardData,
         trace: &ResetTrace,
-        catalogs: &Catalogs,
+        policy: &BuildPolicy,
         refdes: &str,
     ) -> Result<Swap, ApiError> {
         let lock = self.lock_file(data)?;
-        Ok(find(data, trace, catalogs, refdes, &lock)?.swap)
+        Ok(find(data, trace, policy, refdes, &lock)?.swap)
     }
 
     /// [`Workspace::swap_apply`] on the reset road: the lock beside the source with the part's
@@ -62,14 +62,14 @@ impl Workspace {
         &self,
         data: &BoardData,
         trace: &ResetTrace,
-        catalogs: &Catalogs,
+        policy: &BuildPolicy,
         edit: &SwapApply,
     ) -> Result<Swapped, ApiError> {
         let (lock_file, lock_name) = self.lock_file(data)?;
         let found = find(
             data,
             trace,
-            catalogs,
+            policy,
             &edit.refdes,
             &(lock_file.clone(), lock_name.clone()),
         )?;
@@ -188,7 +188,7 @@ fn identity(manufacturer: Option<&str>, mpn: &str) -> String {
 fn find(
     data: &BoardData,
     trace: &ResetTrace,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     refdes: &str,
     lock: &(PathBuf, String),
 ) -> Result<Found, ApiError> {
@@ -229,7 +229,7 @@ fn find(
     let unit = trace.checked.program.def(resolved.unit).name.clone();
     let project = Project {
         checked: &trace.checked,
-        prefs: netsmith_pipeline::reset::preferences(catalogs),
+        prefs: netsmith_pipeline::reset::preferences(policy),
         lock: Some(&resolved.lock),
         locked: false,
     };

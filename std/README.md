@@ -1,11 +1,8 @@
-# The new standard library
+# The standard library
 
-std written in the reset language (`docs/spec/`). The reset road (`board build --reset`,
-`crates/netsmith-pipeline/src/reset.rs`) loads this folder as the module root `std`
-(`std::env`, `std::sources`, `std::parts::passive`) and `catalogs/` as std's catalogs;
-`NETSMITH_RESET_STD` names another checkout to read it from. Today's `std/` is the old
-language's and the old pipeline still reads it. At the switch this folder becomes `std/`, and
-`catalogs/` replaces `data/jlcpcb/catalog/`.
+std, written in the language of `docs/spec/`. The build (`crates/netsmith-pipeline/src/reset.rs`)
+loads this folder as the module root `std` (`std::env`, `std::sources`, `std::parts::passive`)
+and `catalogs/` as std's catalogs; `NETSMITH_RESET_STD` names another checkout to read it from.
 
 It is ported in the order of `docs/research/std-interface-proposal.md` section 3. Written so far:
 `env.nsm`, `sources.nsm`, `logic.nsm`, `bus.nsm`, `radio.nsm`, and in `parts/` `passive.nsm`,
@@ -14,7 +11,6 @@ It is ported in the order of `docs/research/std-interface-proposal.md` section 3
 and `acme.nsm` (step 10), the processes, which provide the built-in `Process` (P9). A rule the spec cannot say yet is a
 `// gap (page N):` comment where it belongs, listed in [GAPS.md](GAPS.md).
 
-The catalogs are today's rows (`data/jlcpcb/catalog/<family>.csv`) in page 08's format: each
-row's `source` word for word, its LCSC code and class from `data/offers/lcsc.csv`, and its
-manufacturer the brand its row's notes name. `crates/netsmith-realize/tests/std_next.rs` holds
-them to today's files and gives every definition a test board.
+The catalogs are the old language's rows in page 08's format: each row's `source` word for word,
+its LCSC code and class from the old offers file, and its manufacturer the brand its row's notes
+name. The tests of `crates/netsmith-realize/tests/std_*.rs` give every definition a test board.

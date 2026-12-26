@@ -16,7 +16,7 @@
 //!   the data embedded in it, never reuses what an older one made), the design the board was built
 //!   to, the parts as sourced and as resolved against the catalogs, the schematic text, the
 //!   footprints the parts load with, the layout file and the routes file as they are on disk,
-//!   the STEP and case models the design names, the pin map for firmware, and the options of the
+//!   the STEP and case models the design names, and the options of the
 //!   run that change what is written (the router's work budget, the track margin, the placer's
 //!   seeds and budget, the glb, STEP and PDF switches, `--strict`-ness of heights, `--allow-drc-violations`,
 //!   `--cross-check`, `--offline`, `--save-placed`);
@@ -44,8 +44,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use netsmith_pcb::{Layout, place_options};
+use netsmith_pipeline::BuildPolicy;
 use netsmith_pipeline::{Built, Libraries};
-use netsmith_solve::Catalogs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -77,12 +77,10 @@ struct Record {
 pub struct Inputs<'a> {
     pub built: &'a Built,
     pub libraries: &'a Libraries,
-    pub catalogs: &'a Catalogs,
+    pub policy: &'a BuildPolicy,
     pub options: &'a FabOptions,
     /// The layout file as it was read (`None`: there is none).
     pub layout: Option<&'a Layout>,
-    /// The pin map for firmware the board's package writes, as text.
-    pub pin_map: String,
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -128,10 +126,9 @@ pub fn key(inputs: &Inputs) -> Option<String> {
     let Inputs {
         built,
         libraries,
-        catalogs,
+        policy,
         options,
         layout,
-        pin_map,
     } = inputs;
     let mut hash = Sha256::new();
     put(&mut hash, "tool", tool()?.as_bytes());
@@ -145,8 +142,13 @@ pub fn key(inputs: &Inputs) -> Option<String> {
         "sourcing",
         format!("{:?}", built.sourcing).as_bytes(),
     );
-    let (resolved, _) = netsmith_pipeline::resolve::resolve_generics(&built.sourcing, catalogs);
-    put(&mut hash, "resolved", format!("{resolved:?}").as_bytes());
+    // The parts as resolved: on the language's road the sourcing is resolved before the design,
+    // so it is the sourcing again, under the name the key has always had.
+    put(
+        &mut hash,
+        "resolved",
+        format!("{:?}", built.sourcing).as_bytes(),
+    );
     put(
         &mut hash,
         "catalog heights",
@@ -173,7 +175,6 @@ pub fn key(inputs: &Inputs) -> Option<String> {
         "footprints",
         &serde_json::to_vec(&loaded.parts_at()).ok()?,
     );
-    put(&mut hash, "pin map", pin_map.as_bytes());
     // The files beside the source, as they are now (a seed `fab` wrote is in the layout file).
     if let Some(file) = &options.layout {
         put(&mut hash, "layout", &file_or_absent(file));
@@ -222,9 +223,9 @@ pub fn key(inputs: &Inputs) -> Option<String> {
             put(&mut hash, name, &file_or_absent(file));
         }
     }
-    // The options of the run that change what is written. `only`, `progress`, `lock` and `pins`
-    // are left out: they do not change a package that is made (a lock and the pins reach it
-    // through the design and the pin map, a seed through the layout file).
+    // The options of the run that change what is written. `only`, `progress` and `lock`
+    // are left out: they do not change a package that is made (a lock reaches it
+    // through the design, a seed through the layout file).
     put(
         &mut hash,
         "options",
@@ -236,7 +237,6 @@ pub fn key(inputs: &Inputs) -> Option<String> {
                     options.allow_drc_violations,
                     options.cross_check,
                     options.strict_heights,
-                    options.pin_map_source.as_deref(),
                     options.track_margin.to_bits(),
                     options.rip_rounds,
                     options.weights.map(|w| (
@@ -253,7 +253,7 @@ pub fn key(inputs: &Inputs) -> Option<String> {
                     options.place_budget,
                     options.routing_objective.to_bits(),
                     options.offline,
-                    catalogs.constraints_warn(),
+                    policy.constraints_warn(),
                 ),
                 options.pdf,
             )

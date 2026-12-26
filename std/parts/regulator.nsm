@@ -305,8 +305,8 @@ module Buck<Ic: BuckIc> provides BuckConverter {
 /// The LMR16006Y, Texas Instruments' 4 V to 60 V, 0.6 A buck regulator (SIMPLE SWITCHER), the
 /// 2.1 MHz version, in its 6-pin SOT (DDC). It is asynchronous: the low side is a Schottky diode
 /// outside the IC, which its `support` section carries. The 0.7 MHz LMR16006X is another part,
-/// and is not here. Its one order code is `LMR16006YDDCR` (LCSC C290195, Extended), today's row
-/// of `data/jlcpcb/catalog/lmr16006y.csv` with its source word for word.
+/// and is not here. Its one order code is `LMR16006YDDCR` (LCSC C290195, Extended), the old
+/// language's catalog row with its source word for word.
 ///
 /// Datasheet: TI SNVSA24 (October 2014, 26 pages), the file LCSC links for C290195; printed page
 /// numbers. Every number was read from the PDF text, but the efficiency, read off a curve, and

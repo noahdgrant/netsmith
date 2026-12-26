@@ -1149,24 +1149,22 @@ fn a_top_level_file_and_the_name_the_manifest_gains_are_the_running_editors() {
     );
 }
 
-/// A project whose one catalog file has a part only it has, a day-old row for the LED example,
-/// and the part's offers (ADR 0143); the text of its LCSC offers file, which a check writes.
+/// A project whose one catalog file has a part only it has, with its LCSC code in the row
+/// (page 08); the text of the catalog, which a check never writes.
 fn project_with_priced_catalog(name: &str) -> (TempDir, String) {
     let root = TempDir::new(&format!("editor-test-{name}"));
     fs::create_dir_all(root.join("src")).unwrap();
     fs::create_dir_all(root.join("catalogs")).unwrap();
     fs::write(root.join("netsmith.toml"), "[project]\nname = \"own\"\n").unwrap();
-    let catalog = "lcsc,mpn,resistance,max_power,package,library,price,stock,date,checked,source\n\
-         C9999999,ZZR-316,316ohm +/- 1%,250mW,0402,Extended,0.0123,42,2026-10-31,,https://example.invalid/zzr\n"
-        .to_string();
-    netsmith_solve::migrate::write_to(&root, "catalogs/resistor.csv", &catalog).unwrap();
+    let catalog = "mpn,manufacturer,resistance,max_power,package,source,lcsc,lcsc_class\n\
+         ZZR-316,ZZ,316ohm +/- 1%,250mW,0402,https://example.invalid/zzr,C9999999,extended\n";
+    fs::write(root.join("catalogs/resistor.csv"), catalog).unwrap();
     let led = include_str!("../../../examples/led.nsm").replace(
         ".r1: Resistor\n",
         ".r1: Resistor { .resistance &= 316ohm +/- 1% }\n",
     );
     fs::write(root.join("src/main.nsm"), led).unwrap();
-    let offers = fs::read_to_string(root.join("offers/lcsc.csv")).unwrap();
-    (root, offers)
+    (root, catalog.to_string())
 }
 
 /// 2026-11-02 12:00 UTC.
@@ -1196,7 +1194,7 @@ fn the_check_says_why_it_cannot_and_what_a_blocked_endpoint_did() {
     let why = r.error.unwrap();
     assert!(why.contains("answered 403"), "{why}");
     assert_eq!(
-        fs::read_to_string(root.join("offers/lcsc.csv")).unwrap(),
+        fs::read_to_string(root.join("catalogs/resistor.csv")).unwrap(),
         original
     );
 }

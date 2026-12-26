@@ -1,8 +1,7 @@
 //! A design the size of the showcase boards (#561): about 1,200 parts and 5,000 pads in modules
 //! and repeated circuits, generated as `.nsm` source. `measured` times every stage on it from the
 //! source to the parity report. The regular tests time nothing (the speed of the machine is not
-//! the code's): one runs every stage on a smaller size and checks what each makes, and one
-//! compares the solver's trials, which it counts, between two sizes, so that a search that grows with the square of the board shows on every machine.
+//! the code's): one runs every stage on a smaller size and checks what each makes.
 //!
 //! The placer and the router are not measured (they are the router epic's, #431): the export is
 //! given a board whose parts are put in rows, left to right, by their courtyards, with no placer.
@@ -18,12 +17,10 @@ use netsmith_tools::parity::{DesignatorMap, Tolerances, check_text};
 use netsmith_fabricate::project::Target;
 use netsmith_tools::reference_table::{Board as Table, placements_toml};
 use netsmith_pipeline::{Built, Libraries, build_with, outcome_with};
-use netsmith_check::Loader;
 use netsmith_editor::Backend;
 use netsmith_kicad::{Search};
 use netsmith_netlist::{Identity, Netlist, Options, Outcome, compare};
 use netsmith_pcb::{Pt, Rect, PlaceOptions};
-use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
 use crate::common::port::{Port, Reading};
@@ -224,13 +221,13 @@ pub fn run(channels: usize, editor: bool) -> Times {
     let text = source(channels);
     let empty = TempDir::new("scale-no-kicad");
     let libraries = libraries(&empty);
-    let catalogs = Catalogs::jlcpcb();
-    let loader = Loader::std();
+    let policy = netsmith_pipeline::BuildPolicy::new();
+    let loader = netsmith_pipeline::Loader::new();
 
     t.time(
         "check, solve, design",
         || {
-            outcome_with("scale.nsm", &text, &loader, &catalogs, None)
+            outcome_with("scale.nsm", &text, &loader, &policy, None)
                 .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)))
         },
         |o| {
@@ -246,7 +243,7 @@ pub fn run(channels: usize, editor: bool) -> Times {
     let built = t.time(
         "build (with schematic)",
         || {
-            build_with("scale.nsm", &text, &loader, &catalogs, &libraries)
+            build_with("scale.nsm", &text, &loader, &policy, &libraries)
                 .unwrap_or_else(|e| panic!("{e}"))
         },
         |b| format!("schematic {} kB", b[0].schematic.len() / 1000),
@@ -407,34 +404,6 @@ fn a_quarter_of_a_showcase_board_goes_from_source_to_parity() {
     eprintln!("{}", t.text());
 }
 
-/// The candidates the solver's search tried for a board of `channels` channels.
-fn solver_trials(channels: usize) -> usize {
-    let c = netsmith_check::check("scale.nsm", &source(channels), &Loader::std());
-    assert!(c.is_ok(), "{}", c.render());
-    let solved = netsmith_solve::solve(&c.boards[0], &Catalogs::jlcpcb());
-    assert!(solved.diagnostics.is_empty(), "{:?}", solved.diagnostics);
-    eprintln!(
-        "{channels} channels: {} trials, {} work",
-        solved.trials, solved.work
-    );
-    solved.trials
-}
-
-/// The solver's search grows with the board and not with its square: twice the channels, about
-/// twice the trials (the channels share the bus's nets and not the groups of parts that are
-/// searched, so each is searched on its own). A count, so that a busy runner cannot fail it. The
-/// work is printed and not bounded: what a trial costs grows with the board by design.
-#[test]
-fn the_solvers_trials_grow_with_the_board_and_not_with_its_square() {
-    let (small, big) = (solver_trials(8), solver_trials(16));
-    let ratio = big as f64 / small.max(1) as f64;
-    eprintln!("ratio of the trials {ratio:.2}");
-    assert!(
-        ratio < 2.5,
-        "twice the board took {ratio:.2} times the trials ({small}, {big})"
-    );
-}
-
 /// The environment variable that makes [`peak_rss_of_one_build`] build a board of that many
 /// channels, in a child copy of this test binary.
 const CHILD: &str = "NETSMITH_SCALE_PEAK_RSS_CHANNELS";
@@ -452,9 +421,9 @@ fn peak_rss_of_one_build() {
         return;
     };
     let text = source(channels);
-    let catalogs = Catalogs::jlcpcb();
-    let loader = Loader::std();
-    let outcome = outcome_with("scale.nsm", &text, &loader, &catalogs, None)
+    let policy = netsmith_pipeline::BuildPolicy::new();
+    let loader = netsmith_pipeline::Loader::new();
+    let outcome = outcome_with("scale.nsm", &text, &loader, &policy, None)
         .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)));
     let status = fs::read_to_string("/proc/self/status").expect("/proc/self/status");
     let kb = status

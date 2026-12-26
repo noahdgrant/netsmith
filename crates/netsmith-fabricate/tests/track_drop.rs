@@ -7,7 +7,7 @@ use std::fs;
 
 use netsmith_fabricate::fab::{FabOptions, Fabricated, fab_with_options};
 use netsmith_pipeline::Libraries;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 /// 2 A from a 3.3 V supply's header to a load's header, the tracks sized for heat (0.98 mm).
 const FEED: &str = "\
@@ -69,9 +69,9 @@ fn run(name: &str, apart: f64, strict: bool) -> (TempDir, Result<Vec<Fabricated>
     let made = fab_with_options(
         "feed.nsm",
         FEED,
-        &netsmith_check::Loader::std().with_physical("feed.nsm", "feed.physical.nsm", PHYSICAL),
+        &netsmith_pipeline::Loader::new().with_physical("feed.nsm", "feed.physical.nsm", PHYSICAL),
         &dir.join("fab"),
-        &Catalogs::jlcpcb().with_strict_guidelines(strict),
+        &BuildPolicy::new().with_strict_guidelines(strict),
         &Libraries::standard(),
         None,
         &FabOptions {

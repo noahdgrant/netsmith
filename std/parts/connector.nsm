@@ -24,8 +24,8 @@
 //! Pins are `pN` on pad N whatever the rows are, and the footprint decides which pin is in which
 //! row. A socket is its own part because it is a different symbol and bill-of-materials line. A
 //! header's package is KiCad's name for its arrangement (`PinHeader_1x02_P2.54mm`), as the
-//! package table names it. Each header and socket has its order code inline, today's row of
-//! `data/jlcpcb/catalog/header.csv` with its source word for word, since a catalog belongs to
+//! package table names it. Each header and socket has its order code inline, the old
+//! language's catalog row with its source word for word, since a catalog belongs to
 //! one part (page 08 4.2.2).
 //!
 //! The connectors std knows the pins and the footprint of and no maker's part number for (the

@@ -31,8 +31,8 @@
 //! that a shared `enclosure` definition (issue #46) could take unchanged, and the outline,
 //! cutouts, mounting holes, fiducials, labels and case models (ADR 0109) of a board are
 //! declared in it. A part's `.height` is stated on the part definition and a board may narrow
-//! it. The `row` statement and the natural order of numbered paths are in
-//! `netsmith-check/src/row.rs`.
+//! it. The `row` statement is read by `netsmith-pipeline`'s
+//! `reset/physical.rs`.
 //!
 //! **What is built.** A board's `Outline`, `Cutout`, `MountingHole`, `Fiducial`, `Label`, a
 //! `Keepout` it draws and any `.place` in its circuit source are errors that name the unit and
@@ -60,7 +60,8 @@
 //! - "A `physical for` unit that names a module, a part or a `system` is refused, with the
 //!   reason; so is a unit in a file that is not a physical file, and a definition in a physical
 //!   file." Since the module layer (issue #813), a unit for a module that names its physical
-//!   file is that module's (`netsmith-check/src/module_physical.rs`).
+//!   file was that module's in the old language; the language's road refuses a module's physical
+//!   file (`netsmith-pipeline`'s `reset/physical.rs`).
 //! - "A file with several units: one unit for each board, and a repeated unit is an error."
 //!
 //! **Costs the owner accepted.** A module's physical file (the module layer, later) must travel
@@ -76,7 +77,7 @@
 //! a statement in the module names its physical file (T3 of
 //! `docs/research/physical-file-syntax-options.md`, section 8), the board's file may only narrow
 //! what the module states (V1), and a module may declare anchors (`anchor .dock = .row_a`, A1).
-//! Its rules and readings are in the header of `netsmith-check/src/module_physical.rs`. A
+//! The language's road does not read a module's physical file or an anchor yet, and says so. A
 //! module's file is found by stem beside the module's source like a board's, so `attach` pairs
 //! every source of the project with its file and nothing more is needed here.
 //!
@@ -98,8 +99,9 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use netsmith_check::{Loader, physical_file_name};
+use netsmith_core::physical_file_name;
 use netsmith_lang::floor_boundary;
+use netsmith_pipeline::Loader;
 
 /// The physical file of a source file: `led.nsm` has `led.physical.nsm`.
 pub fn physical_path(source: &Path) -> PathBuf {
@@ -121,17 +123,24 @@ pub fn attach(
     path: &Path,
     unsaved: &HashMap<PathBuf, String>,
 ) -> Result<(), String> {
-    let file = physical_path(path);
-    let text = match unsaved.get(&file) {
-        Some(text) => text.clone(),
-        None => match fs::read_to_string(&file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(format!("{}: {e}", file.display())),
-        },
-    };
-    loader.attach_physical(name, &physical_file_name(name), &text);
+    if let Some(text) = beside(path, unsaved)? {
+        loader.attach_physical(name, &physical_file_name(name), &text);
+    }
     Ok(())
+}
+
+/// The text of the physical file beside `path`, from `unsaved` or from disk; `None` when there
+/// is none.
+fn beside(path: &Path, unsaved: &HashMap<PathBuf, String>) -> Result<Option<String>, String> {
+    let file = physical_path(path);
+    match unsaved.get(&file) {
+        Some(text) => Ok(Some(text.clone())),
+        None => match fs::read_to_string(&file) {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{}: {e}", file.display())),
+        },
+    }
 }
 
 // ---- writing the file ------------------------------------------------------------------

@@ -13,7 +13,7 @@ use std::path::Path;
 use netsmith_fabricate::pcb_picture::{Drawn, Format, Request, draw};
 use netsmith_pcb::{LayerId, PictureLayers, Pt, Rect, Track, Via};
 use netsmith_pipeline::Libraries;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const SOURCE: &str = r#"import std::parts::connector::Header1x2
 import std::parts::passive::{Resistor, Led}
@@ -61,8 +61,8 @@ pub(crate) fn board() -> netsmith_pcb::stage::Routed {
     let built = netsmith_pipeline::build_with(
         "picture.nsm",
         SOURCE,
-        &netsmith_check::Loader::std(),
-        &Catalogs::jlcpcb(),
+        &netsmith_pipeline::Loader::new(),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));

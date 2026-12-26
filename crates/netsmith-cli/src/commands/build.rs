@@ -7,7 +7,7 @@ use netsmith_core::timings;
 use netsmith_pipeline::render_problems;
 use netsmith_tools::findings::{BoardOut, Finding, Format, NotesMode, Report, Severity};
 
-use super::common::{self, libraries, no_boards, sync_pins, target};
+use super::common::{self, libraries, no_boards, target};
 
 #[derive(Debug, PartialEq, ClapArgs)]
 #[command(
@@ -85,14 +85,9 @@ pub struct Args {
     pub output: common::Output,
 }
 
-/// Writes the pin file, then checks and solves each board and writes its schematic.
+/// Checks and solves each board and writes its schematic.
 pub fn run(args: Args) -> ExitCode {
     timings::stage("build.total", "", || {
-        // The pin file first: a request must have its pin before anything is built, and
-        // `--locked` stops here before the pick lock or any file is written.
-        if let Some(code) = sync_pins(args.file.as_deref(), args.locked) {
-            return code;
-        }
         run_build(&BuildRun {
             file: args.file.as_deref(),
             out: args.out.as_deref(),
@@ -173,25 +168,24 @@ fn tell_built(b: &netsmith_pipeline::Built, run: &BuildRun, report: &mut Report)
 fn reset_source(
     run: &BuildRun,
     (source, text, locks): (&netsmith_fabricate::project::SourceFile, &str, bool),
-    loader: &netsmith_check::Loader,
-    catalogs: &netsmith_solve::Catalogs,
+    loader: &netsmith_pipeline::Loader,
+    policy: &netsmith_pipeline::BuildPolicy,
     libraries: &netsmith_pipeline::Libraries,
     report: &mut Report,
 ) -> Result<(netsmith_pipeline::Outcome, Vec<String>), ()> {
     let json = run.format == Format::Json;
     // `--locked` (13 4.6.3): a locked choice that no longer works is an error of the resolve.
-    let language =
-        netsmith_pipeline::Language::Reset(Box::new(netsmith_pipeline::reset::Settings {
-            locked: run.locked && locks,
-            unlocked: !locks,
-            ..Default::default()
-        }));
+    let settings = netsmith_pipeline::reset::Settings {
+        locked: run.locked && locks,
+        unlocked: !locks,
+        ..Default::default()
+    };
     let outcome = netsmith_pipeline::outcome_in(
-        &language,
+        &settings,
         &source.name,
         text,
         loader,
-        catalogs,
+        policy,
         Some(libraries),
         &|_| {},
     )
@@ -236,7 +230,7 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
     let mut report = Report::new(if run.write { "build" } else { "check" });
     // The places of its findings (the placement's boxes) are in the outline's frame.
     report.frame = Some(crate::frame::Frame::Outline.name());
-    let (target, loader, catalogs) = match target(run.file, run.strict) {
+    let (target, loader, policy) = match target(run.file, run.strict) {
         Ok(t) => t,
         Err(code) => return code,
     };
@@ -245,9 +239,6 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
     {
         return code;
     }
-    // The solved file says why each row was taken or passed over, which the solver records only
-    // when asked (issue #744).
-    let catalogs = catalogs.with_explain(run.emit_solved.is_some() || run.explain.is_some());
     let mut libraries = match timings::stage("libraries", "", || libraries(&target)) {
         Ok(l) => l,
         Err(code) => return code,
@@ -295,7 +286,7 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
             run,
             (source, &text, target.locks(source)),
             &loader,
-            &catalogs,
+            &policy,
             &libraries,
             &mut report,
         ) {
@@ -320,7 +311,7 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
                 continue;
             }
         };
-        let catalogs = &catalogs;
+        let policy = &policy;
         for note in &lock_notes {
             if json {
                 report
@@ -397,8 +388,8 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
                 b,
                 layout.as_ref(),
                 &libraries,
-                catalogs.constraints_warn(),
-                catalogs.strict_guidelines(),
+                policy.constraints_warn(),
+                policy.strict_guidelines(),
             );
             for warning in &found.place_warnings() {
                 let warning_text = &warning.message;

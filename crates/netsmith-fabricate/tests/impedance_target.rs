@@ -2,20 +2,20 @@
 //! target. (std has no `TrackImpedance` or `PairImpedance` on the reset road: the track and pair
 //! interfaces wait for the layout spec.)
 
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const SIX_LAYER: &str = include_str!("../../../examples/six_layer.nsm");
 
 #[test]
 fn a_design_with_no_target_has_no_target_lines() {
-    let loader = Loader::std();
+    let loader = Loader::new();
     let built = build_with(
         "six.nsm",
         SIX_LAYER,
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"))

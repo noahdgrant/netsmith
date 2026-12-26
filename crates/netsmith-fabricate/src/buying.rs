@@ -4,7 +4,7 @@
 //! numbers of `bom.csv` ([`crate::fab::bom_entries`]). The other parts a board needs are the
 //! owner's to buy: a consigned part (ADR 0084), which the owner ships to the board house to be
 //! placed, and a part soldered by hand (ADR 0024). Each is bought in the supply channel that buys
-//! it ([`netsmith_design::Sourced::channel`]: the first of the project's channels with an offer
+//! it ([`netsmith_core::Sourced::channel`]: the first of the project's channels with an offer
 //! of it, or the one `[supply.parts]` names), by that channel's sku. This module lists them, a
 //! [`BuyLine`] for each part number of each channel, for `fab-notes.txt` ([`notes`]) and for
 //! `order.txt` of an order, which adds the quantities of its boards and prices each line from
@@ -22,8 +22,8 @@
 //! header or limit. Issue #1563 has the pages and waits for a person to read each upload screen
 //! after signing in.
 
-use netsmith_design::{Assembly, Sourced};
-use netsmith_solve::Channel;
+use netsmith_core::supply::Channel;
+use netsmith_core::{Assembly, Sourced};
 use serde::{Deserialize, Serialize};
 
 /// One part number the owner buys in one supply channel, for one board, and where it goes.
@@ -178,8 +178,7 @@ mod tests {
             assembly,
             assembly_stated: true,
             catalog_height: None,
-            generic: None,
-            resolved_row: None,
+            old_road: Default::default(),
             not_fitted: None,
         }
     }

@@ -7,7 +7,7 @@ use std::fs;
 
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
 use netsmith_pipeline::Libraries;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 use netsmith_tools::case_import::{Request, import};
 use netsmith_tools::dxf::{render, write_physical};
@@ -384,9 +384,9 @@ fn the_imported_limits_go_through_fab() {
     let made = fab_with_options(
         "lidded.nsm",
         source,
-        &netsmith_check::Loader::std().with_physical("lidded.nsm", "lidded.physical.nsm", &physical),
+        &netsmith_pipeline::Loader::new().with_physical("lidded.nsm", "lidded.physical.nsm", &physical),
         &dir.join("fab"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
         None,
         &FabOptions::default(),

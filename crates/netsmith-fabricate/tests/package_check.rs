@@ -1,24 +1,31 @@
 //! A catalog row's package against the footprint it names (issue #1658), with the standard
 //! mapping and the generated footprints only: no KiCad install is looked for.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use netsmith_fabricate::package_check::{Context, Found, catalog_kinds, check_files};
+use netsmith_fabricate::package_check::{Context, Found, check_files};
 use netsmith_kicad::Mapping;
 use netsmith_pcb::FootprintLibrary;
 
-/// The standard library's catalogs and kinds, the given mapping and the footprints netsmith
-/// generates.
-fn context(mapping: Mapping) -> Context {
-    let loader = netsmith_check::Loader::std();
+/// The catalogs `kinds` names, the given mapping and the footprints netsmith generates.
+fn context(kinds: &[(&str, &str)], mapping: Mapping) -> Context {
+    let mut by_catalog: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (catalog, kind) in kinds {
+        by_catalog
+            .entry(catalog.to_string())
+            .or_default()
+            .insert(kind.to_string());
+    }
     Context::with(
-        catalog_kinds(loader.texts().map(|(_, text)| text)),
+        by_catalog,
         mapping,
         FootprintLibrary::at(Path::new("no-kicad-here")).with_generators(),
     )
 }
 
-/// The standard mapping with a project's row that gives a kind's `SOT-23` the SOT-323 footprint.
+/// The standard mapping with a project's rows: one gives a kind's `SOT-23` the SOT-323
+/// footprint, the other the SOT-23 one.
 fn sot_323_as_sot_23() -> Mapping {
     let project = Mapping::parse(
         r#"
@@ -26,6 +33,11 @@ fn sot_323_as_sot_23() -> Mapping {
 kind = "Ldo2"
 package = "SOT-23"
 footprint = "Package_TO_SOT_SMD:SOT-323_SC-70"
+
+[[part]]
+kind = "Ldo3"
+package = "SOT-23"
+footprint = "Package_TO_SOT_SMD:SOT-23"
 "#,
         "kicad.toml",
         Path::new("."),
@@ -44,13 +56,7 @@ fn file(catalog: &str, text: &str) -> (String, String, String) {
 
 #[test]
 fn a_sot_23_row_whose_footprint_is_the_sot_323_is_reported_and_a_correct_row_is_not() {
-    let mut kinds = catalog_kinds(netsmith_check::Loader::std().texts().map(|(_, t)| t));
-    kinds.entry("ldo2".into()).or_default().insert("Ldo2".into());
-    let context = Context::with(
-        kinds,
-        sot_323_as_sot_23(),
-        FootprintLibrary::at(Path::new("no-kicad-here")).with_generators(),
-    );
+    let context = context(&[("ldo2", "Ldo2"), ("ldo3", "Ldo3")], sot_323_as_sot_23());
     let report = check_files(
         &context,
         &[
@@ -58,8 +64,8 @@ fn a_sot_23_row_whose_footprint_is_the_sot_323_is_reported_and_a_correct_row_is_
                 "ldo2",
                 "mpn,package,source\nWRONG-1,SOT-23,a datasheet\n",
             ),
-            // The standard `ldo` catalog's kind maps SOT-23 to the SOT-23 footprint.
-            file("ldo", "mpn,package,source\nRIGHT-1,SOT-23,a datasheet\n"),
+            // The `ldo3` catalog's kind maps SOT-23 to the SOT-23 footprint.
+            file("ldo3", "mpn,package,source\nRIGHT-1,SOT-23,a datasheet\n"),
         ],
     )
     .unwrap();
@@ -83,25 +89,8 @@ fn a_sot_23_row_whose_footprint_is_the_sot_323_is_reported_and_a_correct_row_is_
 }
 
 #[test]
-fn every_built_in_row_fits_its_footprint() {
-    let context = context(Mapping::standard());
-    let files: Vec<_> = netsmith_solve::built_in_files()
-        .iter()
-        .map(|(name, shown, text)| (name.to_string(), shown.to_string(), text.to_string()))
-        .collect();
-    let report = check_files(&context, &files).unwrap();
-    let text = netsmith_fabricate::package_check::render(&report);
-    assert_eq!(report.mismatches().count(), 0, "{text}");
-    // Every footprint of a known package was read and measured, so the pass is not empty.
-    assert!(report.unread().is_empty(), "{text}");
-    assert!(report.no_footprint().is_empty(), "{text}");
-    assert!(report.measured() > 300, "{text}");
-    println!("{text}");
-}
-
-#[test]
 fn a_record_whose_description_names_another_package_is_reported() {
-    let context = context(Mapping::standard());
+    let context = context(&[], Mapping::standard());
     let found = context.check_record(
         "n_mosfet",
         Some("SOT-23"),

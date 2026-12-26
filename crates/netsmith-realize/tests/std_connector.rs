@@ -3,16 +3,13 @@
 //! realized through the reset stages, as `std_library.rs` does for steps 1 to 3. A system of two
 //! boards whose headers mate holds `Mating`'s and `MatingConnector`'s rules.
 
-use std::collections::BTreeMap;
-
 use netsmith_realize::{Assembly, Held, Realized, realize};
 use netsmith_resolve::Resolved;
 use netsmith_resolve::model::judged::Outcome;
-use netsmith_semantics::ir::{OrderRows, Value};
 use netsmith_semantics::source::{ModulePath, SourceFile};
 use netsmith_semantics::{CatalogFile, CatalogOrigin, Checked, Severity, check};
 
-use crate::common::{def, errors, manifest_dir, messages, ports, project, std_options, std_sources};
+use crate::common::{def, errors, messages, project, std_options, std_sources};
 
 /// The new std, the ports and `src` as `ports::t`, with `catalogs` as the project's catalogs
 /// (each a family and its text).
@@ -110,38 +107,6 @@ fn part(built: &Built, path: &str) -> (String, String, Vec<String>, Option<Strin
 
 // The headers and sockets
 
-/// The rows of a CSV file by their header, each cell unquoted (`""` is a quote in a quoted
-/// cell).
-fn table(path: &std::path::Path) -> Vec<BTreeMap<String, String>> {
-    let text = std::fs::read_to_string(path).expect("the file reads");
-    let mut rows = Vec::new();
-    let (mut row, mut cell, mut quoted) = (Vec::new(), String::new(), false);
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match (c, quoted) {
-            ('"', true) if chars.peek() == Some(&'"') => {
-                cell.push('"');
-                chars.next();
-            }
-            ('"', _) => quoted = !quoted,
-            (',', false) => row.push(std::mem::take(&mut cell)),
-            ('\n', false) => {
-                row.push(std::mem::take(&mut cell));
-                rows.push(std::mem::take(&mut row));
-            }
-            (c, _) => cell.push(c),
-        }
-    }
-    if !cell.is_empty() || !row.is_empty() {
-        row.push(cell);
-        rows.push(row);
-    }
-    let header = rows.remove(0);
-    rows.into_iter()
-        .map(|r| header.iter().cloned().zip(r).collect())
-        .collect()
-}
-
 /// Each header and socket with its count of pins.
 const HEADERS: &[(&str, usize)] = &[
     ("Header1x2", 2),
@@ -156,56 +121,6 @@ const HEADERS: &[(&str, usize)] = &[
     ("Header2x5", 10),
     ("Header2x10", 20),
 ];
-
-/// Each header and socket has one order code, today's row of `data/jlcpcb/catalog/header.csv`:
-/// every row of it is a part's, with its source word for word, its LCSC code and class those of
-/// `data/offers/lcsc.csv`, and its manufacturer the brand the row's notes name.
-#[test]
-fn every_header_and_socket_keeps_todays_row_and_source_word_for_word() {
-    let root = manifest_dir().join("../..");
-    let today = table(&root.join("data/jlcpcb/catalog/header.csv"));
-    let offers: BTreeMap<String, (String, String)> = table(&root.join("data/offers/lcsc.csv"))
-        .into_iter()
-        .map(|r| (r["mpn"].clone(), (r["sku"].clone(), r["class"].to_lowercase())))
-        .collect();
-    let checked = ports();
-    let mut seen = Vec::new();
-    for (name, _) in HEADERS {
-        let d = checked
-            .program
-            .def(def(checked, "std::parts::connector", name));
-        let order = d.order.as_ref().expect("an order table");
-        let OrderRows::Inline(rows) = &order.rows else {
-            panic!("{name}: its order codes are inline");
-        };
-        assert_eq!(rows.len(), 1, "{name}");
-        let row = &rows[0];
-        let text = |i: usize| match &row.cells[i] {
-            Some(Value::Text(t)) => t.clone(),
-            other => panic!("{name} cell {i}: {other:?}"),
-        };
-        let mpn = text(0);
-        let old = today
-            .iter()
-            .find(|r| r["mpn"] == mpn)
-            .unwrap_or_else(|| panic!("{name}: {mpn} is not in header.csv"));
-        assert_eq!(row.source, old["source"], "{name}");
-        let brand = old["notes"].split('.').next().expect("a brand");
-        assert_eq!(text(1), brand, "{name}");
-        let (sku, class) = &offers[&mpn];
-        let lcsc: Vec<(&str, &str, Option<&str>)> = row
-            .suppliers
-            .iter()
-            .map(|s| (s.supplier.as_str(), s.code.as_str(), s.class.as_deref()))
-            .collect();
-        assert_eq!(lcsc, [("lcsc", sku.as_str(), Some(class.as_str()))], "{name}");
-        seen.push(mpn);
-    }
-    seen.sort();
-    let mut all: Vec<String> = today.iter().map(|r| r["mpn"].clone()).collect();
-    all.sort();
-    assert_eq!(seen, all);
-}
 
 /// A header on one board: picked by its row, a hand-soldered connector `J1` in KiCad's
 /// arrangement, a `MatingConnector`; its pins draw nothing unless the board states what its

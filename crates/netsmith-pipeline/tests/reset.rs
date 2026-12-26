@@ -401,14 +401,14 @@ fn the_adapter_sources_each_part_from_the_first_channel_that_buys_it() {
         Some("jlcpcb-assembly"),
         "{r1:?}"
     );
-    assert_eq!(r1.library, Some(netsmith_solve::Library::Basic), "{r1:?}");
-    assert!(r1.generic.is_none() && r1.resolved_row.is_none());
+    assert_eq!(r1.library, Some(netsmith_core::supply::Library::Basic), "{r1:?}");
+    assert!(r1.old_road.is_empty());
     let j1 = board
         .sourcing
         .iter()
         .find(|s| s.refdes == "J1")
         .expect("J1");
-    assert_eq!(j1.assembly, netsmith_design::Assembly::Hand);
+    assert_eq!(j1.assembly, netsmith_core::Assembly::Hand);
     // The trace is the reset road's, with the instance of each part.
     let trace = board.trace.reset().expect("the reset road's trace");
     assert_eq!(trace.origins.len(), board.design.parts.len());
@@ -970,40 +970,6 @@ fn refused(outcome: Result<Outcome, String>, message: &str) {
         Ok(_) => panic!("built, and should have said: {message}"),
         Err(e) => assert!(e.contains(message), "{message}\n{e}"),
     }
-}
-
-/// A pour of the reset road is the pour the old road makes of the same settings on its
-/// process (`.process.top`, `std/mfg/stackup.nsm`'s `Pour`), and the old road's board with the
-/// same pours has the same features.
-#[test]
-fn a_pour_is_the_old_roads_pour_of_the_same_settings() {
-    let outcome = four_layer_plus(
-        "    .top: Pour { .layer &= Layer::Top; .clearance &= 0.3mm..; .min_width &= 0.2mm..; .stitch_pitch &= ..8mm; .pads &= PadConnection::Solid }\n    .top.copper ~ .input.neg\n    .bottom: Pour { .layer &= Layer::Bottom; .thermal_gap &= 0.3mm..; .spoke_width &= 0.4mm.. }\n    .bottom.copper ~ .input.pos\n",
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
-    let mine = &outcome.boards[0].design;
-    let old = include_str!("fixtures/old-examples/four_layer.nsm")
-        .replace(
-            r#".process: FourLayer { .inner1.net &= "GND"; .inner2.net &= "3V3" }"#,
-            r#".process: FourLayer { .inner1.net &= "GND"; .inner2.net &= "3V3"; .top.net &= "GND"; .top.clearance &= 0.3mm..; .top.min_width &= 0.2mm..; .top.stitch_pitch &= 0mm..8mm; .top.pads &= PadConnection::Solid; .bottom.net &= "VIN"; .bottom.thermal_gap &= 0.3mm..; .bottom.spoke_width &= 0.4mm.. }"#,
-        )
-        .replace(
-            "import std::mfg::jlcpcb::FourLayer\n",
-            "import std::mfg::jlcpcb::FourLayer\nimport std::mfg::stackup::PadConnection\n",
-        );
-    let theirs = netsmith_pipeline::legacy::build_with(
-        "four_layer.nsm",
-        &old,
-        &netsmith_check::Loader::std(),
-        &netsmith_solve::Catalogs::jlcpcb(),
-        &netsmith_pipeline::Libraries::sample(),
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
-    let theirs = &theirs[0].design;
-    assert_eq!(theirs.features.pours.len(), 2, "the old road's pours");
-    assert_eq!(mine.features.pours, theirs.features.pours);
-    assert_eq!(mine.process, theirs.process);
-    assert_eq!(mine.nets, theirs.nets);
 }
 
 #[test]

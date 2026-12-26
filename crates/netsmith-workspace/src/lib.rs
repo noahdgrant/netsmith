@@ -7,7 +7,6 @@ mod analysis;
 mod catalogs;
 mod compare;
 mod compare_text;
-mod definition;
 mod diff;
 mod export;
 mod fileops;
@@ -18,7 +17,6 @@ mod git;
 mod hints;
 mod keepouts;
 mod orders;
-mod outline;
 mod panel;
 mod pcb;
 mod pinwrite;
@@ -66,7 +64,6 @@ pub use analysis::{
 pub use compare_text::render as render_compare;
 pub mod schematic_file;
 pub use git::sweep_scratch;
-pub use pinwrite::PinsApplied;
 
 /// The project behind the editor.
 pub struct Workspace {
@@ -190,26 +187,20 @@ fn kicad_attachment(
     })
 }
 
-fn code_of(paths: &[PathBuf], reset: bool) -> HashMap<PathBuf, u64> {
+fn code_of(paths: &[PathBuf]) -> HashMap<PathBuf, u64> {
     paths
         .iter()
         .filter(|p| p.extension().is_some_and(|e| e == "nsm"))
         .filter_map(|p| {
             let text = std::fs::read_to_string(p).ok()?;
-            Some((p.clone(), code_fingerprint(&text, reset)?))
+            Some((p.clone(), code_fingerprint(&text)?))
         })
         .collect()
 }
 
-/// What a text's program is apart from its plain comments, in the language the workspace reads
-/// (`reset`: the reset language's, [`netsmith_syntax::fingerprint`]). `None` for a text the old
-/// lexer refuses.
-fn code_fingerprint(text: &str, reset: bool) -> Option<u64> {
-    if reset {
-        Some(netsmith_syntax::fingerprint(text))
-    } else {
-        netsmith_lang::code_fingerprint(text)
-    }
+/// What a text's program is apart from its plain comments ([`netsmith_syntax::fingerprint`]).
+fn code_fingerprint(text: &str) -> Option<u64> {
+    Some(netsmith_syntax::fingerprint(text))
 }
 
 /// Whether the watched files that changed since the last analysis are all `.nsm` files whose program,
@@ -221,7 +212,6 @@ fn only_comments_changed(
     paths: &[PathBuf],
     stamp: &[Option<(std::time::SystemTime, u64)>],
     same_manifest: Option<&Path>,
-    reset: bool,
 ) -> bool {
     let Some(old) = &state.stamp else {
         return false;
@@ -244,7 +234,7 @@ fn only_comments_changed(
         let Ok(text) = std::fs::read_to_string(path) else {
             return false;
         };
-        if code_fingerprint(&text, reset) != Some(*before) {
+        if code_fingerprint(&text) != Some(*before) {
             return false;
         }
     }
@@ -281,7 +271,7 @@ struct State {
     /// project build again but do make a board placed again.
     layouts: Vec<Option<(std::time::SystemTime, u64)>>,
     /// What the program of each watched `.nsm` file said when it was last analysed, apart from its plain
-    /// comments ([`netsmith_lang::code_fingerprint`]): a change that leaves it as it is is not analysed.
+    /// comments ([`netsmith_syntax::fingerprint`]): a change that leaves it as it is is not analysed.
     code: HashMap<PathBuf, u64>,
     /// Goes up by one each time the files are read again.
     version: u64,
@@ -376,9 +366,10 @@ impl Workspace {
         self
     }
 
-    /// Whether the source is read as the reset language.
-    pub(crate) fn on_reset_road(&self) -> bool {
-        matches!(self.language, netsmith_pipeline::Language::Reset(_))
+    /// The settings the source is read with.
+    pub(crate) fn settings(&self) -> netsmith_pipeline::reset::Settings {
+        let netsmith_pipeline::Language::Reset(settings) = &self.language;
+        (**settings).clone()
     }
 
     pub fn title(&self) -> String {
@@ -467,43 +458,6 @@ impl Workspace {
     }
 
     /// The state, built again first if a watched file changed since it was last read.
-    /// The system scene of `system` as a `.glb` (ADR 0110): each member placed as `pcb_3d` of
-    /// `System/member` has it (routed, if it was routed since the files were read), and the
-    /// members' layout stamps joined with `,` in the system's order.
-    fn system_3d(&self, system: &analysis::SystemData) -> Result<netsmith_editor::Pcb3d, ApiError> {
-        let name = &system.solved.name;
-        let mut members = Vec::new();
-        for (member, _, _) in &system.solved.boards {
-            let label = format!("{name}/{member}");
-            let (version, data) = {
-                let state = self.fresh();
-                let data = state.snapshot.board_handle(&label)?;
-                if let Some(entry) = state.pcb.get(&label) {
-                    members.push((data, entry.board.clone(), entry.layout_stamp().to_string()));
-                    continue;
-                }
-                (state.version, data)
-            };
-            let entry = pcb::place(&data, &label)?;
-            members.push((data, entry.board.clone(), entry.layout_stamp().to_string()));
-            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            if state.version == version {
-                state.pcb.entry(label).or_insert(entry);
-            }
-        }
-        let pairs: Vec<(&netsmith_pipeline::Built, &netsmith_pcb::stage::Routed)> =
-            members.iter().map(|(d, b, _)| (&d.built, b)).collect();
-        let scene = netsmith_fabricate::system3d::scene(&system.solved, &pairs);
-        Ok(netsmith_editor::Pcb3d {
-            glb: netsmith_3d::system_glb(&scene),
-            layout_stamp: members
-                .iter()
-                .map(|(_, _, s)| s.as_str())
-                .collect::<Vec<_>>()
-                .join(","),
-        })
-    }
-
     fn fresh(&self) -> MutexGuard<'_, State> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         // A layout file changed by another program: the boards are placed again, and the page
@@ -545,13 +499,7 @@ impl Workspace {
         if state.version > 0
             && all_read
             && state.cancelled.is_none()
-            && only_comments_changed(
-                &state,
-                &paths,
-                &stamp,
-                same_manifest.as_deref(),
-                self.on_reset_road(),
-            )
+            && only_comments_changed(&state, &paths, &stamp, same_manifest.as_deref())
         {
             state.stamp = Some(stamp);
             restamp(&mut state);
@@ -570,7 +518,7 @@ impl Workspace {
             return state;
         }
         let started = Instant::now();
-        let code = code_of(&paths, self.on_reset_road());
+        let code = code_of(&paths);
         // An analysis that panics is a result like another: the last good reading and a
         // problem that says so. The stamp and the version change only here, after the
         // result, so that nothing is left half done and the files are not analysed again
@@ -1328,7 +1276,7 @@ impl Backend for Workspace {
             let state = self.fresh();
             if state.version > 0
                 && state.cancelled.is_none()
-                && state.code.get(&fs).copied() == code_fingerprint(text, self.on_reset_road())
+                && state.code.get(&fs).copied() == code_fingerprint(text)
                 && state.code.contains_key(&fs)
             {
                 return Ok(self.with_release_warning(Analysis {
@@ -1395,7 +1343,8 @@ impl Backend for Workspace {
 
     fn bom(&self, board: &str) -> Result<Bom, ApiError> {
         let state = self.fresh();
-        let catalogs = self.target().catalogs().map_err(ApiError::internal)?;
+        let data = state.snapshot.board(board)?;
+        let policy = self.target().policy().map_err(ApiError::internal)?;
         let today = netsmith_catalog::refresh::date_of(
             self.network
                 .now
@@ -1414,13 +1363,7 @@ impl Backend for Workspace {
             Some(project) => project.supply().map_err(ApiError::internal)?,
             None => netsmith_catalog::supply::Supply::none(),
         };
-        sourcing::bom(
-            state.snapshot.board(board)?,
-            &catalogs,
-            &supply,
-            &today,
-            own,
-        )
+        sourcing::bom(data, &policy, &supply, &today, own)
     }
 
     fn swap(&self, board: &str, refdes: &str) -> Result<netsmith_editor::api::Swap, ApiError> {
@@ -1559,19 +1502,6 @@ impl Backend for Workspace {
     }
 
     fn pcb_3d(&self, board: &str) -> Result<netsmith_editor::Pcb3d, ApiError> {
-        // A system's name: its system scene (ADR 0110), each member as the 2D view has it.
-        let system = {
-            let state = self.fresh();
-            state
-                .snapshot
-                .systems
-                .iter()
-                .find(|(s, _)| s.solved.name == board)
-                .map(|(s, _)| Arc::clone(s))
-        };
-        if let Some(system) = system {
-            return self.system_3d(&system);
-        }
         // The placement `pcb_scene` draws, kept in `state.pcb`: placed here only when the board
         // has not been placed since the files were read, and then kept for the 2D view too.
         let (version, data) = {
@@ -1861,19 +1791,11 @@ impl Backend for Workspace {
     }
 
     fn pin_lock(&self, edit: &PinLock) -> Result<PinWritten, ApiError> {
-        self.write_pin(
-            &edit.board,
-            &edit.request,
-            &pinwrite::Change::Lock(edit.locked),
-        )
+        self.write_pin(&edit.board)
     }
 
     fn pin_move(&self, edit: &PinMove) -> Result<PinWritten, ApiError> {
-        self.write_pin(
-            &edit.board,
-            &edit.request,
-            &pinwrite::Change::Move(edit.pin.clone()),
-        )
+        self.write_pin(&edit.board)
     }
 
     fn build(&self, say: &Say, cancel: &Cancel) -> Result<BuildReport, ApiError> {
@@ -1948,32 +1870,15 @@ impl Backend for Workspace {
     }
 
     fn format(&self, text: &str) -> Result<String, ApiError> {
-        if self.on_reset_road() {
-            return netsmith_syntax::format(text).map_err(|e| match e {
-                netsmith_syntax::FormatError::Parse(d) => {
-                    let (line, column) =
-                        netsmith_syntax::LineIndex::new(text).line_col(text, d.span.start);
-                    let (line, column) = (line.to_string(), column.to_string());
-                    ApiError::unprocessable(
-                        format!(
-                            "{line}:{column}: {}; a file that does not parse is not formatted",
-                            d.message
-                        ),
-                        "does_not_parse",
-                        &[("line", &line), ("column", &column)],
-                    )
-                }
-                changed => ApiError::internal(changed.to_string()),
-            });
-        }
-        netsmith_lang::format(text).map_err(|e| match e {
-            netsmith_lang::FormatError::Parse(p) => {
-                let (line, column) = p.line_col(text);
+        netsmith_syntax::format(text).map_err(|e| match e {
+            netsmith_syntax::FormatError::Parse(d) => {
+                let (line, column) =
+                    netsmith_syntax::LineIndex::new(text).line_col(text, d.span.start);
                 let (line, column) = (line.to_string(), column.to_string());
                 ApiError::unprocessable(
                     format!(
                         "{line}:{column}: {}; a file that does not parse is not formatted",
-                        p.message
+                        d.message
                     ),
                     "does_not_parse",
                     &[("line", &line), ("column", &column)],
@@ -1991,22 +1896,13 @@ impl Backend for Workspace {
     ) -> Result<Option<Definition>, ApiError> {
         let entry = self.entry(path)?;
         let loader = self.target().loader().map_err(ApiError::internal)?;
-        if self.on_reset_road() {
-            let program = self.reset_program(&loader, Some((&entry, text)));
-            return Ok(program
-                .and_then(|p| reset_source::find(&p, &entry.path, text, offset))
-                .map(|found| Definition {
-                    at: found.at,
-                    signature: found.signature,
-                    doc: found.doc,
-                }));
-        }
-        Ok(
-            definition::find(&loader, &entry.path, text, offset).map(|found| Definition {
+        let program = self.reset_program(&loader, Some((&entry, text)));
+        Ok(program
+            .and_then(|p| reset_source::find(&p, &entry.path, text, offset))
+            .map(|found| Definition {
                 at: found.at,
                 signature: found.signature,
                 doc: found.doc,
-            }),
-        )
+            }))
     }
 }

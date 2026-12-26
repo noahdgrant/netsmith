@@ -8,9 +8,9 @@ use std::fs;
 
 use netsmith_fabricate::fab::{FabOptions, Fabricated, fab_with_options};
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_pcb::{PlacementProblem, Pt, Side, place_options};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 use crate::common::road::{self, Bench, RESISTOR_HEADER};
@@ -75,7 +75,7 @@ physical for Widget {{
 /// physical file of `extra` paired with the source.
 fn bench(extra: &str) -> (Bench, Loader) {
     let bench = road::bench("height", "widget.nsm", &[("resistor", &no_height_row())]);
-    let loader = Loader::std().with_physical(&bench.name, "widget.physical.nsm", &physical(extra));
+    let loader = Loader::new().with_physical(&bench.name, "widget.physical.nsm", &physical(extra));
     (bench, loader)
 }
 
@@ -98,7 +98,7 @@ fn place(parts: usize, extra: &str, sides: &[(&str, Side)]) -> netsmith_pcb::sta
         &bench.name,
         &source(parts),
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -142,7 +142,7 @@ fn a_part_states_its_height_and_a_keepout_its_limit() {
         &bench.name,
         &source(5),
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -321,7 +321,7 @@ fn refused(extra: &str) -> String {
         &bench.name,
         &source(2),
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
     )
     .map(|_| ())
@@ -361,7 +361,7 @@ fn fab_with(
         &source(5),
         &loader,
         &dir.join("fab"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
         None,
         &FabOptions {

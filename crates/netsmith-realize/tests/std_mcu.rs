@@ -11,7 +11,7 @@ use netsmith_resolve::Resolved;
 use netsmith_resolve::model::judged::Outcome;
 use netsmith_semantics::Severity;
 
-use crate::common::{errors, messages, realize_with_std, resolve_with_std, std_dir};
+use crate::common::{errors, messages, realize_with_std, resolve_with_std};
 
 const T: &str = "T";
 
@@ -226,52 +226,6 @@ fn an_attiny13a_holds_its_pins_under_its_supply() {
         outcome(&format!("{pull}\n    .sense: .u.adc\n    .sense.pin &= .u.pb3\n    .hi.pos ~> .r ~> .sense")),
         ["not evaluated"]
     );
-}
-
-/// The ATtiny13A's order row keeps today's source (`data/jlcpcb/catalog/attiny13a.csv`) and its
-/// offer (`data/offers/lcsc.csv`) word for word.
-#[test]
-fn the_attiny13a_row_keeps_todays_source_and_offer() {
-    let root = crate::common::manifest_dir().join("../..");
-    let row_of = |path: &str| -> BTreeMap<String, String> {
-        let text = std::fs::read_to_string(root.join(path)).expect("today's file");
-        let mut rows = csv_rows(&text);
-        let header = rows.next().expect("a header");
-        rows.map(|r| header.iter().cloned().zip(r).collect::<BTreeMap<_, _>>())
-            .find(|r| r["mpn"] == "ATTINY13A-SSU")
-            .unwrap_or_else(|| panic!("{path} has no ATTINY13A-SSU"))
-    };
-    let source = row_of("data/jlcpcb/catalog/attiny13a.csv")["source"].clone();
-    let offer = row_of("data/offers/lcsc.csv");
-    let (sku, class) = (&offer["sku"], offer["class"].to_lowercase());
-    let mcu = std::fs::read_to_string(std_dir().join("parts/mcu.nsm")).expect("mcu.nsm");
-    let row = format!(
-        "\"ATTINY13A-SSU\" \"Microchip\" \"SOIC-8\" source \"{source}\" lcsc \"{sku}\" {class}"
-    );
-    assert!(mcu.contains(&row), "mcu.nsm has no row {row}");
-}
-
-/// The rows of a CSV text, its header first, each as its cells, with quoted cells unquoted.
-fn csv_rows(text: &str) -> impl Iterator<Item = Vec<String>> + '_ {
-    text.lines().map(|line| {
-        let mut cells = Vec::new();
-        let mut cell = String::new();
-        let mut quoted = false;
-        let mut chars = line.chars().peekable();
-        while let Some(c) = chars.next() {
-            match c {
-                '"' if quoted && chars.peek() == Some(&'"') => {
-                    cell.push('"');
-                    chars.next();
-                }
-                '"' => quoted = !quoted,
-                ',' if !quoted => cells.push(std::mem::take(&mut cell)),
-                _ => cell.push(c),
-            }
-        }
-        cells.push(cell);
-        cells
-    })
 }
 
 /// `Radio`, `RadioBand`, `Antenna` and `AntennaBand`: a radio part and an antenna part state
