@@ -54,7 +54,7 @@ export async function run({ page, shot, step, expect, section }) {
 
   // The part to find: a capacitor on the microcontroller's sheet, which is large and opens at its top left.
   const mcu = Object.entries(sheetOf).find(([ref]) => detail.parts.find((p) => p.refdes === ref)?.kind === 'Mcu97')?.[1];
-  const caps = detail.parts.filter((p) => p.kind === 'Capacitor' && sheetOf[p.refdes] === mcu);
+  const caps = detail.parts.filter((p) => /Capacitor$/.test(p.kind) && sheetOf[p.refdes] === mcu);
   expect(!!mcu && caps.length >= 2, `the bench board has the microcontroller module (${mcu}) with capacitors (${caps.map((c) => c.refdes).join(', ')})`);
   const first = caps[caps.length - 1];
   // Open on another sheet first, so the pick has a sheet to change.

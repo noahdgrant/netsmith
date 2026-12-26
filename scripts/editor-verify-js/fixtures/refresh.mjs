@@ -25,7 +25,7 @@ export function writeRefresh(project, ledSource) {
   fs.writeFileSync(path.join(project, 'offers/lcsc.csv'), LCSC);
   fs.writeFileSync(
     path.join(project, 'src/main.nsm'),
-    ledSource.replace('.r1: Resistor {}', '.r1: Resistor { .resistance &= 316ohm +/- 1% }'),
+    ledSource.replace('.r1: Resistor\n', '.r1: Resistor { .resistance &= 316ohm +/- 1% }\n'),
   );
 }
 

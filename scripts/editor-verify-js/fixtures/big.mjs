@@ -111,14 +111,12 @@ export function bigSource(stages = STAGES) {
     '    .input.neg ~ .power_in.p2',
   ];
   for (let i = 1; i <= stages; i++) {
-    const loads = [5, 10, 15, 20, 30, 40, 50, 60][(i - 1) % 8];
     lines.push(
       '',
       `    .stage${i}: LdoStage { .vout.voltage &= 3.3V +/- 5% }`,
       `    .out${i}: Rail {`,
       `        .pos.net &= "RAIL${i}"`,
       '        .neg.net &= "GND"',
-      `        .current &= 0mA..${loads}mA`,
       '    }',
       `    .light${i}: Indicator`,
       `    .pulls${i}: PullBank`,

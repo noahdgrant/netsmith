@@ -234,7 +234,7 @@ export async function run({ page, shot, step, expect }) {
   // to it than to the signal unit and close to its box, and is wired to the supply net. (With one box for the processor the
   // capacitors stood beside its body; now they hang on the supply rail just above the power unit, which is a box of its own.)
   const supply = pin(M, uPow.ref, '131').net;
-  const mcuCaps = M.parts.filter((p) => p.kind === 'Capacitor');
+  const mcuCaps = M.parts.filter((p) => /Capacitor$/.test(p.kind));
   expect(mcuCaps.length >= 2, `the module has its supply capacitors (${mcuCaps.length})`);
   for (const c of mcuCaps) {
     const toPower = gap2(c.box, uPow.box), toSignal = gap2(c.box, uSig.box);
@@ -255,7 +255,7 @@ export async function run({ page, shot, step, expect }) {
   const bst = pin(B, ic.ref, '13'), sw = pin(B, ic.ref, '10');
   const boot = part(B, (p) => p.title.includes(' 100n '));
   expect(Math.abs(cy(boot) - (bst.y + sw.y) / 2) < 12 && (boot.box.x > ic.box.x + ic.box.width - 1 || boot.box.x + boot.box.width < ic.box.x + 1), 'the bootstrap capacitor is between the BST and SW pins, outside the IC');
-  const ind = part(B, (p) => p.kind === 'Inductor');
+  const ind = part(B, (p) => /Inductor$/.test(p.kind));
   const outcap = part(B, (p) => p.title.includes(' 22u '));
   expect(Math.abs(cy(ind) - sw.y) < 40 && Math.abs(cx(outcap) - cx(ind)) < 60, 'the inductor from SW outward and the output capacitor next to it');
 
@@ -286,7 +286,7 @@ export async function run({ page, shot, step, expect }) {
   expect(M.marks.length >= 40, `${M.marks.length} unused pins of the microcontroller have an X, aligned at the pin ends`);
   step('owner round 2: the regulator is one row, the capacitors hang from it, each with its own ground symbol and its supply symbol above');
   const LD = m.ldo;
-  const caps = LD.parts.filter((p) => p.kind === 'Capacitor').sort((p, q) => cx(p) - cx(q));
+  const caps = LD.parts.filter((p) => /Capacitor$/.test(p.kind)).sort((p, q) => cx(p) - cx(q));
   expect(caps.length === 2, 'the regulator has two capacitors');
   // A regulator's power path is one row (the spine, crates/netsmith-view/tests/spine.rs): a capacitor of the input or the output hangs from the row
   // under its supply symbol and has a ground symbol of its own straight below it; the IC's own ground pins share one more.

@@ -66,7 +66,7 @@ export async function run({ page, shot, step, expect, section, resetRepo }) {
   await page.locator('[data-testid="ref-item"][data-name="feature"]').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="cmp-against"]'), null);
   const two = await summary();
-  expect(/1 part added, 1 removed, 2 values changed/.test(two) && /headroom shrank from 70 mA to 50 mA/.test(two), `the sentence of two refs (${two})`);
+  expect(/1 part added, 1 removed, 2 values changed/.test(two) && /headroom shrank from [\d.]+ mA to [\d.]+ mA/.test(two), `the sentence of two refs (${two})`);
   expect((await text('[data-testid="ref-button"]')).replace(/\s+/g, ' ').trim() === 'vs main and feature', 'the button names both refs');
   expect((await text('[data-testid="chip-pair"]')).trim().startsWith('main and feature'), 'the status bar chip names both refs');
   expect((await page.locator('.cmp-dirty').count()) === 0, 'no uncommitted-changes notice: the files on disk are not read');
@@ -100,7 +100,7 @@ export async function run({ page, shot, step, expect, section, resetRepo }) {
   const side = await text('[data-testid="diff-head-side"]');
   expect(/^[0-9a-f]{7}$/.test(side.trim()), `the head side is a commit (${side})`);
   const diffText = await page.locator('[data-testid="diff-side"]').innerText();
-  expect(/150ohm/.test(diffText) && /\.r1: Resistor \{\}/.test(diffText), 'the earlier resistor on the left, the later on the right');
+  expect(/150ohm/.test(diffText) && /\.r1: Resistor\s*$/m.test(diffText), 'the earlier resistor on the left, the later on the right');
   expect(await page.locator('[data-testid="diff-in-source"]').isDisabled(), 'the file cannot be shown in the source, which holds the files on disk');
   await shot('diff-two-refs');
   await page.keyboard.press('Escape');

@@ -20,7 +20,7 @@ board Match {
     .supply.pos ~> .feed ~> .load ~> .supply.neg
     .shunt: Capacitor {
         .fitted &= false
-        .tune &= 1pF..10pF
+        .tune &= 1pF..22pF
         .package &= "0402"
     }
     .shunt.a ~ .feed.b

@@ -25,10 +25,10 @@ export async function run({ page, shot, step, expect, project, section }) {
     await section('schematic');
     await page.waitForSelector('svg.schematic');
     const detail = await page.evaluate(async (b) => (await fetch(`/api/board?name=${encodeURIComponent(b)}`)).json(), board);
-    // The resistor is one line of the source: `.r1: Resistor {}`.
-    const target = detail.parts.find((p) => p.kind === 'Resistor');
+    // The resistor is one line of the source: `.r1: Resistor`, a catalog resistor (`CatalogResistor`) once picked.
+    const target = detail.parts.find((p) => p.kind.endsWith('Resistor'));
     expect(!!target && target.decl.line === target.decl.endLine, 'the board has a resistor declared on one line');
-    const other = detail.parts.find((p) => p !== target && p.kind !== 'Resistor');
+    const other = detail.parts.find((p) => p !== target && !p.kind.endsWith('Resistor'));
 
     step('go to anything finds another part; Enter selects it; the chip names it');
     await page.keyboard.press('Control+p');
@@ -47,7 +47,7 @@ export async function run({ page, shot, step, expect, project, section }) {
     await shot('dock-empty-selected');
 
     step('a mistake in the resistor, saved to disk: the dock lists it');
-    fs.writeFileSync(file, good.replace('.r1: Resistor {}', '.r1: Resistor { .nonsense &= 1V }'));
+    fs.writeFileSync(file, good.replace('.r1: Resistor\n', '.r1: Resistor { .nonsense &= 1V }\n'));
     await page.waitForSelector('.dock .problem.error');
     const row = await page.locator('.dock .problem.error').first().innerText();
     expect(row.includes('nonsense') && row.includes(`main.nsm:${target.decl.line}`), `the row names the line (${row.replace(/\s+/g, ' ')})`);
@@ -128,7 +128,7 @@ export async function run({ page, shot, step, expect, project, section }) {
     await page.keyboard.press('Escape');
 
     step('! in go to anything lists the problems; a pick goes there');
-    fs.writeFileSync(file, good.replace('.r1: Resistor {}', '.r1: Resistor { .nonsense &= 1V }'));
+    fs.writeFileSync(file, good.replace('.r1: Resistor\n', '.r1: Resistor { .nonsense &= 1V }\n'));
     await page.waitForSelector('.dock .problem.error');
     await page.keyboard.press('Control+p');
     await page.waitForSelector('.qp[role=dialog]');

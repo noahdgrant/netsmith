@@ -83,7 +83,7 @@ export async function run({ page, shot, step, expect, project, section }) {
   step('hover a type of the library: its signature, its doc comment and what it declares');
   await hoverToken('.r1: Resistor', 'Resistor');
   await page.waitForSelector('[data-testid="hover-card"][data-kind="definition"]');
-  await page.waitForFunction(() => /resistor\. Its/i.test(document.querySelector('[data-testid="hover-card"]')?.innerText ?? ''), null);
+  await page.waitForFunction(() => /A resistor\. Ohm's law/.test(document.querySelector('[data-testid="hover-card"]')?.innerText ?? ''), null);
   card = await page.locator('[data-testid="hover-card"]').innerText();
   expect(card.includes('generic Resistor') && card.includes('.resistance') && card.includes('std/parts/passive.nsm'), 'signature, members and file');
   await shot('hover-definition');

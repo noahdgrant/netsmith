@@ -1,10 +1,11 @@
-//! An invented board for checking the editor's System view, in the reset language: an input
+//! An invented board for checking the editor's System view: an input
 //! connector, a surge guard, three regulators (a buck, a linear regulator and a boost), a
 //! processor with 22 ports, a cell modem with 10, a flash chip, a motion sensor, an ADC, a GNSS
 //! receiver, a debug header and a lamp driver. Nothing here is a real board: every part is
 //! invented, states its pins and what it draws, and has a DC statement for what it does (the
 //! connector is a source, the guard a small resistance, each regulator holds its output), so the
-//! board resolves and the editor shows it, but it cannot be written to KiCad.
+//! board resolves and the editor shows it. `system_view.kicad.toml` beside this file gives each
+//! part a generated footprint, and the schematic draws each as the box of its pin table.
 
 import std::bus::{Spi, Swd, Uart}
 import std::sources::Rail

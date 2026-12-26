@@ -1,23 +1,17 @@
-# The catalog row each part of each board was picked as, written by `netsmith board build` and
-# `netsmith board fab` when this file does not exist. Commit it: a change to a catalog or to the
-# solver that would move a pick shows here and not only in the bill of materials. Refresh it
-# with `netsmith project lock --update`. Nothing in it is edited by hand.
-version = 2
+[LedExample.designators]
+led = "D1"
+power_in = "J1"
+r1 = "R1"
 
-[LedExample.parts."led"]
-catalog = "led"
-row = "KT-0603R RED LED 0603 C2286"
-mpn = "KT-0603R"
-sku = { jlcpcb-assembly = "C2286", lcsc-retail = "C2286" }
+[LedExample.footprints]
+led = { footprint = "LED_SMD:LED_0603_1608Metric", hash = "2a500898dd78be5f" }
+power_in = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
+r1 = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
 
-[LedExample.parts."power_in"]
-catalog = "header"
-row = "PH2.54-1X2P-H25 2-pin 2.54mm header C42431798"
-mpn = "PH2.54-1X2P-H25"
-sku = { jlcpcb-assembly = "C42431798", lcsc-retail = "C42431798" }
+[LedExample.picks]
+led = { manufacturer = "Hubei KENTO Elec", mpn = "KT-0603R" }
+power_in = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+r1 = { manufacturer = "UNI-ROYAL", mpn = "0402WGF3300TCE" }
 
-[LedExample.parts."r1"]
-catalog = "resistor"
-row = "330Ω 1% 0402 C25104"
-mpn = "0402WGF3300TCE"
-sku = { jlcpcb-assembly = "C25104", lcsc-retail = "C25104" }
+[LedExample.providers]
+process = "std::mfg::jlcpcb::JlcFourLayer04161H7628"
