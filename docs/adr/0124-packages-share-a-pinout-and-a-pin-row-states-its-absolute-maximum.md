@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # Packages share a pinout, and a pin row states its absolute maximum
+
+Replaced by [page 07](../spec/07-pin-tables.md) of the spec.
 
 The owner decided on 2026-11-13 (issue #630, epic #638) two shorter forms for a part's pinouts (ADR 0016). Before, a part in two packages with the same pads wrote the same pinout twice (`LinearRegulator`, `LevelTranslator`), and a pin that is no `Logic` line stated its absolute maximum through a `Logic` joined to it inside the part, five lines for each pin (the `Lt8641`'s `.en_uv_limit`, `.tr_ss_limit` and `.sync_mode_limit`, ADR 0095):
 

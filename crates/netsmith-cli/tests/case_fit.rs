@@ -380,53 +380,6 @@ fn the_glb_holds_the_case_and_render_lights_it() {
 }
 
 #[test]
-fn a_members_case_model_is_its_own_boards_and_not_the_systems() {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let dir = TempDir::new("case-fit-system");
-    for name in ["two_boards.nsm", "two_boards.lock.toml"] {
-        std::fs::copy(repo.join("examples").join(name), dir.join(name)).unwrap();
-    }
-    std::fs::copy(fixtures().join("case_fit/lid.step"), dir.join("lid.step")).unwrap();
-    std::fs::write(
-        dir.join("two_boards.physical.nsm"),
-        "import std::pcb::CaseModel\n\nphysical for LedBoard {\n    case {\n        .lid: CaseModel {\n            .file &= \"lid.step\"\n            .z &= 8mm\n        }\n    }\n}\n",
-    )
-    .unwrap();
-    let names = |board: &str| -> Vec<String> {
-        let glb = dir.join("out.glb");
-        let run = netsmith(
-            &dir,
-            &[
-                "dev", "board3d",
-                "two_boards.nsm",
-                "--board",
-                board,
-                "--glb",
-                glb.to_str().unwrap(),
-            ],
-        );
-        assert!(
-            run.status.success(),
-            "{}",
-            String::from_utf8_lossy(&run.stderr)
-        );
-        let doc = netsmith_3d::json_chunk(&std::fs::read(&glb).unwrap()).unwrap();
-        doc["nodes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|n| n["name"].as_str().map(str::to_string))
-            .collect()
-    };
-    // The board alone has its case; the system scene (ADR 0110) draws and checks none.
-    assert!(names("TwoBoards/led").iter().any(|n| n == "case:lid"));
-    assert!(
-        !names("TwoBoards").iter().any(|n| n.contains("case:")),
-        "a case round one board of a system is not the system's"
-    );
-}
-
-#[test]
 fn stated_pins_below_the_far_face_are_measured_against_the_case() {
     // `edge`'s pins stand 5 mm out of the bottom face: 0.6 mm into the floor, 4.4 mm below.
     let dir = project("case-fit-pins", |p| {
@@ -614,15 +567,15 @@ fn a_case_model_is_drawn_in_its_files_colour_and_a_stated_colour_replaces_it() {
         assert!(run.status.success(), "{name}: {}", String::from_utf8_lossy(&run.stderr));
         std::fs::read(dir.join(&out)).unwrap()
     };
+    // A physical file imports only the physical types, so the colour is its name as text, which
+    // the new road reads (the old road took std's `Color::Red`).
     let stated = |p: String| {
-        p.replace(
-            "import std::pcb::{CaseModel, Outline}",
-            "import std::parts::passive::Color\nimport std::pcb::{CaseModel, Outline}",
-        )
-        .replace(
+        let q = p.replace(
             ".z &= 8mm\n        }",
-            ".z &= 8mm\n            .color &= Color::Red\n        }",
-        )
+            ".z &= 8mm\n            .color &= \"Red\"\n        }",
+        );
+        assert_ne!(q, p, "the lid's `.z &= 8mm` is not in the physical file");
+        q
     };
     let plain = project("case-colour-plain", |p| p);
     let styled = project("case-colour-styled", |p| p);

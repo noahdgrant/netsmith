@@ -2,7 +2,7 @@
 //! same project (issue #1096): each view's `--format json` is the document the editor's route
 //! answers for the same board, and the text and the choice of a name say what they should.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, the editor's server
+//! The editor's server
 //! is the reset road's, and the boards are the ports of the `led`, `two_boards` and `led_panel`
 //! examples.
 
@@ -17,11 +17,11 @@ use std::process::{Command, Output};
 use std::sync::Arc;
 use std::thread;
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
-const TWO_BOARDS: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/two_boards.nsm");
-const PANEL: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led_panel.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
+const TWO_BOARDS: &str = include_str!("../../../examples/two_boards.nsm");
+const PANEL: &str = include_str!("../../../examples/led_panel.nsm");
 const PANEL_PHYSICAL: &str =
-    include_str!("../../netsmith-realize/tests/fixtures/ports/led_panel.physical.nsm");
+    include_str!("../../../examples/led_panel.physical.nsm");
 
 /// A project of one source file, `src/main.nsm`, with `extra` files beside it.
 fn project(tag: &str, source: &str, extra: &[(&str, &str)]) -> TempDir {
@@ -67,7 +67,6 @@ fn netsmith(root: &TempDir, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
         .current_dir(root)
-        .env("NETSMITH_RESET", "1")
         .env("KICAD_CLI", "/nonexistent/kicad-cli")
         .env("NETSMITH_NO_KICAD", "1")
         .output()
@@ -261,7 +260,6 @@ fn the_power_issues_are_in_the_text_and_do_not_fail_the_command() {
     let output = Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(["board", "power"])
         .current_dir(&root)
-        .env("NETSMITH_RESET", "1")
         .env("KICAD_CLI", "/nonexistent/kicad-cli")
         .env("NETSMITH_KICAD_SYMBOLS", netsmith_testkit::sample_symbols())
         .env(

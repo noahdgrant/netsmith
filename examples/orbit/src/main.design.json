@@ -47,10 +47,12 @@
       },
       {
         "refdes": "R1",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "10k",
+        "value": "10kohm",
         "package": "0603",
         "path": "boot_pulldown",
         "pins": [
@@ -78,8 +80,9 @@
       },
       {
         "refdes": "SW1",
-        "kind": "HroK3_1270",
+        "kind": "HroK31270",
         "provides": [],
+        "declared_kind": "ic",
         "value": "K3-1270S-F2",
         "package": "SMD,8.8x2mm",
         "path": "boot_switch",
@@ -129,10 +132,12 @@
       },
       {
         "refdes": "R2",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "100k",
+        "value": "100kohm",
         "package": "0603",
         "path": "buck_boost.divider.rbottom",
         "pins": [
@@ -160,10 +165,12 @@
       },
       {
         "refdes": "R3",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "560k",
+        "value": "560kohm",
         "package": "0603",
         "path": "buck_boost.divider.rtop",
         "pins": [
@@ -193,6 +200,7 @@
         "refdes": "U1",
         "kind": "Tps63802",
         "provides": [],
+        "declared_kind": "ic",
         "value": "TPS63802DLAR",
         "package": "VSON-10(2x3)",
         "path": "buck_boost.ic",
@@ -301,10 +309,12 @@
       },
       {
         "refdes": "L1",
-        "kind": "Inductor",
-        "provides": [],
+        "kind": "CatalogInductor",
+        "provides": [
+          "Inductor"
+        ],
         "declared_kind": "inductor",
-        "value": "DFE201612E-R47M=P2",
+        "value": "470nH",
         "package": "0806",
         "path": "buck_boost.inductor",
         "pins": [
@@ -332,10 +342,12 @@
       },
       {
         "refdes": "C1",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 10V",
         "package": "0603",
         "path": "buck_boost.input_cap",
         "pins": [
@@ -363,10 +375,12 @@
       },
       {
         "refdes": "C2",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "22u",
+        "value": "22uF 6.3V",
         "package": "0603",
         "path": "buck_boost.output_cap",
         "pins": [
@@ -394,10 +408,12 @@
       },
       {
         "refdes": "R4",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "100k",
+        "value": "100kohm",
         "package": "0603",
         "path": "buck_boost.pg_pullup.resistor",
         "pins": [
@@ -427,6 +443,7 @@
         "refdes": "U2",
         "kind": "Mcp73831",
         "provides": [],
+        "declared_kind": "ic",
         "value": "MCP73831T-2ACI/OT",
         "package": "SOT-23-5",
         "path": "charger.ic",
@@ -485,10 +502,12 @@
       },
       {
         "refdes": "R5",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "2k",
+        "value": "2kohm",
         "package": "0603",
         "path": "charger.rprog",
         "pins": [
@@ -549,10 +568,12 @@
       },
       {
         "refdes": "R6",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "1.5k",
+        "value": "1.5kohm",
         "package": "0603",
         "path": "charger.status_resistor",
         "pins": [
@@ -580,10 +601,12 @@
       },
       {
         "refdes": "C3",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "4.7u",
+        "value": "4.7uF 16V",
         "package": "0603",
         "path": "charger.vbatt_cap",
         "pins": [
@@ -611,10 +634,12 @@
       },
       {
         "refdes": "C4",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "4.7u",
+        "value": "4.7uF 16V",
         "package": "0603",
         "path": "charger.vbus_cap",
         "pins": [
@@ -644,6 +669,7 @@
         "refdes": "U3",
         "kind": "At24C128C",
         "provides": [],
+        "declared_kind": "ic",
         "value": "AT24C128C-SSHM-T",
         "package": "SOIC-8",
         "path": "eeprom",
@@ -691,7 +717,7 @@
           {
             "name": "i2c.sda",
             "datasheet": "SDA",
-            "kind": "bidirectional",
+            "kind": "open_drain",
             "pads": [
               "5"
             ],
@@ -734,11 +760,12 @@
         "refdes": "J2",
         "kind": "Header1x8",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x08",
-        "package": null,
+        "package": "PinHeader_1x08_P2.54mm",
         "path": "header_east",
         "pins": [
           {
@@ -827,11 +854,12 @@
         "refdes": "J3",
         "kind": "Header1x8",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x08",
-        "package": null,
+        "package": "PinHeader_1x08_P2.54mm",
         "path": "header_west",
         "pins": [
           {
@@ -958,10 +986,12 @@
       },
       {
         "refdes": "R7",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "2.2k",
+        "value": "2.2kohm",
         "package": "0603",
         "path": "i2c_pullups.scl_pullup",
         "pins": [
@@ -989,10 +1019,12 @@
       },
       {
         "refdes": "R8",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "2.2k",
+        "value": "2.2kohm",
         "package": "0603",
         "path": "i2c_pullups.sda_pullup",
         "pins": [
@@ -1086,10 +1118,12 @@
       },
       {
         "refdes": "R9",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "1.5k",
+        "value": "1.5kohm",
         "package": "0603",
         "path": "led1_resistor",
         "pins": [
@@ -1117,10 +1151,12 @@
       },
       {
         "refdes": "R10",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "1.5k",
+        "value": "1.5kohm",
         "package": "0603",
         "path": "led2_resistor",
         "pins": [
@@ -1150,6 +1186,7 @@
         "refdes": "U4",
         "kind": "Stm32F030C8",
         "provides": [],
+        "declared_kind": "ic",
         "value": "STM32F030C8T6",
         "package": "LQFP-48(7x7)",
         "path": "mcu",
@@ -1183,7 +1220,7 @@
             "pads": [
               "3"
             ],
-            "function": "OSC32_IN",
+            "function": null,
             "power_flow": null
           },
           {
@@ -1193,7 +1230,7 @@
             "pads": [
               "4"
             ],
-            "function": "OSC32_OUT",
+            "function": null,
             "power_flow": null
           },
           {
@@ -1203,7 +1240,7 @@
             "pads": [
               "5"
             ],
-            "function": "OSC_IN",
+            "function": null,
             "power_flow": null
           },
           {
@@ -1213,7 +1250,7 @@
             "pads": [
               "6"
             ],
-            "function": "OSC_OUT",
+            "function": null,
             "power_flow": null
           },
           {
@@ -1444,7 +1481,7 @@
             "pads": [
               "30"
             ],
-            "function": "USART1_TX",
+            "function": "usart1.tx",
             "power_flow": null
           },
           {
@@ -1454,7 +1491,7 @@
             "pads": [
               "31"
             ],
-            "function": "USART1_RX",
+            "function": "usart1.rx",
             "power_flow": null
           },
           {
@@ -1484,7 +1521,7 @@
             "pads": [
               "34"
             ],
-            "function": "SWDIO",
+            "function": null,
             "power_flow": null
           },
           {
@@ -1514,7 +1551,7 @@
             "pads": [
               "37"
             ],
-            "function": "SWCLK",
+            "function": null,
             "power_flow": null
           },
           {
@@ -1564,7 +1601,7 @@
             "pads": [
               "42"
             ],
-            "function": "I2C1_SCL",
+            "function": "i2c1.scl",
             "power_flow": null
           },
           {
@@ -1574,7 +1611,7 @@
             "pads": [
               "43"
             ],
-            "function": "I2C1_SDA",
+            "function": "i2c1.sda",
             "power_flow": null
           },
           {
@@ -1611,8 +1648,10 @@
       },
       {
         "refdes": "Y1",
-        "kind": "Crystal",
-        "provides": [],
+        "kind": "CatalogCrystal",
+        "provides": [
+          "Crystal"
+        ],
         "declared_kind": "crystal",
         "value": "X50328MSB2GI",
         "package": "5032",
@@ -1642,10 +1681,12 @@
       },
       {
         "refdes": "C5",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "30p",
+        "value": "30pF 50V",
         "package": "0603",
         "path": "oscillator.load_in",
         "pins": [
@@ -1673,10 +1714,12 @@
       },
       {
         "refdes": "C6",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "30p",
+        "value": "30pF 50V",
         "package": "0603",
         "path": "oscillator.load_out",
         "pins": [
@@ -1704,8 +1747,9 @@
       },
       {
         "refdes": "SW2",
-        "kind": "HroK3_1270",
+        "kind": "HroK31270",
         "provides": [],
+        "declared_kind": "ic",
         "value": "K3-1270S-F2",
         "package": "SMD,8.8x2mm",
         "path": "power_switch",
@@ -1756,7 +1800,10 @@
       {
         "refdes": "SW3",
         "kind": "XkbTs1187a",
-        "provides": [],
+        "provides": [
+          "Switch"
+        ],
+        "declared_kind": "ic",
         "value": "TS-1187A-B-A-B",
         "package": "SMD-4P,5.1x5.1mm",
         "path": "reset_button",
@@ -1785,10 +1832,12 @@
       },
       {
         "refdes": "C7",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0603",
         "path": "reset_cap",
         "pins": [
@@ -1894,6 +1943,7 @@
         "refdes": "U5",
         "kind": "Cp2102",
         "provides": [],
+        "declared_kind": "ic",
         "value": "CP2102-GMR",
         "package": "WQFN-28-EP(5x5)",
         "path": "usb_uart.ic",
@@ -2102,10 +2152,12 @@
       },
       {
         "refdes": "C8",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0603",
         "path": "usb_uart.vbus_100n",
         "pins": [
@@ -2133,10 +2185,12 @@
       },
       {
         "refdes": "C9",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "1u",
+        "value": "1uF..1uF 50V",
         "package": "0603",
         "path": "usb_uart.vbus_1u",
         "pins": [
@@ -2164,10 +2218,12 @@
       },
       {
         "refdes": "C10",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0603",
         "path": "usb_uart.vdd_100n",
         "pins": [
@@ -2195,10 +2251,12 @@
       },
       {
         "refdes": "C11",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "4.7u",
+        "value": "4.7uF 16V",
         "package": "0603",
         "path": "usb_uart.vdd_bulk",
         "pins": [
@@ -2227,7 +2285,10 @@
       {
         "refdes": "SW4",
         "kind": "XkbTs1187a",
-        "provides": [],
+        "provides": [
+          "Switch"
+        ],
+        "declared_kind": "ic",
         "value": "TS-1187A-B-A-B",
         "package": "SMD-4P,5.1x5.1mm",
         "path": "user_button",
@@ -2256,10 +2317,12 @@
       },
       {
         "refdes": "C12",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10p",
+        "value": "10pF 50V",
         "package": "0603",
         "path": "user_node_cap",
         "pins": [
@@ -2287,10 +2350,12 @@
       },
       {
         "refdes": "C13",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0603",
         "path": "user_pin_cap",
         "pins": [
@@ -2318,10 +2383,12 @@
       },
       {
         "refdes": "R11",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "100k",
+        "value": "100kohm",
         "package": "0603",
         "path": "user_pulldown.resistor",
         "pins": [
@@ -2349,10 +2416,12 @@
       },
       {
         "refdes": "R12",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "1k",
+        "value": "1kohm",
         "package": "0603",
         "path": "user_series",
         "pins": [
@@ -2380,10 +2449,12 @@
       },
       {
         "refdes": "C14",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0603",
         "path": "v3v3_100n[0]",
         "pins": [
@@ -2411,10 +2482,12 @@
       },
       {
         "refdes": "C15",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0603",
         "path": "v3v3_100n[1]",
         "pins": [
@@ -2442,10 +2515,12 @@
       },
       {
         "refdes": "C16",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0603",
         "path": "v3v3_100n[2]",
         "pins": [
@@ -2473,10 +2548,12 @@
       },
       {
         "refdes": "C17",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0603",
         "path": "v3v3_100n[3]",
         "pins": [
@@ -2504,10 +2581,12 @@
       },
       {
         "refdes": "C18",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "4.7u",
+        "value": "4.7uF 16V",
         "package": "0603",
         "path": "v3v3_bulk",
         "pins": [
@@ -3028,7 +3107,7 @@
         ]
       },
       {
-        "name": "net-header_east.p2",
+        "name": "net-header_east.mating.contacts[1]",
         "pins": [
           {
             "refdes": "J2",
@@ -3041,7 +3120,7 @@
         ]
       },
       {
-        "name": "net-header_east.p3",
+        "name": "net-header_east.mating.contacts[2]",
         "pins": [
           {
             "refdes": "J2",
@@ -3054,7 +3133,7 @@
         ]
       },
       {
-        "name": "net-header_east.p4",
+        "name": "net-header_east.mating.contacts[3]",
         "pins": [
           {
             "refdes": "J2",
@@ -3067,7 +3146,7 @@
         ]
       },
       {
-        "name": "net-header_east.p5",
+        "name": "net-header_east.mating.contacts[4]",
         "pins": [
           {
             "refdes": "J2",
@@ -3080,7 +3159,7 @@
         ]
       },
       {
-        "name": "net-header_east.p6",
+        "name": "net-header_east.mating.contacts[5]",
         "pins": [
           {
             "refdes": "J2",
@@ -3093,7 +3172,7 @@
         ]
       },
       {
-        "name": "net-header_east.p7",
+        "name": "net-header_east.mating.contacts[6]",
         "pins": [
           {
             "refdes": "J2",
@@ -3106,7 +3185,7 @@
         ]
       },
       {
-        "name": "net-header_east.p8",
+        "name": "net-header_east.mating.contacts[7]",
         "pins": [
           {
             "refdes": "J2",
@@ -3119,7 +3198,7 @@
         ]
       },
       {
-        "name": "net-header_west.p2",
+        "name": "net-header_west.mating.contacts[1]",
         "pins": [
           {
             "refdes": "J3",
@@ -3132,7 +3211,7 @@
         ]
       },
       {
-        "name": "net-header_west.p3",
+        "name": "net-header_west.mating.contacts[2]",
         "pins": [
           {
             "refdes": "J3",
@@ -3145,7 +3224,7 @@
         ]
       },
       {
-        "name": "net-header_west.p4",
+        "name": "net-header_west.mating.contacts[3]",
         "pins": [
           {
             "refdes": "J3",
@@ -3166,7 +3245,7 @@
         ]
       },
       {
-        "name": "net-header_west.p5",
+        "name": "net-header_west.mating.contacts[4]",
         "pins": [
           {
             "refdes": "J3",
@@ -3179,7 +3258,7 @@
         ]
       },
       {
-        "name": "net-header_west.p6",
+        "name": "net-header_west.mating.contacts[5]",
         "pins": [
           {
             "refdes": "J3",
@@ -3192,7 +3271,7 @@
         ]
       },
       {
-        "name": "net-header_west.p7",
+        "name": "net-header_west.mating.contacts[6]",
         "pins": [
           {
             "refdes": "J3",
@@ -3462,164 +3541,11 @@
     "features": {
       "net_widths": [],
       "rail_nets": [
-        "+3.3V",
         "+BATT",
         "GND",
         "VBUS"
       ],
-      "net_currents": [
-        {
-          "net": "+3.3V",
-          "current": 0.0031525340887558527,
-          "least_width": 0.00013318828540283064,
-          "vias": 1,
-          "source": "the sum of the currents on it with every load on at once: part `i2c_pullups.sda_pullup` 1.56 mA + part `i2c_pullups.scl_pullup` 1.56 mA + part `buck_boost.pg_pullup.resistor` 0.0342 mA + part `buck_boost.divider.rtop` 0.00522 mA; the current of part `user_button` is not known, so it may be more",
-          "from": "sum",
-          "lower_bound": true
-        },
-        {
-          "net": "net-buck_boost.divider.rbottom.a",
-          "current": 5.222098328158936e-6,
-          "least_width": 1.944730750358556e-8,
-          "vias": 1,
-          "source": "part `buck_boost.divider.rtop`: 0.00479 mA to 0.00522 mA",
-          "from": "sum"
-        },
-        {
-          "net": "net-buck_boost.ic.pg",
-          "current": 0.00003424375063769004,
-          "least_width": 2.602509254750269e-7,
-          "vias": 1,
-          "source": "part `buck_boost.pg_pullup.resistor`: 0 mA to 0.0342 mA",
-          "from": "sum"
-        },
-        {
-          "net": "net-eeprom.i2c.scl",
-          "current": 0.0015565341198950017,
-          "least_width": 0.000050315967307142516,
-          "vias": 1,
-          "source": "part `i2c_pullups.scl_pullup`: 0 mA to 1.56 mA",
-          "from": "sum"
-        },
-        {
-          "net": "net-eeprom.i2c.sda",
-          "current": 0.0015565341198950017,
-          "least_width": 0.000050315967307142516,
-          "vias": 1,
-          "source": "part `i2c_pullups.sda_pullup`: 0 mA to 1.56 mA",
-          "from": "sum"
-        },
-        {
-          "net": "net-user_button.b",
-          "current": 0.00003424375063769004,
-          "least_width": 2.602509254750269e-7,
-          "vias": 1,
-          "source": "part `user_pulldown.resistor`: 0 mA to 0.0342 mA; the current of part `user_button`, part `user_series` is not known, so it may be more",
-          "from": "sum",
-          "lower_bound": true
-        }
-      ],
-      "pin_currents": [
-        {
-          "net": "net-buck_boost.divider.rbottom.a",
-          "path": "buck_boost.divider.rbottom.a",
-          "pins": [
-            {
-              "refdes": "R2",
-              "pin": "1"
-            }
-          ],
-          "current": 5.101010101010102e-6
-        },
-        {
-          "net": "+3.3V",
-          "path": "buck_boost.divider.rtop.a",
-          "pins": [
-            {
-              "refdes": "R3",
-              "pin": "1"
-            }
-          ],
-          "current": 5.222098328158936e-6
-        },
-        {
-          "net": "net-buck_boost.divider.rbottom.a",
-          "path": "buck_boost.ic.fb",
-          "pins": [
-            {
-              "refdes": "U1",
-              "pin": "4"
-            }
-          ],
-          "current": 0.0
-        },
-        {
-          "net": "+3.3V",
-          "path": "buck_boost.pg_pullup.resistor.a",
-          "pins": [
-            {
-              "refdes": "R4",
-              "pin": "1"
-            }
-          ],
-          "current": 0.00003424375063769004
-        },
-        {
-          "net": "+3.3V",
-          "path": "eeprom.a0",
-          "pins": [
-            {
-              "refdes": "U3",
-              "pin": "1"
-            }
-          ],
-          "current": 0.0
-        },
-        {
-          "net": "+3.3V",
-          "path": "eeprom.a1",
-          "pins": [
-            {
-              "refdes": "U3",
-              "pin": "2"
-            }
-          ],
-          "current": 0.0
-        },
-        {
-          "net": "net-eeprom.i2c.scl",
-          "path": "eeprom.i2c.scl",
-          "pins": [
-            {
-              "refdes": "U3",
-              "pin": "6"
-            }
-          ],
-          "current": 0.0
-        },
-        {
-          "net": "+3.3V",
-          "path": "i2c_pullups.scl_pullup.a",
-          "pins": [
-            {
-              "refdes": "R7",
-              "pin": "1"
-            }
-          ],
-          "current": 0.0015565341198950017
-        },
-        {
-          "net": "+3.3V",
-          "path": "i2c_pullups.sda_pullup.a",
-          "pins": [
-            {
-              "refdes": "R8",
-              "pin": "1"
-            }
-          ],
-          "current": 0.0015565341198950017
-        }
-      ],
+      "net_currents": [],
       "outline": {
         "width": [
           50.0,
@@ -4139,20 +4065,6 @@
     },
     "interfaces": [
       {
-        "path": "buck_boost.divider.supply",
-        "type_name": "Rail",
-        "members": [
-          {
-            "name": "pos",
-            "net": "+3.3V"
-          },
-          {
-            "name": "neg",
-            "net": "GND"
-          }
-        ]
-      },
-      {
         "path": "buck_boost.pg_pullup.supply",
         "type_name": "Rail",
         "members": [
@@ -4237,6 +4149,92 @@
         ]
       },
       {
+        "path": "ground_pour",
+        "type_name": "Pour",
+        "members": [
+          {
+            "name": "copper",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "header_east.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "GND"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "net-header_east.mating.contacts[1]"
+          },
+          {
+            "name": "contacts[2]",
+            "net": "net-header_east.mating.contacts[2]"
+          },
+          {
+            "name": "contacts[3]",
+            "net": "net-header_east.mating.contacts[3]"
+          },
+          {
+            "name": "contacts[4]",
+            "net": "net-header_east.mating.contacts[4]"
+          },
+          {
+            "name": "contacts[5]",
+            "net": "net-header_east.mating.contacts[5]"
+          },
+          {
+            "name": "contacts[6]",
+            "net": "net-header_east.mating.contacts[6]"
+          },
+          {
+            "name": "contacts[7]",
+            "net": "net-header_east.mating.contacts[7]"
+          }
+        ]
+      },
+      {
+        "path": "header_west.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "GND"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "net-header_west.mating.contacts[1]"
+          },
+          {
+            "name": "contacts[2]",
+            "net": "net-header_west.mating.contacts[2]"
+          },
+          {
+            "name": "contacts[3]",
+            "net": "net-header_west.mating.contacts[3]"
+          },
+          {
+            "name": "contacts[4]",
+            "net": "net-header_west.mating.contacts[4]"
+          },
+          {
+            "name": "contacts[5]",
+            "net": "net-header_west.mating.contacts[5]"
+          },
+          {
+            "name": "contacts[6]",
+            "net": "net-header_west.mating.contacts[6]"
+          },
+          {
+            "name": "contacts[7]",
+            "net": "+3.3V"
+          }
+        ]
+      },
+      {
         "path": "i2c_pullups.bus",
         "type_name": "I2c",
         "members": [
@@ -4275,6 +4273,34 @@
           {
             "name": "neg",
             "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "mcu.i2c1",
+        "type_name": "I2c",
+        "members": [
+          {
+            "name": "sda",
+            "net": "net-eeprom.i2c.sda"
+          },
+          {
+            "name": "scl",
+            "net": "net-eeprom.i2c.scl"
+          }
+        ]
+      },
+      {
+        "path": "mcu.usart1",
+        "type_name": "Uart",
+        "members": [
+          {
+            "name": "tx",
+            "net": "net-mcu.pa9"
+          },
+          {
+            "name": "rx",
+            "net": "net-mcu.pa10"
           }
         ]
       },
@@ -4384,7 +4410,7 @@
         "text": "The battery connector, a JST PH with two contacts: pin 1 is ground, pin 2 the battery's plus.",
         "at": {
           "file": "src/main.nsm",
-          "line": 54
+          "line": 70
         },
         "anchors": [
           "battery"
@@ -4397,7 +4423,7 @@
         "text": "R2: 10 kohm from the switch's pad 1 to ground. ORBIT's pad 1 of R2 is on ground and its pad 2 on the switch, so this is a plain resistor with its pads joined that way and not a `PullDown` (which puts its resistor's pad 1 on the line): BOOT0's pad 1 is on the net of R2's pad 2 in ORBIT's board, and the parity checker compares the pad.",
         "at": {
           "file": "src/main.nsm",
-          "line": 135
+          "line": 149
         },
         "anchors": [
           "boot_pulldown"
@@ -4410,7 +4436,7 @@
         "text": "BOOT0: the slide switch that sets the MCU's BOOT0 pin. Its pad 2 is on 3.3 V, its pad 1 on a net with a 10 kohm resistor to ground, and its common pad on the MCU's BOOT0.",
         "at": {
           "file": "src/main.nsm",
-          "line": 130
+          "line": 144
         },
         "anchors": [
           "boot_switch"
@@ -4423,7 +4449,7 @@
         "text": "A battery to 3.3 V buck-boost converter. Join `.vin` to the battery's rail and `.vout` to the 3.3 V rail.",
         "at": {
           "file": "src/buck_boost.nsm",
-          "line": 21
+          "line": 24
         },
         "anchors": [],
         "result": null
@@ -4434,7 +4460,7 @@
         "text": "R7 (`rtop`, from the output to `FB`) and R8 (`rbottom`, from `FB` to ground).",
         "at": {
           "file": "src/buck_boost.nsm",
-          "line": 30
+          "line": 33
         },
         "anchors": [],
         "result": null
@@ -4445,7 +4471,7 @@
         "text": "U15: the TPS63802DLAR (LCSC C2845237).",
         "at": {
           "file": "src/buck_boost.nsm",
-          "line": 26
+          "line": 29
         },
         "anchors": [
           "buck_boost.ic"
@@ -4458,7 +4484,7 @@
         "text": "L1: 0.47 uH.",
         "at": {
           "file": "src/buck_boost.nsm",
-          "line": 28
+          "line": 31
         },
         "anchors": [
           "buck_boost.inductor"
@@ -4471,7 +4497,7 @@
         "text": "C14, the input capacitor.",
         "at": {
           "file": "src/buck_boost.nsm",
-          "line": 37
+          "line": 40
         },
         "anchors": [
           "buck_boost.input_cap"
@@ -4484,7 +4510,7 @@
         "text": "C13, the output capacitor.",
         "at": {
           "file": "src/buck_boost.nsm",
-          "line": 39
+          "line": 42
         },
         "anchors": [
           "buck_boost.output_cap"
@@ -4497,7 +4523,7 @@
         "text": "R6, the pull-up of the power-good output.",
         "at": {
           "file": "src/buck_boost.nsm",
-          "line": 35
+          "line": 38
         },
         "anchors": [],
         "result": null
@@ -4508,7 +4534,7 @@
         "text": "A single-cell Li-Ion charger from USB. Join `.vbus` to the USB rail and `.vbatt` to the battery's rail.",
         "at": {
           "file": "src/charger.nsm",
-          "line": 18
+          "line": 21
         },
         "anchors": [],
         "result": null
@@ -4519,7 +4545,7 @@
         "text": "U1: the MCP73831T-2ACI/OT (4.2 V, LCSC C424093; ORBIT's schematic writes the value as `MCP73031`).",
         "at": {
           "file": "src/charger.nsm",
-          "line": 24
+          "line": 27
         },
         "anchors": [
           "charger.ic"
@@ -4532,7 +4558,7 @@
         "text": "R3, from `PROG` to ground: 2 kohm sets 500 mA.",
         "at": {
           "file": "src/charger.nsm",
-          "line": 26
+          "line": 29
         },
         "anchors": [
           "charger.rprog"
@@ -4545,7 +4571,7 @@
         "text": "D1, the charge status LED, green.",
         "at": {
           "file": "src/charger.nsm",
-          "line": 30
+          "line": 33
         },
         "anchors": [
           "charger.status_led"
@@ -4558,7 +4584,7 @@
         "text": "R1, the status LED's series resistor.",
         "at": {
           "file": "src/charger.nsm",
-          "line": 28
+          "line": 31
         },
         "anchors": [
           "charger.status_resistor"
@@ -4571,7 +4597,7 @@
         "text": "C7, on the battery side.",
         "at": {
           "file": "src/charger.nsm",
-          "line": 34
+          "line": 37
         },
         "anchors": [
           "charger.vbatt_cap"
@@ -4584,7 +4610,7 @@
         "text": "C8, on the USB side.",
         "at": {
           "file": "src/charger.nsm",
-          "line": 32
+          "line": 35
         },
         "anchors": [
           "charger.vbus_cap"
@@ -4597,7 +4623,7 @@
         "text": "U17: the AT24C128C; `A0` and `A1` high and `A2` low (address 0x53), write protect low.",
         "at": {
           "file": "src/main.nsm",
-          "line": 190
+          "line": 204
         },
         "anchors": [
           "eeprom"
@@ -4610,7 +4636,7 @@
         "text": "J2, the east header: ground, PB11, PB10, PB2, PB1, PB0, PA7 and PA6.",
         "at": {
           "file": "src/main.nsm",
-          "line": 58
+          "line": 74
         },
         "anchors": [
           "header_east"
@@ -4623,7 +4649,7 @@
         "text": "J1, the west header: ground, SWDIO, SWCLK, NRST, PC14, PA2, PA3 and 3.3 V.",
         "at": {
           "file": "src/main.nsm",
-          "line": 56
+          "line": 72
         },
         "anchors": [
           "header_west"
@@ -4636,7 +4662,7 @@
         "text": "R9 and R10: 2.2 kohm on each line to 3.3 V.",
         "at": {
           "file": "src/main.nsm",
-          "line": 201
+          "line": 213
         },
         "anchors": [],
         "result": null
@@ -4647,7 +4673,7 @@
         "text": "D2 and R4, on PA5.",
         "at": {
           "file": "src/main.nsm",
-          "line": 169
+          "line": 183
         },
         "anchors": [
           "led1"
@@ -4660,7 +4686,7 @@
         "text": "D3 and R5, on PA4.",
         "at": {
           "file": "src/main.nsm",
-          "line": 173
+          "line": 187
         },
         "anchors": [
           "led2"
@@ -4673,7 +4699,7 @@
         "text": "U16, the STM32F030C8. Every pin that a header or a part uses is named here, so none moves.",
         "at": {
           "file": "src/main.nsm",
-          "line": 94
+          "line": 110
         },
         "anchors": [
           "mcu"
@@ -4686,7 +4712,7 @@
         "text": "An 8 MHz crystal with a load capacitor from each terminal to ground. Join `.xin` and `.xout` to the MCU's oscillator pins and `.gnd` to ground.",
         "at": {
           "file": "src/oscillator.nsm",
-          "line": 12
+          "line": 15
         },
         "anchors": [],
         "result": null
@@ -4697,7 +4723,7 @@
         "text": "The YXC X50328MSB2GI of ORBIT's schematic (LCSC C115962), 8 MHz, in the 5032 package. ORBIT writes only `8MHz`; the +/- 30 ppm is the part's, a row of the standard crystal catalog.",
         "at": {
           "file": "src/oscillator.nsm",
-          "line": 19
+          "line": 22
         },
         "anchors": [
           "oscillator.crystal"
@@ -4710,7 +4736,7 @@
         "text": "30 pF C0G on the input side (ORBIT's value).",
         "at": {
           "file": "src/oscillator.nsm",
-          "line": 21
+          "line": 24
         },
         "anchors": [
           "oscillator.load_in"
@@ -4723,7 +4749,7 @@
         "text": "30 pF C0G on the output side.",
         "at": {
           "file": "src/oscillator.nsm",
-          "line": 23
+          "line": 26
         },
         "anchors": [
           "oscillator.load_out"
@@ -4736,7 +4762,7 @@
         "text": "PWR1: the slide switch between the battery connector and the `+BATT` rail.",
         "at": {
           "file": "src/main.nsm",
-          "line": 82
+          "line": 98
         },
         "anchors": [
           "power_switch"
@@ -4749,7 +4775,7 @@
         "text": "SW1, RESET: pulls NRST to ground.",
         "at": {
           "file": "src/main.nsm",
-          "line": 118
+          "line": 132
         },
         "anchors": [
           "reset_button"
@@ -4762,7 +4788,7 @@
         "text": "C9, on NRST.",
         "at": {
           "file": "src/main.nsm",
-          "line": 120
+          "line": 134
         },
         "anchors": [
           "reset_cap"
@@ -4775,7 +4801,7 @@
         "text": "The mini USB B receptacle: the supply and the programming port.",
         "at": {
           "file": "src/main.nsm",
-          "line": 52
+          "line": 68
         },
         "anchors": [
           "usb"
@@ -4788,7 +4814,7 @@
         "text": "The USB to UART bridge. Join `.vbus` to the USB rail, `.dp` and `.dm` to the connector's data pins, and `.uart` to the MCU's UART with `~`, which crosses the lines.",
         "at": {
           "file": "src/usb_uart.nsm",
-          "line": 21
+          "line": 24
         },
         "anchors": [],
         "result": null
@@ -4799,7 +4825,7 @@
         "text": "U22: the CP2102-GMR (LCSC C6568).",
         "at": {
           "file": "src/usb_uart.nsm",
-          "line": 29
+          "line": 32
         },
         "anchors": [
           "usb_uart.ic"
@@ -4812,7 +4838,7 @@
         "text": "The chip's UART, `tx` and `rx` (its flow control is left open).",
         "at": {
           "file": "src/usb_uart.nsm",
-          "line": 26
+          "line": 29
         },
         "anchors": [
           "mcu",
@@ -4826,7 +4852,7 @@
         "text": "C24, on `VBUS`.",
         "at": {
           "file": "src/usb_uart.nsm",
-          "line": 37
+          "line": 40
         },
         "anchors": [
           "usb_uart.vbus_100n"
@@ -4839,7 +4865,7 @@
         "text": "C23, on `VBUS`.",
         "at": {
           "file": "src/usb_uart.nsm",
-          "line": 35
+          "line": 38
         },
         "anchors": [
           "usb_uart.vbus_1u"
@@ -4852,7 +4878,7 @@
         "text": "C21, on the chip's regulator output.",
         "at": {
           "file": "src/usb_uart.nsm",
-          "line": 33
+          "line": 36
         },
         "anchors": [
           "usb_uart.vdd_100n"
@@ -4865,7 +4891,7 @@
         "text": "C20, on the chip's regulator output.",
         "at": {
           "file": "src/usb_uart.nsm",
-          "line": 31
+          "line": 34
         },
         "anchors": [
           "usb_uart.vdd_bulk"
@@ -4878,7 +4904,7 @@
         "text": "SW2, USER: connects 3.3 V to a node that a 100 kohm resistor holds low; a 1 kohm resistor and a 100 nF capacitor take it to the MCU's pin.",
         "at": {
           "file": "src/main.nsm",
-          "line": 145
+          "line": 159
         },
         "anchors": [
           "user_button"
@@ -4891,7 +4917,7 @@
         "text": "C18.",
         "at": {
           "file": "src/main.nsm",
-          "line": 149
+          "line": 163
         },
         "anchors": [
           "user_node_cap"
@@ -4904,7 +4930,7 @@
         "text": "C19, on the MCU's pin.",
         "at": {
           "file": "src/main.nsm",
-          "line": 153
+          "line": 167
         },
         "anchors": [
           "user_pin_cap"
@@ -4917,7 +4943,7 @@
         "text": "R12.",
         "at": {
           "file": "src/main.nsm",
-          "line": 147
+          "line": 161
         },
         "anchors": [],
         "result": null
@@ -4928,7 +4954,7 @@
         "text": "R11.",
         "at": {
           "file": "src/main.nsm",
-          "line": 151
+          "line": 165
         },
         "anchors": [
           "user_series"
@@ -4941,7 +4967,7 @@
         "text": "The 3.3 V rail of the buck-boost regulator. ORBIT's schematic names it `+3.3V`; the window is a stated requirement (as for the RP2350A Minimal), and the regulator's divider derives the output, which the check compares with it.",
         "at": {
           "file": "src/main.nsm",
-          "line": 70
+          "line": 86
         },
         "anchors": [],
         "result": null
@@ -4952,7 +4978,7 @@
         "text": "C2, 4.7 uF, and C3 to C6, 100 nF, on the 3.3 V rail.",
         "at": {
           "file": "src/main.nsm",
-          "line": 101
+          "line": 117
         },
         "anchors": [
           "v3v3_bulk"
@@ -4965,7 +4991,7 @@
         "text": "The battery's rail behind the power switch, `+BATT`. The schematic names no cell, so no voltage is stated.",
         "at": {
           "file": "src/main.nsm",
-          "line": 66
+          "line": 82
         },
         "anchors": [],
         "result": null
@@ -4976,7 +5002,7 @@
         "text": "USB's VBUS, the only external supply. 5 V +/- 5% is USB's 4.75 V to 5.25 V.",
         "at": {
           "file": "src/main.nsm",
-          "line": 63
+          "line": 79
         },
         "anchors": [],
         "result": null
@@ -4987,7 +5013,7 @@
         "text": ".divider.vref == .ic.vref",
         "at": {
           "file": "src/buck_boost.nsm",
-          "line": 56
+          "line": 59
         },
         "anchors": [
           "buck_boost.ic"
@@ -5000,10 +5026,10 @@
         "text": ".vout.voltage == .divider.vout",
         "at": {
           "file": "src/buck_boost.nsm",
-          "line": 57
+          "line": 60
         },
         "anchors": [],
-        "result": "vout.voltage = 3.212V..3.391V"
+        "result": "vout.voltage = 3.21211V..3.39013V"
       },
       {
         "path": "charger",
@@ -5011,13 +5037,26 @@
         "text": ".ic.rprog == .rprog.resistance",
         "at": {
           "file": "src/charger.nsm",
-          "line": 45
+          "line": 48
         },
         "anchors": [
           "charger.ic",
           "charger.rprog"
         ],
-        "result": "ic.rprog = 1.98kΩ..2.02kΩ"
+        "result": "ic.rprog = 1.98kohm..2.02kohm"
+      },
+      {
+        "path": "charger.ic",
+        "kind": "relation",
+        "text": ".charge_current == 1000V / .rprog",
+        "at": {
+          "file": "src/mcp73831.nsm",
+          "line": 62
+        },
+        "anchors": [
+          "charger.ic"
+        ],
+        "result": "charge_current = 495.05mA..505.051mA"
       }
     ],
     "modules": [
@@ -5054,14 +5093,6 @@
           {
             "name": "fb",
             "net": "net-buck_boost.divider.rbottom.a"
-          },
-          {
-            "name": "supply.neg",
-            "net": "GND"
-          },
-          {
-            "name": "supply.pos",
-            "net": "+3.3V"
           },
           {
             "name": "top",

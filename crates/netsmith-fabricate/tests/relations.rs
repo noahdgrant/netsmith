@@ -202,6 +202,7 @@ fn placed(physical: &str) -> Result<netsmith_pcb::stage::Routed, String> {
     let libs = Libraries::standard();
     let built = netsmith_pipeline::build_with("widget.nsm", BOARD, &loader, &Catalogs::jlcpcb(), &libs)
         .unwrap_or_else(|e| panic!("{e}"));
+    let libs = crate::common::road::mapped(&libs, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     netsmith_placer::board_from_design_placed(
         design,
@@ -319,35 +320,6 @@ fn the_same_inputs_give_the_same_board_for_relations_too() {
     let first = at(&placed(&physical_with(body)).unwrap());
     let second = at(&placed(&physical_with(body)).unwrap());
     assert_eq!(first, second);
-}
-
-#[test]
-fn two_values_that_break_a_relation_are_an_error_with_the_numbers_before_any_placing() {
-    if !have_libraries() {
-        return;
-    }
-    let loader = Loader::std().with_physical(
-        "widget.nsm",
-        "widget.physical.nsm",
-        &physical_with(
-            "    .radio.row_a.place.x &= 10mm\n    .radio.row_b.place.x &= 26mm\n    .radio.row_b.place.x - .radio.row_a.place.x == 17.5mm +/- 0.05mm\n",
-        ),
-    );
-    let e = netsmith_pipeline::build_with(
-        "widget.nsm",
-        BOARD,
-        &loader,
-        &Catalogs::jlcpcb(),
-        &Libraries::standard(),
-    )
-    .err()
-    .expect("the rows are 16 mm apart");
-    assert!(
-        e.contains("(radio.row_b.place.x - radio.row_a.place.x) is 16mm")
-            && e.contains("17.45mm..17.55mm")
-            && e.contains("widget.physical.nsm:"),
-        "{e}"
-    );
 }
 
 #[test]

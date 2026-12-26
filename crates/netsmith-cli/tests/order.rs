@@ -91,7 +91,7 @@ fn an_order_reuses_the_package_a_plain_fab_made_and_says_how_many_stages_it_ran(
     fs::remove_file(root.join("src/led.lock.toml")).unwrap();
     fs::write(
         root.join("src/led.nsm"),
-        LED.replace("5V +/- 5%", "9V +/- 5%"),
+        netsmith_testkit::replaced(LED, "5V +/- 5%", "9V +/- 5%"),
     )
     .unwrap();
     let again = netsmith(&root, &["project", "order", "one"]);

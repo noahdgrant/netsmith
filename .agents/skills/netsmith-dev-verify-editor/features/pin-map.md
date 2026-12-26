@@ -1,5 +1,7 @@
 # Pin map (padlock and move write the pin file) and pick lock (read only)
 
+Not on the new road in 0.13.0: the pin spaces wait for issue 1913, and the recipes `pin-map`, `pin-lock` and `pin-budget` and the fixture `pin_map` were deleted (`git log` has them).
+
 ## How to get to it
 
 The schematic's inspector (`Details`, `.sinspector`). Select a part that pin requests ask for (`.status: .u.GPIO`, ADR 0101): its inspector has a **Pin map** section (`[data-testid="pin-map"]`, a `.pm-row` for each request, in the byte order of the requests' paths). The board's **Pick lock** section (ADR 0100) is above the parts list whatever is selected: its count says `current`, `not current`, `absent` or `unreadable` (`[data-testid="pick-lock-state"]`, `data-state`); it is folded when the lock is current and open otherwise. A source that does not build has no lock section (there is nothing to compare). The pick lock has no button: the editor never writes it. The pin map has a padlock and a **Move** button on each row (below). The server's side is `GET /api/board`: `parts[].pinRequests` and `lock` (`crates/netsmith-workspace/src/sidecars.rs`).

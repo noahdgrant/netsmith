@@ -14,13 +14,13 @@ Run `scripts/editor-verify doctor`, then `launch`, then the recipe named in each
 | Source: the cursor and scroll position of each file kept | `source-editor.md` | `source-position` | `two_boards` |
 | Source: a plain comment is not analysed again | `source-editor.md` | `comment-only` | `two_boards` |
 | Source: hover cards, breadcrumbs, history, outline, inline hints, tabs, folds, find, completion | `source-editor.md` | `source-editor` | `two_boards` |
-| Source: a part's card says which statement gave its package (a line of the board's `defaults`, a `?=`, a `&=`) and goes there; a `defaults` line that reaches nothing is a note | `source-editor.md` | `board-defaults` | `board_defaults` |
+| Source: a part's card says which statement gave its package (a line of the board's `defaults`, a `?=`, a `&=`) and goes there; a `defaults` line that reaches nothing is a note | `source-editor.md` | none: the spec cut `defaults` (page 04) | |
 | Schematic view and click-through | `schematic.md` | `schematic`, `big-schematic` | `two_boards`, `big` |
 | Schematic export: the toolbar's PDF and SVG links and the palette's "Export schematic as PDF" save what `view schematic` writes; a system's PDF | `schematic.md` | `schematic-export` | `two_boards` |
 | Schematic box of a part with a `tri_state` pin (the side it is on, the mark of an open one) | `schematic.md` | `tri-state` | `tri_state` |
-| Pin map of the selected part (pin, pad, function, lock, where it came from, the check's message for a request with no pin) and the pick lock's state and diff, read only; the lock file is watched | `pin-map.md` | `pin-map` | `pin_map` |
-| Pin budget of a host processor in the schematic's board summary (pins used and left, what each module uses, serial blocks left), read only | `pin-map.md` | `pin-budget` | `pin_map` |
-| Padlock and move of a pin request write the pin file's `lock`, `pin` and `source` lines only; refusals with the server's words | `pin-map.md` | `pin-lock` | `pin_map` |
+| Pin map of the selected part (pin, pad, function, lock, where it came from, the check's message for a request with no pin) and the pick lock's state and diff, read only; the lock file is watched | `pin-map.md` | none until issue 1913 | |
+| Pin budget of a host processor in the schematic's board summary (pins used and left, what each module uses, serial blocks left), read only | `pin-map.md` | none until issue 1913 | |
+| Padlock and move of a pin request write the pin file's `lock`, `pin` and `source` lines only; refusals with the server's words | `pin-map.md` | none until issue 1913 | |
 | Schematic layout file (server side): hints read and drawn, findings in the Problems list at the file and line, `GET`/`PUT /api/schematic-hints`, the watcher | `schematic-hints.md` | `schematic-hints` | `two_boards` |
 | Arranging the schematic by hand: drag on the grid with a ghost, Alt pins, Esc cancels, the anchor is inert, a refused drop is put back; arrows, `r`, `m`, Backspace; clear a module or the file; the layout file in the tree and in Source | `schematic-layout.md` | `layout-drag`, `layout-keys`, `layout-clear`; `schematic-sheet-drag` (a card of the overview dragged onto another: the sheet's `at`) | `two_boards`, `big` |
 | Schematic and the shared selection: go to anything lands on the module at a legible zoom with a ring, a net picked in the drawing, a flag followed, Esc clears everywhere | `schematic-integration.md` | `schematic-integration` | `schematic_bench` |
@@ -31,8 +31,8 @@ Run `scripts/editor-verify doctor`, then `launch`, then the recipe named in each
 | System view of an invented board: layers, ports tables, grouped wires, labels, selection | `system-view.md` | `system-view` | `system_view` |
 | System view: mates and ground groups | `system-view.md` | `system-mates` | `carrier_and_cards` |
 | Bill of materials | `bom.md` | `bom` | `two_boards` |
-| BOM dates, stale mark, Check parts against LCSC (fake endpoint) | `bom.md` | `refresh` | `catalog_refresh` |
-| BOM swap of an unresolved part: alternatives with their checks, Use this writes the source | `bom.md` | `bom-swap` | `swap` |
+| BOM dates, stale mark, Check parts against LCSC (fake endpoint) | `bom.md` | none until issue 1912 | |
+| BOM swap of an unresolved part: alternatives with their checks, Use this writes the source | `bom.md` | none: the old swap (the new one is `bom-swap-reset`) | |
 | BOM's _Not fitted_ lines: the DNP lines of parts tuned on the bench, with their range and no number | `bom.md` | `bom-not-fitted` | `not_fitted` |
 | PCB view | `pcb.md` | `pcb`, `four-layer`, `big-pcb` | `two_boards`, `four_layer`, `big` |
 | PCB canvas: select, hover, move, rotate, flip, lock, undo | `pcb.md` | `pcb-select`, `pcb-edit` | `outline_and_pours` |
@@ -67,13 +67,13 @@ Run `scripts/editor-verify doctor`, then `launch`, then the recipe named in each
 | One selection in every view, go to anything (Ctrl+P), command palette (Ctrl+Shift+P, Ctrl+K), keyboard cheat sheet (?) | `palette.md` | `palette` | `two_boards` |
 | Tables that fill the page and a help column in the margin: BOM, Compare, Build at 1920 px; folded and kept; absent without the margin | `bom.md` | `view-help` (and `compare`) | `two_boards` |
 | The keyboard and screen reader audit: landmarks, names, Tab order, layers closed topmost first, the focus given back | `layout.md` | `a11y` | `two_boards` |
-| Cancelling the analysis (status bar, Run again), a comparison (card, Escape), a build and a fab (card) | `cancel.md` | `cancel`, `cancel-jobs` | `big`, `two_boards` (`launch --git`) |
+| Cancelling the analysis (status bar, Run again), a comparison (card, Escape), a build and a fab (card) | `cancel.md` | `cancel-jobs` (the analysis's cancel waits for issue 1923) | `two_boards` (`launch --git`) |
 | Build panel (build, fab, downloads) | `build-panel.md` | `build` | `two_boards` |
 | Orders (list, run, summary, downloads) | `build-panel.md` | `order` | `two_boards` |
-| Problems: errors, warnings, notes | `source-editor.md` | `editor`, `big-problems` | `two_boards`, `big` |
+| Problems: errors, warnings, notes | `source-editor.md` | `editor` | `two_boards` |
 | Problems dock in every view, F8, the strip over a stale view, status bar, toasts | `problems-dock.md` | `problems-dock`, `broken-start` | `two_boards` |
-| Problems dock leftovers: the place of a row is a button (Tab, Enter), the picked row stays in view, grouping by stage in a fixed order, a count for each severity in the head and the status bar; notes grouped by cause (the default) with a count and a collapsible head | `problems-dock.md` | `problems-leftovers` | `warn_bench` |
-| The warning triangle everywhere (tree, tab, outline, status bar, dock, gutter, ruler): one drawing, the `--warning` colour in four themes, a name that says warning; the same for an error | `problems-dock.md` | `warning-marks` | `warn_bench` |
+| Problems dock leftovers: the place of a row is a button (Tab, Enter), the picked row stays in view, grouping by stage in a fixed order, a count for each severity in the head and the status bar; notes grouped by cause (the default) with a count and a collapsible head | `problems-dock.md` | none until a warning has its place (issue 1922) | |
+| The warning triangle everywhere (tree, tab, outline, status bar, dock, gutter, ruler): one drawing, the `--warning` colour in four themes, a name that says warning; the same for an error | `problems-dock.md` | none until a warning has its place (issue 1922) | |
 | The selection, the command registry and the dock together: Ctrl+J, F8, `!` in go to anything, the chip and the dock row agree | `integration.md` | `integration` | `two_boards` |
 | Shared hover: a BOM row, a chip, a card, a drawn part or net lights the same thing in the other views; Escape, leave, focus, touch | `hover.md` | `hover` | `two_boards` |
 | Motion: the glide, the fade, the pop, the dock, the toast in and out, a row's ease; reduced motion | `motion.md` | `motion` | `two_boards` |
@@ -97,7 +97,7 @@ When you add a feature, add a page here and a recipe, in the same change.
 
 `compare`, `compare-refs`, `compare-system-pcb`, `compare-kind-warnings`: `launch --git` first (a throwaway git repository over the `two_boards` project; see `compare.md`); `drive all` skips it in a session launched without.
 
-`problems-leftovers` and `warning-marks`: `launch --fixture warn_bench` first (an invented board with two guideline warnings; see `problems-dock.md`). `pcb-plane-more`: `launch --fixture four_layer`.
+`pcb-plane-more`: `launch --fixture four_layer`.
 
 `schematic-bus`: `launch --fixture bus_bench` first (an invented board: a UART between three modules and an SPI inside one; see `schematic-bus.md`).
 

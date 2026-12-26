@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # `~` joins two ports member by member, by name
+
+Replaced by [page 05](../spec/05-connections.md) of the spec.
 
 The owner decided on 2026-11-13 (issue #622, epic #638) that the members of two ports are joined in one statement, with a rename map for members whose names differ and a list of members left out, and that a member with no partner is an error at the line, naming the members and a near name where one exists. Large boards read like netlists: easyduino joined 37 header pins to module pins one line each. The first form built was `.headers ~ .module by name`. On review the owner chose plain `~` instead (same day, PR #677): `~` already pairs the members of two interfaces of one kind by name, and the join of two other ports is the same idea taken further, so a keyword would be a second spelling of a join (ADR 0001).
 

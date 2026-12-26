@@ -3,7 +3,7 @@
 //! refuses nothing; a project of this minor release, or that names none, gets no warning, and one
 //! that names none whose check fails is told it was made before the key.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board is the
+//! The board is the
 //! `led` example's port.
 
 use std::{
@@ -15,7 +15,7 @@ use std::{
 use netsmith_testkit::TempDir;
 use serde_json::Value;
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
 const MIGRATING: &str = "docs/MIGRATING.md";
 const THIS: &str = env!("CARGO_PKG_VERSION");
 /// What every warning of another release says, and nothing else does.
@@ -32,7 +32,7 @@ fn project(label: &str, release: &str, broken: bool) -> TempDir {
     )
     .unwrap();
     let source = if broken {
-        LED.replacen(".r1: Resistor", ".r1: Resistr", 1)
+        netsmith_testkit::replaced(LED, ".r1: Resistor", ".r1: Resistr")
     } else {
         LED.to_string()
     };
@@ -45,7 +45,6 @@ fn run(cwd: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
         .current_dir(cwd)
-        .env("NETSMITH_RESET", "1")
         .env("KICAD_CLI", "/nonexistent/kicad-cli")
         .env("NETSMITH_KICAD_SYMBOLS", netsmith_testkit::sample_symbols())
         .env(

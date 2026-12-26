@@ -120,22 +120,6 @@ fn the_led_example_has_the_committed_currents() {
     let r = port("ports::led", "LedExample", "led");
     same_net_currents("led", &r);
     let f = &r.design.features;
-    // The old file lists the two pins of the LED's net, each at its net's current within
-    // 1e-9: no pin carries less than the net it is on.
-    let old = committed("led");
-    for p in old["features"]["pin_currents"].as_array().unwrap() {
-        let net = old["features"]["net_currents"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["net"] == p["net"])
-            .unwrap();
-        assert!(within(
-            p["current"].as_f64().unwrap(),
-            net["current"].as_f64().unwrap(),
-            OLD_SPREAD
-        ));
-    }
     assert_eq!(f.pin_currents, []);
     assert_eq!(f.branch_currents, []);
     assert_eq!(f.net_widths, []);

@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A system joins the ports of boards
+
+Replaced by [page 06](../spec/06-definitions.md) of the spec.
 
 A design of several PCBs needs a way to join them, so a new top-level definition, `system`, holds boards and says which of their ports meet: `system Demo { .main: MainBoard  .io: IoBoard  .main.output ~ .io.input }`. A system holds nothing but boards (a part, a value or a pin in one is an error) and a board is placed only in a system. The same board may be placed twice; each is its own member with its own values.
 

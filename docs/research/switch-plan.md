@@ -622,7 +622,93 @@ This track is drafted on its own branch from the start (section 7). Owner questi
 - `cli.mjs` drops its `NETSMITH_RESET` field (E-recipes).
 - A recipe still on an old fixture fails the `recipes` job, which is the check that none is left.
 
----
+### 3.9 Shipped without in 0.13.0
+
+What the new road lacks, whose tests step 3 deleted. Each row names the deleted tests and the issue that brings them back. The old road's own tests stay on `legacy::` (3.2) and are not listed. A browser recipe is named by its file in `scripts/editor-verify-js/recipes`, and a recipe that keeps its other steps lists the steps it lost.
+
+| Feature | Deleted tests | Issue |
+|---|---|---|
+| A mounting hole's screw head (`.head_diameter`, ADR 0045 C3) | `netsmith-fabricate`: `screw_head.rs` (11); `kicad_drc.rs`: `both_checks_excuse_a_mounting_hole_in_its_own_screw_head_and_flag_another_part` | #1910 |
+| A hole's drill as `.diameter`, and `PlatedHole` (#89) | `netsmith-fabricate`: `hole_diameter.rs` (5) | #1910 |
+| `soft margin ... round` (#1310) | `netsmith-fabricate`: `soft_margin.rs` (8) | #1910 |
+| `keep ... between` (#1277) | `netsmith-fabricate`: `keep_apart.rs` (10) | #1910 |
+| A `Logo` drawing (#760) | `netsmith-fabricate`: `logo.rs` (7) | #1910 |
+| A part's STEP model in the physical file (`.model.file`, `.model.rz`, ADR 0108) | `netsmith-fabricate`: `step_model.rs` (5); `model_table.rs`: 5 tests | #1910 |
+| A part's and a board's routing margin (`.routing_margin`, #1313) | `netsmith-fabricate`: `routing_margin.rs` (4) | #1910 |
+| A part's underside keepout (`.underside_keepout`, #1335) | `netsmith-fabricate`: `underside_keepout.rs` (11) | #1906 |
+| A part's `layout { }` block (`near ... bridging ... within`, ADR 0030; `route NAME .pin length`, #1194) | `netsmith-fabricate`: `part_layout.rs` (5), `route_length.rs` (2) | #1911 |
+| A rail's least track width (`Rail.min_track`) | `netsmith-fabricate`: `kicad_drc.rs`: `a_rail_that_asks_for_a_wide_track_has_its_nets_routed_wide_and_passes_kicads_check` | #1911 |
+| A pin's own pour connection (`.pour_connection`, `.spoke_width`, #1276) | `netsmith-fabricate`: `kicad_drc.rs`: `a_pins_own_pour_connection_is_on_its_pads_in_the_board_file_and_the_fill` | #1911 |
+| A `Can` bus as a diff pair, its termination by the connector (#1193) | `netsmith-fabricate`: `can_bus.rs` (2) | #1911 |
+| Impedance targets (`TrackImpedance`, `PairImpedance`, #1007) | `netsmith-fabricate`: `impedance_target.rs`: 2 tests | #1911 |
+| A project's offers files (`offer_dirs`, ADR 0143) | `netsmith-fabricate`: `offer_files.rs` (8) | #1912 |
+| A part's own supply channel (`[supply.parts]`, #1475) | `netsmith-fabricate`: `part_channels.rs` (8) | #1912 |
+| A row's `assembly` column | `netsmith-fabricate`: `fab_no_part_number.rs`: `a_part_that_is_not_assembled_by_the_board_house_needs_no_number` | #1912 |
+| A row's stock and the stock note (#202), and the unresolved generic warning (#208) | `netsmith-fabricate`: `consigned.rs`: 2 tests | #1912 |
+| `fab`'s pin optimizer (`--pins`, ADR 0101) | `netsmith-fabricate`: `pin_swaps.rs`: 10 tests | #1913 |
+| The firmware pin map (`pins.h`, `pins.json`) | `netsmith-fabricate`: `pin_export.rs`: 7 tests | #1913 |
+| A board's pin file (`<stem>.pins.toml`, ADR 0101) and the guide's section _A pin by capability_ | `netsmith-fabricate`: `pins.rs`: `the_pin_file_in_the_guide_is_what_a_run_writes` (the guide's port, #1928, cut the section; the build's pin choice is kept in the lock) | #1913 |
+| An HDI process (no part provides `HdiFourLayer`, `HdiSixLayer` or `HdiEightLayer`) | `netsmith-fabricate`: `hdi.rs` (2) | #1914 |
+| An `alternate` part and `bom-alternates.csv` (#1415) | `netsmith-fabricate`: `alternates.rs` (3) | #1915 |
+| The pours of `examples/power_manifold_charger` (the port states none) | `netsmith-fabricate`: `kicad_load.rs`: `kicad_opens_the_board_of_power_manifold_charger` | #1916 |
+| A part's standoff (`.standoff`, #775) | `netsmith-fabricate`: `height.rs`: 5 tests; `height_unknown.rs`: 2 tests | #1910 |
+| A part's height growth (`.height_growth`) | `netsmith-fabricate`: `height_growth.rs` (7) | #1910 |
+| A polygon outline with rounded corners | `netsmith-fabricate`: `overhang.rs`: `a_plug_hanging_over_the_bottom_edge_of_a_polygon_with_rounded_corners_is_accepted` | #1910 |
+| The physical file's refusal of a keepout's empty or inner-layer height limit | `netsmith-fabricate`: `height.rs`: `a_limit_that_is_nothing_or_names_no_face_is_refused` | #1910 |
+| The build-time refusal of a relation that two fixed places break | `netsmith-fabricate`: `relations.rs`: `two_values_that_break_a_relation_are_an_error_with_the_numbers_before_any_placing` | #1910 |
+| The physical file's refusal of a negative part height (`.height &= -1mm`) | `netsmith-fabricate`: `height.rs`: the negative half of `a_height_that_is_not_one_positive_value_is_refused_with_its_name` (the range half stays, renamed `a_height_that_is_a_range_is_refused_with_its_name`) | #1910 |
+| A dependency's own `src::` imports (#68) | `netsmith-fabricate`: `dependencies.rs`: 2 tests | #1917 |
+| `fab`'s track drop guideline (#652) | `netsmith-fabricate`: `track_drop.rs`: 2 tests | #1918 |
+| `fab`'s environment check of a generic part's row (ADR 0099) | `netsmith-fabricate`: `fab_environment.rs` (3) | #1924 |
+| The old `panel` definition's own checks (the panel is the physical file's `.panel`, P2 4.6) | `netsmith-fabricate`: `panel.rs`: `the_panel_definition_is_checked_like_the_rest_of_the_language` | none: replaced (owner question 1) |
+| The pin spaces in the editor: the pin map, its lock and the pin budget | recipes `pin-map.mjs`, `pin-lock.mjs`, `pin-budget.mjs` (fixture `pin_map`) | #1913 |
+| A cancel the resolve hears | recipe `cancel.mjs` | #1923 |
+| The solver's note causes in the problems list | recipe `big-problems.mjs` | #1921 |
+| A polygon outline, and a part's STEP model in the physical file, in the editor | recipes `pcb-polygon.mjs`, `pcb-3d-model.mjs` | #1910 |
+| An HDI process's blind and buried vias in the editor | recipe `pcb-routes-blind.mjs` (fixture `hdi_vias`) | #1914 |
+| A project's offers files read again on a refresh | recipe `refresh.mjs` | #1912 |
+| A system's 3D scene in the editor, and a system's ports in a comparison and its PDF | recipe `pcb-3d-system.mjs`; the system steps of `compare-system-pcb.mjs` and `schematic-export.mjs` | #1920 |
+| A pin's own pour connection in the PCB summary | the pin step of `pcb-summary-refresh.mjs` | #1911 |
+| The schematic's power symbols of the model's rails, a chain's relation note, a part's scopes, the source order of the sheets, the outline's panel kind | `schematic.mjs`: the relation note and its steps; `big-schematic.mjs`: the VIN symbol and the source order; `schematic-rules.mjs`: the ground and supply symbols of the regulator and the connector, a decoupling capacitor within 25 mm, the output capacitor by the inductor, the modem's supply on one wire; `schematic-bus.mjs`: the supply's flag; `source-editor.mjs`: the card of a module instance; `panel.mjs`: the tree's row of the panel | #1922 |
+| A value printed as a range of one point (`4.7uH..4.7uH`) | `schematic-rules.mjs`: the spacing of such a value text | #1927 |
+| The place in the source of a check's or a guideline's warning (the new road's warning has no `at`) | recipes `warning-marks.mjs` (fixture `warn_bench`), `problems-leftovers.mjs` | #1922 |
+| The old swap (the new one is `bom-swap-reset.mjs`) | recipe `bom-swap.mjs` (fixture `swap`) | none |
+| Cut by the spec: a board's `defaults { }` block (page 04) | recipe `board-defaults.mjs` | none |
+| Cut by the spec: a not-fitted part's value as a range (page 08 4.3.5) | the range step of `bom-not-fitted.mjs` | none |
+| `alternate` parts and `bom-alternates.csv` | `netsmith-workspace/tests/alternates.rs` (all) | #1915 |
+| Price, stock and a date in a catalog row, the offers files, a line's channel and sku | `supply.rs` `a_provider_answer_wins_over_the_row_cells_and_the_cells_are_the_last_resort`; `editor.rs` `the_bom_reads_price_and_stock_from_the_projects_own_catalog_files_too`, `the_bom_dates_each_price_and_marks_the_old_ones_stale`, `the_check_runs_the_command_over_the_projects_catalogs_and_writes_only_checked_so_the_bom_is_unchanged`; `bom_channels.rs` (all) | #1912 |
+| The pin spaces: the pin map, its writes and the pin budget (B2) | `editor_pin_write.rs` (all); `editor_sidecars.rs`'s pin-map tests and `the_board_detail_has_the_pin_budget_of_its_host`; the pin functions half of an `editor_fields.rs` test | #1913 |
+| The pick lock's view in the editor (absent, current, stale, its diff) | `editor_sidecars.rs`'s pick-lock tests (the file is deleted) | #1908 |
+| Layout guidelines: `Rail.min_track`, a part's `layout` block, a pin's pour connection, a `DiffPair` | `guidelines.rs` `the_editor_shows_the_finding_as_a_warning_at_the_rail_and_an_error_if_the_project_says`, `the_editor_shows_no_warning_for_a_net_the_router_sized`; `editor_guidelines.rs` (all); `editor_compare.rs` `a_new_warning_and_a_resolved_one_are_compared_between_two_refs_each_by_its_severity`, `a_warning_of_the_files_on_disk_against_a_ref_and_the_notes_in_the_sentence`; `editor_fill.rs` `the_fill_names_the_pin_that_states_a_pads_connection`, `the_fill_says_a_relief_another_fill_of_its_net_joins`, `following_each_regulator_ground_warning_clears_it`; `editor_nets.rs` (all) | #1911 |
+| A system's own result: its ports, mates and rails in a comparison, its export | `editor_compare.rs` `a_system_whose_port_changed_says_what_it_was_and_what_it_is`, `a_renamed_net_is_not_a_mate_or_a_system_rail_that_changed`, `a_system_that_is_only_on_one_side_is_added_or_removed`; the system half of `editor.rs` `the_schematic_exports_as_the_command_line_writes_it` | #1920 |
+| The power model's findings and the old solver's notes and their causes | `power_issues.rs`'s three editor tests and the editor half of a fourth; `note_causes.rs`'s two editor tests; `editor.rs` `what_the_solver_left_alone_is_a_note_and_not_counted_as_a_warning`; `editor_feedback.rs` `a_note_is_the_solvers_or_the_design_stages_and_says_its_board_and_instance`; `unused.rs` `the_editor_lists_the_port_until_the_board_says_it_is_unused`; `environment.rs` `the_editor_lists_the_finding_as_a_warning_at_the_part_and_an_error_if_the_project_says` | #1921 |
+| What the editor shows of a board: a problem's stage and board, a part's scopes, the outline's `panel` kind, the place of a mistake in an unsaved physical file, the schematic's power symbols and a chain's relation note, a module's own sheet, the progress of each module | `editor_feedback.rs` `a_parse_error_is_syntax_and_names_no_board_and_a_checker_error_names_the_board_it_is_in`, `a_checker_error_written_inside_a_board_says_the_board`, `a_checker_error_in_a_board_a_system_places_is_named_as_the_systems_member`, `a_solver_error_says_its_board_and_a_system_members_is_named_as_the_summary_does` and `the_modules_are_told_from_the_first_and_in_order_and_not_one_message_each`; `editor_compare.rs` `a_file_that_does_not_build_on_disk_keeps_its_last_boards_marked_stale` and `a_rail_that_lost_headroom_says_from_what_to_what` (the ported example states no load to lose headroom against); `editor_hints.rs` `a_file_is_read_as_it_says_with_the_entries_that_match_nothing_as_findings_and_problems`; assertions in `editor.rs` and `schematic_invariants.rs` (#1922 lists them) | #1922 |
+| A cancel the resolve hears, and its count of parts chosen | `editor_cancel.rs` `a_cancel_asked_when_the_analysis_is_announced_reaches_it`, `a_cancel_during_a_long_solve_is_heard_before_the_solver_chooses_another_part`, `the_solver_reports_the_parts_it_has_chosen_with_the_total` | #1923 |
+| Cut by the spec: generic resistors and `series` (ADR 0047; page 08 4.3.5) | `generic_parts.rs` (all); `alternatives.rs` (all, the alternatives of an unresolved part); `supply.rs`'s generic tests and `fab_refuses_an_unresolved_part_by_name_and_orders_a_resolved_one` | none: MIGRATING |
+| Cut by the spec: names outside ASCII (page 01) | `editor_unicode.rs`'s three tests of such a name; the two that check no span panics stay | none |
+| Cut by the spec: a board's `defaults { }` block (page 04) | the board default of an `editor_fields.rs` test of where a package came from | none |
+| The old swap (the new one is `reset_swap.rs`) | `swap.rs` (all) | none |
+| A keepout a part carries in its own frame (a module's underside) | `crates/netsmith-cli/tests/module_underside.rs` | #1906 |
+| The manifest's `catalogs = [...]` list of single catalog files | `netsmith-tools/tests/project.rs`: `a_catalog_file_the_manifest_lists_but_is_missing_is_reported` | #1907 |
+| `board explain` and `board build --emit-solved`: the picks, the rows passed over and why, the members' ranges, a host's pin budget | `crates/netsmith-cli/tests/explain.rs`; three tests of `emit_solved.rs` | #1909 |
+| `project migrate-offers` and a hand pick by the LCSC number (the old road's files) | `netsmith-cli`: `migrate_offers.rs` (4); `hand_picks.rs`: `a_hand_pick_by_the_lcsc_number_stops_the_build_with_the_mpn_and_migrate_offers_rewrites_it` | #1912 |
+| `fab`'s track drop guideline (#652) | `netsmith-cli`: `track_drop.rs` (2) | #1918 |
+| `fab`'s pin optimizer and the firmware pin map | `netsmith-cli`: `pin_swaps.rs` (1), `pin_export.rs` (6) | #1913 |
+| A routed pair's skew and a length group the source states | `netsmith-cli`: `fab_pair_skew.rs` (2); `nets.rs`: `the_routed_pair_has_both_lengths_and_its_skew_within_the_target`, `a_length_group_the_source_states_is_lengthened_by_the_router_and_listed` | #1911 |
+| A rail's least track width (`Rail.min_track`) as a guideline finding | `netsmith-cli`: `guidelines.rs`: `the_command_line_warns_by_default_and_refuses_with_strict_or_the_manifest_key`, `fab_puts_the_finding_in_the_notes_for_the_person_ordering` | #1911 |
+| One current per net from its sources (`board nets --currents`, `track_current`, `via_current`, #1584) | `netsmith-cli`: `net_currents.rs` (5) | #1911 |
+| A part's STEP model in the physical file | `netsmith-cli`: `step_model.rs`: 5 tests; `portable.rs`: `fab_portable_gives_the_board_file_the_models_of_its_parts_inside_the_folder` | #1910 |
+| A polygon outline with rounded corners | `netsmith-cli`: `frame.rs`: `board3d_and_layout_check_say_the_place_of_a_part_in_the_notch_in_the_frame_asked_for` | #1910 |
+| A member board's own physical file in a system | `netsmith-cli`: `case_fit.rs`: `a_members_case_model_is_its_own_boards_and_not_the_systems` | #1910 |
+| The power model's findings and load switches (#187, #1269) | `netsmith-cli`: `power_issues.rs` (2), `load_switch.rs` (2) | #1921 |
+| Storage on a rail: hold-up, a load that bursts, the time a charge takes, back-feed with the input removed | `netsmith-cli`: `hold_up.rs` (3), `burst_load.rs` (4), `charge_time.rs` (3), `scenario.rs` (2) | #1926 |
+| A system's areas over a board (#1331) | `netsmith-cli`: `system_areas.rs` (4) | #1920 |
+| A hand pick's note naming the manufacturer and the place the source states it | `netsmith-cli`: `hand_picks.rs`: `the_note_of_a_hand_pick_names_the_manufacturer_and_its_own_place` | #1908 |
+| A polygon outline in the physical file (P2 question 7), as `import dxf` and `import case model` write it | `netsmith-tools`: `case_import.rs`: `the_imported_outline_and_cutouts_go_through_fab`; `dxf.rs`: `an_imported_l_goes_through_fab_with_its_edge_on_edge_cuts`, `an_outline_with_a_notch_from_a_window_goes_through_fab_with_its_edge_on_edge_cuts` | #1910 |
+| `fab`'s pin optimizer on the ports | `netsmith-tools`: `orbit.rs` and `rp2350_minimal.rs`: `board::the_optimizer_cannot_move_a_header_pad` | #1913 |
+| A pin's chosen function (`.function &= GPIO`, the `fn GPIO class` marker) | `netsmith-tools`: `rp2350_minimal.rs`: `board::the_four_adc_pins_all_choose_gpio_because_the_part_marks_it_a_class` | #1913 |
+| A system's own scene: its members in one 3D scene, mated at their seats, `fab`'s system `.glb` and the mated height check | `netsmith-cli`: `board3d.rs`: `render_draws_the_system_and_lights_a_part_of_a_member`, `the_editor_serves_the_system_scene_that_board3d_writes`, `the_system_is_written_as_glb_and_step_with_a_node_and_a_product_per_member`, `the_two_boards_are_mated_at_the_height_their_seats_give`, `fab_writes_the_system_scene_beside_its_boards_and_the_switches_leave_it_out`, `a_header_taller_than_the_mated_height_stops_fab_of_the_system` | #1920 |
+| `board pins`: the pin requests of a board, their moves and locks | `netsmith-cli`: `board_pins.rs` (7) | #1913 |
 
 ## 4. PR 2: the deletion
 

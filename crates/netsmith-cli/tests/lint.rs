@@ -7,17 +7,23 @@ use std::{fs, path::Path, process::Command};
 use netsmith_testkit::TempDir;
 use serde_json::Value;
 
-/// A board with one unused import and a board name against the guide.
+/// A board with one unused import and a module no board reaches. (The old road's second
+/// finding was a board name against the guide; the new language makes a name's case a rule of
+/// the language, page 02, and the linter's `naming` rule is cut.)
 const SOURCE: &str = r#"import std::parts::passive::{Resistor, Capacitor}
 import std::sources::Rail
 
-board pull_board {
+board PullBoard {
     .supply: Rail {
         .voltage &= 3.3V +/- 5%
         .pos.net &= "3V3"
     }
     .r: Resistor { .resistance &= 10kohm +/- 5% }
     .supply.pos ~> .r ~> .supply.neg
+}
+
+module Spare {
+    .r: Resistor
 }
 "#;
 
@@ -59,7 +65,7 @@ fn findings_are_warnings_and_strict_makes_them_errors() {
         "{err}"
     );
     assert!(
-        err.contains("warning: src/main.nsm:4:7: lint.naming: `pull_board` is a board"),
+        err.contains("warning: src/main.nsm:13:8: lint.unused_definition: the module `Spare` is never used"),
         "{err}"
     );
     assert!(err.contains("lint: 2 findings in 1 file"), "{err}");
@@ -95,8 +101,9 @@ fn the_manifest_turns_a_rule_off_and_makes_findings_errors() {
     let (code, _, err) = lint(&root, &[]);
     assert_eq!(code, 1, "{err}");
     assert!(!err.contains("lint.unused_import"), "{err}");
-    assert!(err.contains("error: src/main.nsm:4:7: lint.naming"), "{err}");
-    let clean = SOURCE.replace("board pull_board", "board PullBoard");
+    assert!(err.contains("error: src/main.nsm:13:8: lint.unused_definition"), "{err}");
+    let clean = SOURCE.replace("module Spare {\n    .r: Resistor\n}\n", "");
+    assert_ne!(clean, SOURCE);
     let root = project("lint-clean", "[lint]\noff = [\"unused_import\"]\nfindings = \"error\"\n", &clean);
     let (code, _, err) = lint(&root, &[]);
     assert_eq!(code, 0, "{err}");
@@ -108,11 +115,12 @@ fn a_rule_that_does_not_exist_and_a_source_that_does_not_check_cannot_run() {
     let root = project("lint-unknown", "[lint]\noff = [\"namign\"]\n", SOURCE);
     let (code, _, err) = lint(&root, &[]);
     assert_eq!(code, 2, "{err}");
-    assert!(err.contains("[lint] off names `namign`, which is not a rule"), "{err}");
+    // The new linter's words.
+    assert!(err.contains("[lint] off: `namign` names no rule of the linter"), "{err}");
     let root = project(
         "lint-broken",
         "",
-        &SOURCE.replace(".r: Resistor", ".r: Resistr"),
+        &SOURCE.replacen(".r: Resistor", ".r: Resistr", 1),
     );
     let (code, _, err) = lint(&root, &[]);
     assert_eq!(code, 2, "{err}");
@@ -130,7 +138,7 @@ fn the_linter_writes_nothing() {
     assert_eq!(fs::read_to_string(root.join("src/main.nsm")).unwrap(), SOURCE);
 }
 
-/// A board of the reset language (`docs/spec`) with one unused import.
+/// A board of the new language (`docs/spec`) with one unused import.
 const RESET_SOURCE: &str = r#"import std::sources::Rail
 import std::parts::passive::{Capacitor, Led, Resistor}
 import std::parts::connector::Header1x2
@@ -149,18 +157,18 @@ board Probe {
 #[test]
 fn reset_lints_the_new_language_and_refuses_a_cut_rule() {
     let root = project("lint-reset", "", RESET_SOURCE);
-    let (code, _, err) = lint(&root, &["--reset"]);
+    let (code, _, err) = lint(&root, &[]);
     assert_eq!(code, 0, "{err}");
     assert!(
         err.contains("warning: src/main.nsm:2:30: lint.unused_import: `Capacitor` is imported"),
         "{err}"
     );
     assert!(err.contains("lint: 1 finding in 1 file"), "{err}");
-    let (code, _, err) = lint(&root, &["--reset", "--strict", "src/main.nsm"]);
+    let (code, _, err) = lint(&root, &["--strict", "src/main.nsm"]);
     assert_eq!(code, 1, "{err}");
 
     let cut = project("lint-reset-cut", "[lint]\noff = [\"naming\"]\n", RESET_SOURCE);
-    let (code, _, err) = lint(&cut, &["--reset"]);
+    let (code, _, err) = lint(&cut, &[]);
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("rule of the language (page 02)"), "{err}");
 }

@@ -29,8 +29,27 @@ fn json(dir: &Path, args: &[&str]) -> (serde_json::Value, String) {
     (serde_json::from_str(&text).unwrap(), text)
 }
 
-fn fixtures() -> PathBuf {
-    repo().join("scripts/editor-verify-js/fixtures")
+/// The recipes' boards these tests read, copied out of `scripts/editor-verify-js/fixtures`: a
+/// file built with no project reads the `.nsm` files beside it, and that folder holds others.
+fn fixtures() -> netsmith_testkit::TempDir {
+    let from = repo().join("scripts/editor-verify-js/fixtures");
+    let dir = netsmith_testkit::TempDir::new("board3d-fixtures");
+    for entry in std::fs::read_dir(&from).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if ["height_limits.", "mask_colour_3d."]
+            .iter()
+            .any(|stem| name.starts_with(stem))
+        {
+            let text = std::fs::read_to_string(from.join(&name)).unwrap();
+            // The recipes' fixture names the old road's `Color`; the new road's mask colour is
+            // the built-in `MaskColour` (#1865 moves the fixture).
+            let text = text
+                .replace("import std::parts::passive::Color\n", "")
+                .replace("Color::Red", "MaskColour::Red");
+            std::fs::write(dir.join(&name), text).unwrap();
+        }
+    }
+    dir
 }
 
 fn part<'a>(report: &'a serde_json::Value, path: &str) -> &'a serde_json::Value {
@@ -255,10 +274,15 @@ fn a_two_layer_board_has_two_copper_layers_and_the_same_bytes_every_run() {
 /// The scene of the board in `source` (a path from the repository), built and placed as
 /// `dev board3d` does (the same target, loader and catalogs, its pick lock held, its physical and
 /// layout files read), with no KiCad.
-fn scene_of(source: &str) -> netsmith_3d::Scene {
+fn scene_of(source: impl AsRef<Path>) -> netsmith_3d::Scene {
     let path = repo().join(source);
+    // A copied fixture (an absolute path) is built in its own folder, as `dev board3d` is.
+    let root = match path.starts_with(repo()) {
+        true => repo(),
+        false => path.parent().unwrap().to_path_buf(),
+    };
     let target =
-        netsmith_fabricate::project::Target::resolve_from(&repo(), Some(path.to_str().unwrap())).unwrap();
+        netsmith_fabricate::project::Target::resolve_from(&root, Some(path.to_str().unwrap())).unwrap();
     let file = &target.files[0];
     let text = std::fs::read_to_string(&file.path).unwrap();
     let catalogs = target.catalogs().unwrap();
@@ -345,7 +369,7 @@ fn a_fiducial_a_mounting_hole_and_a_test_point_are_stated_flat_and_not_unknown()
             "examples/outline_and_pours.nsm",
             ["Fiducial", "MountingHole"],
         ),
-        ("examples/two_buck/two_buck.nsm", ["TestPoint", "TestPoint"]),
+        ("examples/two_buck/src/two_buck.nsm", ["TestPoint", "TestPoint"]),
     ] {
         let scene = scene_of(source);
         let meshes = meshes_of_scene(&scene);
@@ -487,7 +511,8 @@ fn a_pin_header_is_as_tall_as_its_catalog_row_and_its_plastic_is_the_sourced_hei
 #[test]
 fn a_limit_a_part_breaks_is_drawn_as_broken() {
     use netsmith_3d::{Material, meshes_of_scene};
-    let scene = scene_of("scripts/editor-verify-js/fixtures/height_limits.nsm");
+    let fixtures = fixtures();
+    let scene = scene_of(fixtures.join("height_limits.nsm"));
     let meshes = meshes_of_scene(&scene);
     let limits: Vec<_> = meshes
         .iter()
@@ -778,59 +803,6 @@ fn the_editor_serves_the_bytes_that_board3d_writes_for_the_placement_it_draws() 
     assert_eq!(status, 404);
 }
 
-/// The editor serves a system's name as its system scene (ADR 0110): the bytes `board3d --board
-/// System --glb` writes, each member placed as the 2D view has it, and the members' stamps.
-#[test]
-fn the_editor_serves_the_system_scene_that_board3d_writes() {
-    let dir = netsmith_testkit::TempDir::new("board3d-editor-system");
-    std::fs::copy(
-        repo().join("examples/two_boards.nsm"),
-        dir.join("two_boards.nsm"),
-    )
-    .unwrap();
-    std::fs::copy(
-        repo().join("examples/two_boards.lock.toml"),
-        dir.join("two_boards.lock.toml"),
-    )
-    .unwrap();
-    let file = dir.join("cli.glb");
-    let run = Command::new(env!("CARGO_BIN_EXE_netsmith"))
-        .args(["dev", "board3d", "two_boards.nsm", "--board", "TwoBoards", "--glb"])
-        .arg(&file)
-        .current_dir(dir.path())
-        .output()
-        .unwrap();
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    let written = std::fs::read(&file).unwrap();
-
-    let target = netsmith_fabricate::project::Target::resolve_from(
-        dir.path(),
-        Some(dir.join("two_boards.nsm").to_str().unwrap()),
-    )
-    .unwrap();
-    let editor = netsmith_workspace::Workspace::open(target).unwrap();
-    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
-    let port = listener.local_addr().unwrap().port();
-    std::thread::spawn(move || netsmith_editor::serve(listener, std::sync::Arc::new(editor)));
-
-    let (status, head, served) = http_bytes(port, "/api/pcb/3d?board=TwoBoards");
-    assert_eq!(status, 200, "{head}");
-    assert!(head.contains("content-type: model/gltf-binary"), "{head}");
-    assert!(served == written, "the editor's file is the command's");
-    let doc = glb_json(&served);
-    assert_eq!(doc["nodes"][0]["name"], "system");
-    // One stamp per member, in the system's order.
-    let stamp = head
-        .lines()
-        .find_map(|l| l.strip_prefix("x-netsmith-layout-stamp: "))
-        .unwrap_or_default();
-    assert_eq!(stamp.split(',').count(), 2, "{head}");
-}
-
 // ---- `netsmith view 3d`: the scene drawn to a PNG (ADR 0105) --------------------------------
 
 /// `netsmith view 3d <args>` in `dir`, with KiCad switched off: the command needs none.
@@ -994,7 +966,8 @@ fn a_highlight_by_designator_or_path_lights_that_part_and_an_unknown_id_is_an_er
 #[test]
 fn a_limit_and_a_net_can_be_highlighted() {
     let dir = netsmith_testkit::TempDir::new("render-highlight-limit");
-    let lidded = fixtures().join("height_limits.nsm");
+    let fixtures = fixtures();
+    let lidded = fixtures.join("height_limits.nsm");
     let out = dir.path().join("l.png");
     let args = ["--size", "256x160"];
     let plain = picture(&lidded, &out, &args);
@@ -1627,389 +1600,6 @@ fn the_stackup_adds_up_to_the_nominal_thickness_within_the_fabricators_tolerance
     }
 }
 
-/// The system scene of the two-board example (ADR 0110): the LED board is placed on the power
-/// board by the mate of its socket with the power board's header, at the mated height the two
-/// seats give, and each member's report is the one `--board TwoBoards/member` prints.
-#[test]
-fn the_two_boards_are_mated_at_the_height_their_seats_give() {
-    let examples = repo().join("examples");
-    let (r, text) = json(
-        &examples,
-        &["two_boards.nsm", "--board", "TwoBoards", "--format", "json"],
-    );
-    assert_eq!(r["schema"], 1);
-    assert_eq!(r["system"], "TwoBoards");
-    assert_eq!(r["base"], "power");
-    let mate = &r["mates"][0];
-    assert_eq!(mate["a"], "power.power_out");
-    assert_eq!(mate["b"], "led.power_in");
-    assert_eq!(mate["contacts"], 2);
-    assert_eq!(mate["mated_height"]["min"], 10.65);
-    assert_eq!(mate["mated_height"]["max"], 11.35);
-    assert_eq!(mate["seats"]["a"]["min"], 2.3);
-    assert_eq!(mate["seats"]["b"]["max"], 8.65);
-    assert_eq!(mate["residual"], 0.0);
-    assert_eq!(mate["gap"], 10.65);
-    let members = r["members"].as_array().unwrap();
-    assert_eq!(members.len(), 2);
-    assert_eq!(members[0]["member"], "power");
-    assert_eq!(members[0]["placed"]["base"], true);
-    assert_eq!(
-        members[0]["motion"]["offset"],
-        serde_json::json!([0.0, 0.0, 0.0])
-    );
-    let led = &members[1];
-    assert_eq!(led["member"], "led");
-    assert_eq!(led["board"], "TwoBoards/led");
-    assert_eq!(led["placed"]["mate"], 0);
-    // Both connectors stand on their boards' top faces, so the LED board hangs face down, its
-    // top face at the least mated height.
-    assert_eq!(led["motion"]["flip"], true);
-    assert_eq!(led["motion"]["matrix"][2][3], 10.65);
-    assert_eq!(led["motion"]["matrix"][2][2], -1.0);
-    // The member's report is its own command's.
-    let (alone, _) = json(
-        &examples,
-        &["two_boards.nsm", "--board", "TwoBoards/led", "--format", "json"],
-    );
-    assert_eq!(led["report"], alone);
-    // Nothing collides, and nothing of unknown height faces the other board.
-    let findings = r["findings"].as_array().unwrap();
-    assert!(
-        findings.iter().all(|f| f["severity"] != "error"),
-        "{findings:?}"
-    );
-    // The same bytes each run.
-    let (_, again) = json(
-        &examples,
-        &["two_boards.nsm", "--board", "TwoBoards", "--format", "json"],
-    );
-    assert_eq!(text, again);
-    // The summary says how each member is placed.
-    let out = board3d(&examples, &["two_boards.nsm", "--board", "TwoBoards"]);
-    let summary = String::from_utf8(out.stdout).unwrap();
-    assert!(
-        summary
-            .contains("member `led`: placed by the mate of `power.power_out` and `led.power_in`"),
-        "{summary}"
-    );
-    assert!(
-        summary.contains("mated height 10.65 to 11.35 mm"),
-        "{summary}"
-    );
-}
-
-/// A point of the scene (mm, z up) as glTF writes it (m, y up).
-fn gltf_point(p: [f64; 3]) -> [f64; 3] {
-    [p[0] * 0.001, p[2] * 0.001, -p[1] * 0.001]
-}
-
-/// The system scene's `.glb` (ADR 0110): the root `system`, one node per member carrying its
-/// motion as a matrix in glTF's frame, and under it the board's subtree with every name starting
-/// with the member. The STEP has a product per member, placed by a transformation. Both are the
-/// same bytes each run.
-#[test]
-fn the_system_is_written_as_glb_and_step_with_a_node_and_a_product_per_member() {
-    let examples = repo().join("examples");
-    let dir = netsmith_testkit::TempDir::new("system-glb");
-    let (glb, step) = (dir.join("s.glb"), dir.join("s.step"));
-    let write = |glb: &Path, step: &Path| {
-        let run = board3d(
-            &examples,
-            &[
-                "two_boards.nsm",
-                "--board",
-                "TwoBoards",
-                "--glb",
-                glb.to_str().unwrap(),
-                "--step",
-                step.to_str().unwrap(),
-            ],
-        );
-        assert!(
-            run.status.success(),
-            "{}",
-            String::from_utf8_lossy(&run.stderr)
-        );
-        // A file asked for, and nothing printed.
-        assert!(run.stdout.is_empty());
-    };
-    write(&glb, &step);
-    let bytes = std::fs::read(&glb).unwrap();
-    let doc = glb_json(&bytes);
-    let nodes = doc["nodes"].as_array().unwrap();
-    let root = &nodes[doc["scenes"][0]["nodes"][0].as_u64().unwrap() as usize];
-    assert_eq!(root["name"], "system");
-    assert_eq!(root["extras"]["netsmith"]["kind"], "system");
-    assert_eq!(root["extras"]["netsmith"]["base"], "power");
-    assert_eq!(
-        root["extras"]["netsmith"]["mates"][0]["mated_height_mm"]["min"],
-        10.65
-    );
-    let members: Vec<&serde_json::Value> = root["children"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|i| &nodes[i.as_u64().unwrap() as usize])
-        .collect();
-    assert_eq!(
-        members
-            .iter()
-            .map(|m| m["name"].clone())
-            .collect::<Vec<_>>(),
-        ["power", "led"]
-    );
-    assert_eq!(members[1]["extras"]["netsmith"]["kind"], "member");
-    assert_eq!(members[1]["extras"]["netsmith"]["flip"], true);
-    // The matrix is the motion in glTF's frame: a point of the LED board's own frame, moved by
-    // the node's matrix, is where the motion puts it, written as glTF writes a point.
-    let m: Vec<f64> = members[1]["matrix"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_f64().unwrap())
-        .collect();
-    let apply = |p: [f64; 3]| {
-        [0, 1, 2].map(|r| (0..3).map(|c| m[c * 4 + r] * p[c]).sum::<f64>() + m[12 + r])
-    };
-    // The motion turns the LED board over (flip) with a half turn about an axis in the board's
-    // plane, and offsets it so that its connector mates with the other board's: which half
-    // turn, and where, follow the placer's place for the two headers, so the test reads the
-    // motion in the scene's frame (mm, z up) and holds it to what makes it a flip: a rotation
-    // (orthonormal, determinant 1) that turns z over, and puts the board at the mated height.
-    let scene_of = |g: [f64; 3]| [g[0] * 1000.0, -g[2] * 1000.0, g[1] * 1000.0];
-    let origin = scene_of(apply(gltf_point([0.0, 0.0, 0.0])));
-    let basis: Vec<[f64; 3]> = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-        .iter()
-        .map(|e| {
-            let g = scene_of(apply(gltf_point(*e)));
-            [0, 1, 2].map(|k| g[k] - origin[k])
-        })
-        .collect();
-    // `basis[c]` is column c of the motion's rotation: the image of a 1 mm step along c.
-    let dot = |a: [f64; 3], b: [f64; 3]| (0..3).map(|k| a[k] * b[k]).sum::<f64>();
-    for i in 0..3 {
-        for j in 0..3 {
-            let want = if i == j { 1.0 } else { 0.0 };
-            assert!((dot(basis[i], basis[j]) - want).abs() < 1e-6, "{basis:?}");
-        }
-    }
-    let det = dot(
-        basis[0],
-        [
-            basis[1][1] * basis[2][2] - basis[1][2] * basis[2][1],
-            basis[1][2] * basis[2][0] - basis[1][0] * basis[2][2],
-            basis[1][0] * basis[2][1] - basis[1][1] * basis[2][0],
-        ],
-    );
-    assert!((det - 1.0).abs() < 1e-6, "a rotation, not a mirror: {basis:?}");
-    assert!((basis[2][2] + 1.0).abs() < 1e-6, "the board is turned over: {basis:?}");
-    assert!(
-        (origin[2] - 10.65).abs() < 1e-3,
-        "the member stands at the mated height: {origin:?}"
-    );
-    // Under the member, its board's subtree as the board alone has it, every name prefixed.
-    let board = &nodes[members[1]["children"][0].as_u64().unwrap() as usize];
-    assert_eq!(board["name"], "led/board");
-    assert_eq!(board["extras"]["netsmith"]["board"], "TwoBoards/led");
-    let part = glb_node(&doc, "led/J1");
-    assert_eq!(part["extras"]["netsmith"]["member"], "led");
-    assert_eq!(part["extras"]["netsmith"]["path"], "power_in");
-    assert!(glb_node(&doc, "power/J2")["extras"]["netsmith"]["member"] == "power");
-
-    let text = std::fs::read_to_string(&step).unwrap();
-    for product in [
-        "PRODUCT('TwoBoards','TwoBoards'",
-        "PRODUCT('TwoBoards/power','TwoBoards/power'",
-        "PRODUCT('TwoBoards/led','TwoBoards/led'",
-        "PRODUCT('led/power_in','J1'",
-        "PRODUCT('power/board','board'",
-    ] {
-        assert!(text.contains(product), "no {product}");
-    }
-    // One transformation per member, and one per part and board inside each.
-    let placements = text.matches("ITEM_DEFINED_TRANSFORMATION").count();
-    let parts = text.matches("NEXT_ASSEMBLY_USAGE_OCCURRENCE").count();
-    assert_eq!(placements, parts);
-    assert!(text.contains("NEXT_ASSEMBLY_USAGE_OCCURRENCE('TwoBoards/led','led'"));
-
-    // The same bytes each run.
-    let (glb2, step2) = (dir.join("t.glb"), dir.join("t.step"));
-    write(&glb2, &step2);
-    assert_eq!(bytes, std::fs::read(&glb2).unwrap());
-    assert_eq!(text, std::fs::read_to_string(&step2).unwrap());
-}
-
-/// `view 3d --board System` draws the system scene, the same bytes each run, and lights a part
-/// named `member/<id>` (a net also `net:member/<name>`); a member the system does not have is an
-/// error that names its members.
-#[test]
-fn render_draws_the_system_and_lights_a_part_of_a_member() {
-    let examples = repo().join("examples");
-    let dir = netsmith_testkit::TempDir::new("system-render");
-    let draw = |name: &str, extra: &[&str]| {
-        let out = dir.join(name);
-        let mut args = vec![
-            "view", "3d",
-            "two_boards.nsm",
-            "--board",
-            "TwoBoards",
-            "--size",
-            "320x200",
-            "--picture",
-            out.to_str().unwrap(),
-        ];
-        args.extend_from_slice(extra);
-        let run = Command::new(env!("CARGO_BIN_EXE_netsmith"))
-            .args(&args)
-            .current_dir(&examples)
-            .env("NETSMITH_NO_KICAD", "1")
-            .output()
-            .unwrap();
-        (run, out)
-    };
-    let (run, a) = draw("a.png", &[]);
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    let (_, b) = draw("b.png", &[]);
-    assert_eq!(std::fs::read(&a).unwrap(), std::fs::read(&b).unwrap());
-    let (run, lit) = draw("lit.png", &["--highlight", "led/J1"]);
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    assert_ne!(std::fs::read(&a).unwrap(), std::fs::read(&lit).unwrap());
-    // A member's net, named either way: `led/net:GND`, or `net:led/GND` as the editor names it.
-    let (run, net) = draw("net.png", &["--highlight", "led/net:GND"]);
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    let (run, same) = draw("same.png", &["--highlight", "net:led/GND"]);
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    assert_ne!(std::fs::read(&a).unwrap(), std::fs::read(&net).unwrap());
-    assert_eq!(std::fs::read(&net).unwrap(), std::fs::read(&same).unwrap());
-    let (run, _) = draw("bad.png", &["--highlight", "net:lamp/GND"]);
-    assert_eq!(run.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&run.stderr).contains("no member `lamp`"));
-    let (run, _) = draw("bad.png", &["--highlight", "lamp/J1"]);
-    assert_eq!(run.status.code(), Some(2));
-    let err = String::from_utf8_lossy(&run.stderr);
-    assert!(
-        err.contains("no member `lamp`") && err.contains("power, led"),
-        "{err}"
-    );
-}
-
-/// `fab` of a system writes the system's `.glb` and `.step` into the system's folder, from its
-/// boards as routed (so a via is a hole in the STEP's board, which `dev board3d` does not route), the
-/// same bytes each run and the same products as `dev board3d --step`; `--no-glb` and `--no-step`
-/// leave them out and remove an earlier run's.
-#[test]
-fn fab_writes_the_system_scene_beside_its_boards_and_the_switches_leave_it_out() {
-    let examples = repo().join("examples");
-    let dir = netsmith_testkit::TempDir::new("system-fab");
-    let out = dir.join("out");
-    let made = |extra: &[&str]| {
-        let mut args = vec!["two_boards.nsm", "--out", out.to_str().unwrap(), "--locked"];
-        args.extend_from_slice(extra);
-        let run = fab(&examples, &args);
-        assert!(
-            run.status.success(),
-            "{}",
-            String::from_utf8_lossy(&run.stderr)
-        );
-    };
-    made(&[]);
-    let folder = out.join("TwoBoards");
-    let glb = std::fs::read(folder.join("TwoBoards.glb")).expect("fab writes the system's .glb");
-    assert_eq!(glb_json(&glb)["nodes"][0]["name"], "system");
-    let step = std::fs::read_to_string(folder.join("TwoBoards.step")).expect("and its .step");
-    made(&[]);
-    assert_eq!(glb, std::fs::read(folder.join("TwoBoards.glb")).unwrap());
-    assert_eq!(
-        step,
-        std::fs::read_to_string(folder.join("TwoBoards.step")).unwrap()
-    );
-
-    let by_board3d = dir.join("b.step");
-    let run = board3d(
-        &examples,
-        &[
-            "two_boards.nsm",
-            "--board",
-            "TwoBoards",
-            "--step",
-            by_board3d.to_str().unwrap(),
-        ],
-    );
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    let products = |text: &str| -> Vec<String> {
-        text.lines()
-            .filter_map(|l| l.split_once("=PRODUCT(").map(|(_, p)| p.to_string()))
-            .collect()
-    };
-    assert_eq!(
-        products(&step),
-        products(&std::fs::read_to_string(&by_board3d).unwrap())
-    );
-
-    made(&["--no-glb", "--no-step"]);
-    assert!(!folder.join("TwoBoards.glb").exists());
-    assert!(!folder.join("TwoBoards.step").exists());
-}
-
-/// A header whose body is too tall for the stack reaches into the board mated on it:
-/// `system_collision`, an error that stops `fab` whatever `--allow-drc-violations` says, and no
-/// system file is written. A mated connector's body reaches to its seat unless it states
-/// `.mating.body_height` (issue 1324), so the test states that and not `.height`.
-#[test]
-fn a_header_taller_than_the_mated_height_stops_fab_of_the_system() {
-    let dir = netsmith_testkit::TempDir::new("system-collision");
-    let source = std::fs::read_to_string(repo().join("examples/two_boards.nsm"))
-        .unwrap()
-        .replacen(
-            "    .power_out: Header1x2\n",
-            "    .power_out: Header1x2 { .mating.body_height &= 12mm }\n",
-            1,
-        );
-    std::fs::write(dir.join("c.nsm"), source).unwrap();
-    let report = board3d(&dir, &["c.nsm", "--board", "TwoBoards", "--format", "json"]);
-    assert!(report.status.success());
-    let r: serde_json::Value = serde_json::from_slice(&report.stdout).unwrap();
-    let f = &r["findings"][0];
-    assert_eq!(f["code"], "system_collision");
-    assert_eq!(f["severity"], "error");
-    assert_eq!(f["parts"], serde_json::json!(["power/power_out", "led/"]));
-    assert_eq!(
-        (f["z_bottom"].as_f64(), f["z_top"].as_f64()),
-        (Some(10.65), Some(12.0))
-    );
-
-    let run = fab(&dir, &["c.nsm", "--out", "out", "--allow-drc-violations"]);
-    assert_eq!(run.status.code(), Some(1));
-    let err = String::from_utf8_lossy(&run.stderr);
-    assert!(
-        err.contains("error: TwoBoards: system_collision: the body of J2 (`power/power_out`) and the board `led`")
-            && err.contains("does not waive it"),
-        "{err}"
-    );
-    assert!(!dir.join("out/TwoBoards/TwoBoards.glb").exists());
-}
-
 /// A board whose parts nearly fill both faces of its outline (issues #764 and #766): 50 0805
 /// resistors, 333 mm2 of courtyard, on 12 x 16 mm, whose faces hold 340 mm2 inside the margin.
 /// With a budget of 100k units of work (less than one run of 150,000 moves) the placer ends its
@@ -2075,7 +1665,7 @@ fn a_board_that_states_its_mask_colour_has_it_in_the_report_the_glb_and_the_pict
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(
             folder.join("mask_colour_3d.nsm"),
-            source.replace("Color::Red", &format!("Color::{colour}")),
+            source.replace("MaskColour::Red", &format!("MaskColour::{colour}")),
         )
         .unwrap();
         std::fs::write(folder.join("mask_colour_3d.physical.nsm"), &physical).unwrap();

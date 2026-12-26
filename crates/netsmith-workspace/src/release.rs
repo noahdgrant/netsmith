@@ -141,7 +141,7 @@ impl Workspace {
         let text = fs::read_to_string(&source.path)
             .map_err(|e| ApiError::internal(format!("{}: {e}", source.name)))?;
         let loader = target.loader().map_err(ApiError::internal)?;
-        let libraries = target.libraries().map_err(ApiError::internal)?;
+        let mut libraries = target.libraries().map_err(ApiError::internal)?;
         // The stages `netsmith board fab` prints to stderr go to the page instead.
         let _reporting = Reporting::to(say);
         netsmith_catalog::picks::refuse(&source.path).map_err(ApiError::internal)?;
@@ -156,6 +156,18 @@ impl Workspace {
                 (Some(held), _) => held,
                 (None, _) => catalogs,
             };
+        // The parts are drawn from the package table, as `netsmith board fab` draws them: the
+        // boards are built once with no KiCad library to know which rows the mapping needs. A
+        // build that fails fails again in `fab`, which says why.
+        if let Ok(outcome) =
+            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, None)
+        {
+            libraries.mapping = netsmith_pipeline::reset::add_packages(
+                &libraries.mapping,
+                outcome.boards.iter().map(|b| &b.design),
+            )
+            .map_err(ApiError::internal)?;
+        }
         let made = fab_with_options(
             &source.name,
             &text,

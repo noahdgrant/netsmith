@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # Attributes on a definition say what Rust lists of std names said
+
+Replaced by [page 12](../spec/12-built-ins.md) of the spec.
 
 Issue #631, epic #638. Owner decisions of 2026-11-13: what only the standard library could do becomes declarative attributes that std then uses itself, `#[bank]`, `#[series(E24, E96)]` and `#[role(bias)]` on a member; then, after review of the built change, the three attributes for the tools below (with `#[kind]` in place of the proposed `#[class]`), the strictness, the design file's line and what a series makes for a project's own catalog. Meets the first test (std, the design file and users' parts change) and the third (it replaces ADR 0105's convention of a name).
 

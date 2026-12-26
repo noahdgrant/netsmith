@@ -1,7 +1,7 @@
 # enclosure_sensor
 
-An invented sensor board that goes in a small case (see `enclosure_sensor.nsm`,
-`enclosure_sensor.physical.nsm`, and `src/case.nsm`, the enclosure that the physical file names
+An invented sensor board that goes in a small case (see `src/enclosure_sensor.nsm`,
+`src/enclosure_sensor.physical.nsm`, and `src/case.physical.nsm`, the enclosure that the physical file names
 with `case SensorCase`, ADR 0132). It is not a design to build. It builds and fabs with no KiCad
 install: the symbols are drawn by netsmith (ADR 0097) and every footprint is a generator's or
 a file of `libs/`, listed in `kicad.toml`.
@@ -44,13 +44,13 @@ dimension was taken from a length on the page).
 
 - Pad shape: rectangles with square corners, as drawn. Mask and paste openings the size of the
   pads, with the board process's expansion. Pad 1 is the feed and pad 2 the other terminal,
-  as the table names them; the part in `enclosure_sensor.nsm` calls pad 2 `TRACE`.
+  as the table names them; the part in `src/enclosure_sensor.nsm` calls pad 2 `TRACE`.
 - The body outline on `F.Fab` is 6.00 x 2.00 (nominal L and W); the courtyard is the pads (7.00
   by 2.20) and 0.25 all round. No silkscreen, no 3D model.
 - Not in the footprint: the ground clearance. The datasheet mounts the antenna at the end of
   the board with a clear area (10 mm x 20 mm on the evaluation board, p.3) and a matching
   network of the board's own; that is the board's layout, so it is not drawn here and this
-  file does not enforce it. A board that is built must state it (`enclosure_sensor.physical.nsm`
+  file does not enforce it. A board that is built must state it (`src/enclosure_sensor.physical.nsm`
   does not).
 - Its pick-and-place rotation is unverified (the antenna is hand-soldered on this board).
 

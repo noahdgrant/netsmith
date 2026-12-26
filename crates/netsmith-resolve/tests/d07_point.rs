@@ -745,7 +745,7 @@ system Both {
     assert_near(fx.current(&at, ".b.power.neg"), 0.1);
 }
 
-/// Two boards whose two-contact headers mate, std-next's way: each contact is joined to a pin
+/// Two boards whose two-contact headers mate, std's way: each contact is joined to a pin
 /// with a row, whose `.current` (what its wires carry) is none by default, and which is rated
 /// by a check. The giver feeds its header through a fuse (a resistor), behind which is a rail
 /// that states no voltage; the taker loads its header's rail with a resistor.

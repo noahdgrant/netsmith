@@ -6,12 +6,13 @@ use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::fab;
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
+
+use crate::common::road::{self, Bench, RESISTOR_HEADER};
 use std::fs;
 
 /// Two resistors of a value that only the project's own row has, and the row has a
 /// manufacturer's number and a source but no `lcsc`.
-const ROWS: &str = "lcsc,mpn,resistance,max_power,package,library,source\n\
-    ,ZZR-1234,1.234kohm +/- 0.1%,100mW,0402,,https://example.invalid/zzr-1234\n";
+const ROWS: &str = "ZZR-1234,ZZR,1.234kohm +/- 0.1%,100mW,0402,,,,,https://example.invalid/zzr-1234,,\n";
 
 const FIRST_AND_SECOND: &str = r#"
 import std::parts::connector::Header1x2
@@ -67,19 +68,14 @@ board Invented {
 }
 "#;
 
-fn catalogs() -> Catalogs {
-    let mut c = Catalogs::jlcpcb();
-    netsmith_solve::migrate::add_to(&mut c, "resistor", "catalogs/resistor.csv", ROWS)
-        .unwrap();
-    c
-}
 
 fn run(source: &str, dir: &std::path::Path) -> Result<Vec<netsmith_fabricate::fab::Fabricated>, String> {
+    let bench = bench();
     fab(
-        "invented.nsm",
+        &bench.name,
         source,
         dir,
-        &catalogs(),
+        &Catalogs::jlcpcb(),
         &Libraries::standard(),
         None,
     )
@@ -167,33 +163,6 @@ fn a_part_inside_a_module_is_named_by_path_with_the_ways_the_module_allows() {
 }
 
 #[test]
-fn a_part_that_is_not_assembled_by_the_board_house_needs_no_number() {
-    if netsmith_kicad::skip_without_kicad_libraries() {
-        return;
-    }
-    // The row's own `assembly` column is the third way: the pick carries it.
-    let dir = TempDir::unused("fab-no-part-number-row");
-    let mut c = Catalogs::jlcpcb();
-    netsmith_solve::migrate::add_to(&mut c, 
-        "resistor",
-        "catalogs/resistor.csv",
-        "lcsc,mpn,resistance,max_power,package,library,assembly,source\n\
-         ,ZZR-1234,1.234kohm +/- 0.1%,100mW,0402,,hand,https://example.invalid/zzr-1234\n",
-    )
-    .unwrap();
-    let made = fab(
-        "invented.nsm",
-        FIRST_AND_SECOND,
-        &dir,
-        &c,
-        &Libraries::standard(),
-        None,
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
-    assert!(made[0].notes.contains("hand-solder: J1, R1, R2"));
-}
-
-#[test]
 fn the_module_way_the_message_names_gets_past_it() {
     if netsmith_kicad::skip_without_kicad_libraries() {
         return;
@@ -215,4 +184,9 @@ fn the_module_way_the_message_names_gets_past_it() {
     assert_ne!(source, IN_A_MODULE);
     let made = run(&source, &dir).unwrap_or_else(|e| panic!("{e}"));
     assert!(made[0].notes.contains("hand-solder: J1, R1, R2"));
+}
+
+/// A folder with the project's file of `resistor` rows ([`ROWS`]) beside the source.
+fn bench() -> Bench {
+    road::bench("no-part-number", "invented.nsm", &[("resistor", &format!("{RESISTOR_HEADER}\n{ROWS}"))])
 }

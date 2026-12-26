@@ -1,8 +1,10 @@
 ---
-status: proposed
+status: superseded by ADR-0156
 ---
 
 # `min` and `max` read the ends of a range
+
+Replaced by [page 11](../spec/11-functions.md) of the spec.
 
 Every `<=`, `>=` and `==` means "holds for every value in the ranges": `<=` passes when the greatest value of the left is at most the least value of the right. Some rules a part knows are of the other kind, "can hold for some value". A Zener across a rail conducts all the time when the rail's least voltage is above the Zener's greatest breakdown voltage, and that is an error; a rail that straddles the breakdown may conduct and is not refused. No `<=` says it, because it holds when `lo(bias) <= hi(zener_voltage)`.
 

@@ -3,7 +3,7 @@
 //! and nothing listening. The page here answers as the browser's does; the editor's own tests
 //! (`crates/netsmith-editor/tests/server.rs`) pin the routes, these pin the command.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board is the
+//! The board is the
 //! `led` example's port.
 
 use netsmith_testkit::TempDir;
@@ -23,7 +23,7 @@ use netsmith_editor::api::{
     ViewChange, ViewState,
 };
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
 const WAIT: Duration = Duration::from_secs(60);
 
 type Socket = tungstenite::WebSocket<TcpStream>;
@@ -124,7 +124,6 @@ fn view(port: u16, args: &[&str]) -> Child {
         .args(["view", "editor-3d"])
         .args(["--port", &port.to_string()])
         .args(args)
-        .env("NETSMITH_RESET", "1")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

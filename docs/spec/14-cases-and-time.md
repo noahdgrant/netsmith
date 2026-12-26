@@ -1,16 +1,14 @@
 # 14 Cases and time: scenarios, power-up order, corners
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What this page is
 
-Pages 01 to 13 judge one state of a board: every supply on, every value anywhere in its range, at DC. Three features of today's language look past that state, and each has its own statement and its own engine in Rust:
+Pages 01 to 13 judge one state of a board: every supply on, every value anywhere in its range, at DC. Three features of the language of netsmith 0.12 looked past that state, each with its own statement and its own engine in Rust:
 
 - **a scenario** (`scenario backup { remove .usb; source .cell; sense ... }`): a supply is taken away, and current flows backwards through body diodes;
 - **a power-up order** (`sequence { .core.vout; then 2ms; .io.vout }`): when each rail comes up;
 - **a named corner** (`.eol: Corner { .temperature &= 25degC; .life &= Life::End }`): the design judged again at one temperature and point of life.
 
-The reset keeps what they check and cuts their statements:
+The language keeps what they checked and cuts their statements:
 
 - **A scenario becomes a `case`:** a named state of the board, where some sources are off. The DC analysis runs again in it, and the checks are judged again.
 - **A power-up order becomes a check** over two questions about time, `up_at` and `time_at`, answered by the engine that stays in Rust.
@@ -73,7 +71,7 @@ interface Logic {
 }
 ```
 
-It fails in `backup` with the case's name, `in the case backup: Logger.mon.det settles at 594mV..1.162V, ...`, which is what today's `scenario` reports.
+It fails in `backup` with the case's name, `in the case backup: Logger.mon.det settles at 594mV..1.162V, ...`, which is what the old `scenario` reported.
 
 ## 4. Rules
 
@@ -119,22 +117,10 @@ It fails in `backup` with the case's name, `in the case backup: Logger.mon.det s
 
 ## 5. What is not here
 
-- **Power-down order, brown-out and the timing of a reset.** They are what `up_at` asks of a source going off, and need an engine that today's does not have.
-- **A transient's waveform** (inrush, ringing, a burst's droop). A burst and a hold-up stay std rules over ranges: a peak current, a charge and a capacitance (today's `HoldUp`, and the audit's decision 4).
+- **Power-down order, brown-out and the timing of a reset.** They are what `up_at` asks of a source going off, and need an engine that netsmith does not have yet.
+- **A transient's waveform** (inrush, ringing, a burst's droop). A burst and a hold-up stay std rules over ranges: a peak current, a charge and a capacitance (the old `HoldUp`, and the audit's decision 4).
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| `scenario backup { remove .usb; source .cell; sense .mon.det.line }` | `case backup { .usb.on &= false }` | A case is narrowings; what to judge is std's checks, not a `sense` list |
-| Two errors of the scenario engine, with their own wording | std's checks, judged again in each case | The rules are std's |
-| `.reverse: Reverse` with `ReversePath::BodyDiode` read by Rust by name | `reverse_drop:` and `reverse_max_current:` operands of the DC statement | The part states its physics once (page 07) |
-| `sequence { .core.vout; then 2ms; .io.vout; after .radio.en }` | A check over `up_at` and `time_at` | One construct for a rule |
-| `.enable_delay`, `.soft_start_time`, `.enable_threshold` and `.en` read by name | DC statement operands | |
-| `Corner` and `Life`, and every bound judged again at each corner | Ranges and curves; `.life` in `Environment`; the solver splits a range that is read twice | A narrowing never fails where the range holds |
-| `capacitance_at_end_of_life`, `esr_growth`, curve files over `temperature` | Members of std's `Capacitor`, and curves in the row (page 11) | |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21.
 

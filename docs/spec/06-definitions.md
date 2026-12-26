@@ -1,7 +1,5 @@
 # 06 Definitions: `part`, `interface`, `generic`, `module`, `board`, `system`
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What a definition is
 
 A definition is a named type made of members (page 02) and statements (pages 04 and 05). There are seven kinds:
@@ -179,20 +177,7 @@ A member a generic declares for its providers, and one of a part's `support` sec
 - **The members the tools read,** built into every part and pin. These are on page 12.
 - **`panel` and `enclosure`.** These are in the physical file, rebuilt later.
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| `generic`, `interface X provides G` allowed by the parser and refused by the guide | `generic`, provided by parts, modules, or (for values only) interfaces | The kind of a type says what a member of it is; the audit's merge is reversed |
-| A generic's pins are a table of kinds with no names or pads (`.signal passive required`) | Pins declared as members with a kind, `.signal: Pin passive` | A generic has no pin table |
-| 17 members every part has, built into `checker.rs` | 8 built-in members the tools read (page 12), and the std generic `Part` for the 3 std's checks read | The tools' names are the language's; placement goes to the physical file |
-| `.process` and `.environment` are read by their names | Found by their type | No name is read by its spelling |
-| From outside a module, only `&=` reaches inside | Relations and defaults reach any depth too (page 04) | |
-| A system's `~` "makes no net", and `.mating` is an exception to "only ports" | A system's `~` is a join; `Mating` is a port type a system may reach | One meaning of `~` |
-| `panel`, `enclosure` | Later, with the physical file | Not circuit |
-| A provider has its own one-row catalog | Order codes in the part (page 07) | The audit's question 7 |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21:
 

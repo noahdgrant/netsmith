@@ -1,3 +1,7 @@
+//! `examples/orbit/src/tps63802.nsm`, ported: its catalog row is its order table (page 07),
+//! with the row's source and its LCSC number and class (the example's `offers/lcsc.csv`), and
+//! it narrows the built-in `.package` (12) where today's declared it. The example's own doc follows.
+//!
 //! The TPS63802 buck-boost converter, Texas Instruments, in the 10-pin VSON-HR (DLA) package,
 //! 2 x 3 mm, order code TPS63802DLAR: the U15 of ORBIT, which makes the 3.3 V rail from the
 //! battery.
@@ -51,6 +55,7 @@ part Tps63802 {
     .vref: Voltage
     .vref &= 0.5V +/- 1%
 
-    .package: Package
-    catalog tps63802 by .mpn { .mpn, .package }
+    order (.mpn, .manufacturer, .package) {
+        "TPS63802DLAR" "Texas Instruments" "VSON-10(2x3)" source "https://jlcpcb.com/partdetail/C2845237 (JLCPCB parts library page read on 2026-11-10: Texas Instruments TPS63802DLAR; package VSON-10(2x3); library type Extended) ; LCSC https://www.lcsc.com/product-detail/C2845237.html (read on 2026-11-10: TPS63802DLAR; package VSON-10(2x3)) ; Texas Instruments. Orderable part TPS63802DLAR (VSON-HR (DLA), 10 pins, 3000 pieces tape and reel; TI SLVSEU9D, Packaging Information). The LCSC number is the one on ORBIT schematic U15. Price and stock not recorded. Pins: src/tps63802.nsm. (examples/orbit/catalogs/tps63802.csv, its row moved into the part)" lcsc "C2845237" extended
+    }
 }

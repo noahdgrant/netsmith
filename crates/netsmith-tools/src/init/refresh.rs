@@ -20,7 +20,8 @@ use netsmith_fabricate::project::Project;
 
 use super::{
     AGENTS, AGENTS_TEXT, CLAUDE, CLAUDE_TEXT, GUIDE, GUIDE_CHAPTERS, GUIDE_CHAPTERS_DIR,
-    GUIDE_TEXT, SKILLS, SKILLS_DIR, SKILLS_LINK, link_skills, symlink_dir,
+    GUIDE_TEXT, SKILLS, SKILLS_DIR, SKILLS_LINK, SPEC_PAGES, SPEC_PAGES_DIR, guide_files,
+    link_skills, symlink_dir,
 };
 
 /// The record of what netsmith wrote: a line `<sha256>  <path>` for each file, as
@@ -48,8 +49,8 @@ fn managed(dir: &Path) -> Vec<Managed> {
         file(AGENTS.to_string(), AGENTS_TEXT, true),
         file(GUIDE.to_string(), GUIDE_TEXT, true),
     ];
-    for (name, text) in GUIDE_CHAPTERS {
-        all.push(file(format!("{GUIDE_CHAPTERS_DIR}/{name}"), text, true));
+    for (path, text) in guide_files() {
+        all.push(file(path, text, true));
     }
     for (skill, text) in SKILLS {
         all.push(file(format!("{SKILLS_DIR}/{skill}/SKILL.md"), text, true));
@@ -269,6 +270,13 @@ fn dropped(root: &Path) -> String {
         v.sort();
         v
     };
+    for n in names(SPEC_PAGES_DIR) {
+        if n.ends_with(".md") && !SPEC_PAGES.iter().any(|(p, _)| *p == n) {
+            out.push_str(&format!(
+                "note: {SPEC_PAGES_DIR}/{n} is not a page of this spec any more; remove it if you did not write it\n"
+            ));
+        }
+    }
     for n in names(GUIDE_CHAPTERS_DIR) {
         if n.ends_with(".md") && !known_chapter(&n) {
             out.push_str(&format!(

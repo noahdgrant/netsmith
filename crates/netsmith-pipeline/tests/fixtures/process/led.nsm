@@ -1,5 +1,5 @@
-//! The ported `examples/led.nsm` (`crates/netsmith-realize/tests/fixtures/ports/led.nsm`) on
-//! JLCPCB's two-layer process of the new std (`std-next/mfg/jlcpcb.nsm`), which it states as P9
+//! The ported `examples/led.nsm` on
+//! JLCPCB's two-layer process of the new std (`std/mfg/jlcpcb.nsm`), which it states as P9
 //! says: `.process: TwoLayer`.
 
 import std::sources::Rail

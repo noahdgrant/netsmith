@@ -91,11 +91,13 @@ fn init_makes_the_project_files_and_says_what_to_run() {
     ]
     .map(String::from)
     .into();
-    // The guide's chapters, a file each (issue #615).
-    let chapters = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/language");
-    expected.extend(fs::read_dir(chapters).unwrap().map(|e| {
-        format!("docs/netsmith/language/{}", e.unwrap().file_name().to_string_lossy())
-    }));
+    // The guide's chapters and the spec's pages, a file each (issue #615).
+    expected.extend(
+        netsmith_testkit::guide_chapters()
+            .into_iter()
+            .chain(netsmith_testkit::spec_pages())
+            .map(|(path, _)| path.replacen("docs/", "docs/netsmith/", 1)),
+    );
     // `.claude/skills` is a link, so the walk finds the skills a second time through it.
     expected.extend(
         expected
@@ -301,10 +303,13 @@ fn init_writes_the_agent_guidance_and_the_project_agrees_with_the_repository() {
         read(&root, "docs/netsmith/LANGUAGE.md"),
         repo_file("docs/LANGUAGE.md")
     );
-    // The index links `language/NN-topic.md`: the chapters are beside it, as in the repository.
+    // The index links `spec/NN-topic.md` and `language/NN-topic.md`: the spec's pages and the
+    // guide's chapters are beside it, as in the repository.
     let chapters = netsmith_testkit::guide_chapters();
-    assert!(chapters.len() >= 10);
-    for (path, text) in chapters {
+    assert!(chapters.len() >= 5);
+    let pages = netsmith_testkit::spec_pages();
+    assert!(pages.len() >= 10);
+    for (path, text) in chapters.into_iter().chain(pages) {
         assert_eq!(read(&root, &path.replacen("docs/", "docs/netsmith/", 1)), text);
     }
     let agents = read(&root, "AGENTS.md");
@@ -464,15 +469,17 @@ fn refresh_writes_what_is_missing() {
     let root = scaffold("refresh-missing");
     fs::remove_file(root.join("CLAUDE.md")).unwrap();
     fs::remove_file(root.join(".agents/skills/netsmith-use-layout/SKILL.md")).unwrap();
-    fs::remove_file(root.join("docs/netsmith/language/02-quick-start.md")).unwrap();
+    fs::remove_file(root.join("docs/netsmith/language/02-tutorial.md")).unwrap();
+    fs::remove_file(root.join("docs/netsmith/spec/01-values.md")).unwrap();
     let said = refresh(&root).unwrap();
     assert_eq!(read(&root, "CLAUDE.md"), "@AGENTS.md\n");
     assert!(root.join(".agents/skills/netsmith-use-layout/SKILL.md").is_file());
-    assert!(root.join("docs/netsmith/language/02-quick-start.md").is_file());
+    assert!(root.join("docs/netsmith/language/02-tutorial.md").is_file());
+    assert!(root.join("docs/netsmith/spec/01-values.md").is_file());
     assert!(
         said.contains("created CLAUDE.md")
             && said.contains("created .agents/skills/netsmith-use-layout/SKILL.md")
-            && said.contains("3 created, 0 updated, 0 left alone"),
+            && said.contains("4 created, 0 updated, 0 left alone"),
         "{said}"
     );
 }
@@ -565,11 +572,13 @@ fn refresh_leaves_an_edited_file_alone_and_shows_the_difference() {
 fn refresh_names_a_chapter_or_skill_this_netsmith_no_longer_has() {
     let root = scaffold("refresh-dropped");
     write(&root, "docs/netsmith/language/99-gone.md", "old\n");
+    write(&root, "docs/netsmith/spec/99-gone.md", "old\n");
     write(&root, ".agents/skills/netsmith-gone/SKILL.md", "old\n");
     write(&root, ".agents/skills/my-own/SKILL.md", "mine\n");
     let said = refresh(&root).unwrap();
     assert!(
         said.contains("docs/netsmith/language/99-gone.md is not a chapter")
+            && said.contains("docs/netsmith/spec/99-gone.md is not a page of this spec")
             && said.contains(".agents/skills/netsmith-gone is not a netsmith skill")
             && !said.contains("my-own"),
         "{said}"
@@ -655,13 +664,25 @@ fn the_scaffolded_project_passes_fab() {
     };
     let root = scaffold("fabme");
     let target = Target::resolve_from(&root, None).unwrap();
+    let text = fs::read_to_string(&target.files[0].path).unwrap();
+    let loader = target.loader().unwrap();
+    // The parts are mapped as `board fab` maps them (`reset::add_packages`).
+    let mut libraries = netsmith_pipeline::Libraries::standard();
+    let outcome =
+        netsmith_pipeline::outcome_with(&target.files[0].name, &text, &loader, &Catalogs::jlcpcb(), None)
+            .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)));
+    libraries.mapping = netsmith_pipeline::reset::add_packages(
+        &libraries.mapping,
+        outcome.boards.iter().map(|b| &b.design),
+    )
+    .unwrap();
     let made = fab_with(
         &target.files[0].name,
-        &fs::read_to_string(&target.files[0].path).unwrap(),
-        &target.loader().unwrap(),
+        &text,
+        &loader,
         &target.fab_out,
         &Catalogs::jlcpcb(),
-        &netsmith_pipeline::Libraries::standard(),
+        &libraries,
         Some(&kicad),
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -842,10 +863,8 @@ fn a_name_the_imported_file_lacks_is_an_error_naming_both() {
     let main = read(&root, "src/main.nsm").replace("status::StatusIndicator", "status::Nothing");
     write(&root, "src/main.nsm", &main);
     let e = build_project(&root).err().expect("the build should fail");
-    assert!(
-        e.contains("module `src::parts::status` has no definition `Nothing`"),
-        "{e}"
-    );
+    // The new checker's words (13-unknown-name).
+    assert!(e.contains("`src::parts::status` has no `Nothing`"), "{e}");
     assert!(
         e.contains("src/main.nsm"),
         "diagnostics name the file under the root: {e}"
@@ -858,7 +877,8 @@ fn an_import_of_a_file_that_is_not_there_names_the_module() {
     let main = read(&root, "src/main.nsm").replace("src::parts::status", "src::parts::light");
     write(&root, "src/main.nsm", &main);
     let e = build_project(&root).err().expect("the build should fail");
-    assert!(e.contains("unknown module `src::parts::light`"), "{e}");
+    // The new checker's words (13-unknown-module).
+    assert!(e.contains("there is no module `src::parts::light`"), "{e}");
 }
 
 #[test]
@@ -962,58 +982,44 @@ fn the_editor_lists_the_boards_of_a_projects_system() {
 
 // ---- a project's own catalogs (ADR 0022) ---------------------------------------------
 
-/// An invented regulator with a part number as its key, as a project module. Not a real
+/// An invented regulator whose rows are a family of the project, as a project module. Not a real
 /// part; the catalog file below is invented too.
-const ZZ9: &str = r#"import std::sources::Rail
+const ZZ9: &str = r#"import std::parts::regulator::LdoIc
 
-/// An invented fixed-output regulator, picked by its part number.
-part Zz9 {
-    .vin:  Rail
-    .vout: Rail
-    .vin.neg ~ .vout.neg
-
-    .dropout:     Voltage
-    .max_current: Current
-    .vin.voltage >= .vout.voltage + .dropout
-    .vin.current == -.vout.current
-    -.vout.current <= .max_current
-
+/// An invented fixed-output regulator, picked from the project's own family.
+part Zz9 provides LdoIc {
     pins "SOT-23-5" {
-        .vin.pos       power       "IN"     "1"
-        .vin.neg       power       "GND"    "2"
-        .en            input       "EN"     "3"
-        .nc            no_connect  "NC"     "4"
-        .vout.pos      power       "OUT"    "5"
+        .vin.pos  power      "IN"  "1"
+        .vin.neg  power      "GND" "2"
+        .en       input      "EN"  "3"
+        .nc       no_connect "NC"  "4"
+        .vout.pos power      "OUT" "5"
     }
 
-    .package: Package
-    catalog zz9 by .mpn { .mpn, .vout.voltage, .dropout, .max_current, .package }
+    order (.mpn, .manufacturer, .package, .vout.voltage, .dropout, .max_current, .max_power)
+        from "zz9"
 }
 "#;
 
 const ZZ9_BOARD: &str = r#"import std::sources::Rail
+import std::parts::passive::Resistor
 import src::ics::Zz9
 
 board Zz9Board {
-    .input: Rail {
-        .voltage &= 5V +/- 5%
-        .pos.net &= "VIN"
-        .neg.net &= "GND"
-    }
+    .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN" }
     .u: Zz9 { .mpn &= "ZZ9-33-S" }
-    .output: Rail {
-        .pos.net &= "3V3"
-        .neg.net &= "GND"
-        .current &= 0mA..50mA
-    }
+    .output: Rail { .pos.net &= "3V3" }
     .input ~ .u.vin
     .u.vout ~ .output
     .u.en ~ .u.vin.pos
+    // A load on the output, picked from std's resistors beside the project's family.
+    .load: Resistor { .resistance &= 10kohm +/- 1% }
+    .output.pos ~> .load ~> .output.neg
 }
 "#;
 
-const ZZ9_CSV: &str = "mpn,package,vout.voltage,dropout,max_current,price,stock,date,source\n\
-ZZ9-33-S,SOT-23-5,3.3V +/- 2%,0.3V,0.5A,0.10,1000,2026-10-31,https://example.invalid/zz9-33-s.pdf\n";
+const ZZ9_CSV: &str = "mpn,manufacturer,package,vout.voltage,dropout,max_current,max_power,source\n\
+ZZ9-33-S,Acme,SOT-23-5,3.3V +/- 2%,0.3V,0.5A,0.5W,https://example.invalid/zz9-33-s.pdf\n";
 
 /// A project whose `netsmith.toml` has the `manifest_lines` (about its catalogs), with the
 /// regulator module and board, and `catalogs/zz9.csv`.
@@ -1030,25 +1036,14 @@ fn catalog_project(name: &str, manifest_lines: &str, csv: &str) -> TempDir {
     root
 }
 
-fn picks(root: &Path) -> Vec<(String, Option<String>)> {
-    let target = Target::resolve_from(root, None).unwrap();
-    let text = fs::read_to_string(&target.files[0].path).unwrap();
-    let checked = netsmith_check::check(&target.files[0].name, &text, &target.loader().unwrap());
-    assert!(checked.is_ok(), "{}", checked.render());
-    let solution = netsmith_solve::solve(&checked.boards[0], &target.catalogs().unwrap());
-    assert!(
-        solution.diagnostics.is_empty(),
-        "{:?}",
-        solution
-            .diagnostics
-            .iter()
-            .map(|d| d.message.clone())
-            .collect::<Vec<_>>()
-    );
-    solution
+/// The board's picks, as the build's lock records them: each part's path and part number.
+fn picks(root: &Path) -> Vec<(String, String)> {
+    let outcome = common::reset::built(&root.join("src/main.nsm")).unwrap_or_else(|e| panic!("{e}"));
+    let lock = outcome.reset_lock.expect("the build gives its lock");
+    lock.boards["Zz9Board"]
         .picks
         .iter()
-        .map(|p| (p.candidate.clone(), p.mpn.clone()))
+        .map(|(path, pick)| (path.clone(), pick.mpn.clone()))
         .collect()
 }
 
@@ -1056,89 +1051,21 @@ fn picks(root: &Path) -> Vec<(String, Option<String>)> {
 fn a_board_uses_an_ic_that_only_the_projects_catalog_file_has() {
     // The manifest says nothing: `catalogs/*.csv` is read.
     let root = catalog_project("own-ic", "", ZZ9_CSV);
-    assert_eq!(
-        picks(&root),
-        [("ZZ9-33-S".to_string(), Some("ZZ9-33-S".to_string()))]
+    let picks = picks(&root);
+    assert!(
+        picks.contains(&("u".to_string(), "ZZ9-33-S".to_string())),
+        "{picks:?}"
     );
-    // The standard catalogs are still there beside it.
-    let catalogs = Target::resolve_from(&root, None)
-        .unwrap()
-        .catalogs()
-        .unwrap();
-    assert!(catalogs.contains("resistor") && catalogs.contains("zz9"));
+    // The standard catalogs are still there beside it: the load is std's resistor.
+    assert!(picks.iter().any(|(path, _)| path == "load"), "{picks:?}");
 }
 
 #[test]
 fn with_no_folder_and_no_listing_the_catalog_does_not_exist() {
     let root = catalog_project("unlisted", "catalog_dirs = []", ZZ9_CSV);
-    let target = Target::resolve_from(&root, None).unwrap();
-    assert!(!target.catalogs().unwrap().contains("zz9"));
-}
-
-/// Who assembles each part of the LED example (a resistor, an LED and a header) when it is
-/// built the way the editor and `compare` build it, in a project with `manifest_line`.
-fn assembled_by(name: &str, manifest_line: &str) -> Vec<(String, String)> {
-    let root = dir(name);
-    write(
-        &root,
-        "netsmith.toml",
-        &format!("[project]\nname = \"asm\"\n{manifest_line}\n"),
-    );
-    write(&root, "src/main.nsm", LED);
-    let target = Target::resolve_from(&root, None).unwrap();
-    let text = fs::read_to_string(&target.files[0].path).unwrap();
-    let outcome = netsmith_pipeline::outcome_with(
-        &target.files[0].name,
-        &text,
-        &target.loader().unwrap(),
-        &target.catalogs().unwrap(),
-        None,
-    )
-    .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)));
-    outcome.boards[0]
-        .sourcing
-        .iter()
-        .map(|s| (s.refdes.clone(), s.assembly.word().to_string()))
-        .collect()
-}
-
-#[test]
-fn the_manifest_default_assembly_reaches_the_build() {
-    let pairs = |v: &[(&str, &str)]| -> Vec<(String, String)> {
-        v.iter()
-            .map(|(a, b)| (a.to_string(), b.to_string()))
-            .collect()
-    };
-    // Today's rule: the header is through hole, so it is soldered by hand.
-    assert_eq!(
-        assembled_by("asm-none", ""),
-        pairs(&[("D1", "fab"), ("J1", "hand"), ("R1", "fab")])
-    );
-    assert_eq!(
-        assembled_by("asm-fab", "assembly = \"fab\""),
-        pairs(&[("D1", "fab"), ("J1", "fab"), ("R1", "fab")])
-    );
-    assert_eq!(
-        assembled_by("asm-hand", "assembly = \"hand\""),
-        pairs(&[("D1", "hand"), ("J1", "hand"), ("R1", "hand")])
-    );
-}
-
-#[test]
-fn a_catalog_file_the_manifest_lists_but_is_missing_is_reported() {
-    let root = catalog_project(
-        "own-missing",
-        "catalogs = [\"catalogs/nope.csv\"]\ncatalog_dirs = []",
-        ZZ9_CSV,
-    );
-    let e = Target::resolve_from(&root, None)
-        .unwrap()
-        .catalogs()
-        .unwrap_err();
-    assert!(
-        e.contains("netsmith.toml") && e.contains("catalogs/nope.csv"),
-        "{e}"
-    );
+    // No folder is read, so the part's family has no file and the build says so (08 4.2.3).
+    let e = common::reset::built(&root.join("src/main.nsm")).err().expect("the build should fail");
+    assert!(e.contains("zz9"), "{e}");
 }
 
 /// The catalog files of the project at `root`, as `catalog: file` pairs.

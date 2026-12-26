@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A module takes a part as a type parameter, and a part carries its application circuit
+
+Replaced by [page 06](../spec/06-definitions.md) of the spec.
 
 The owner decided on 2026-11-13 (issue #619, epic #638) that "any buck that meets these specs" is written with a module that takes the IC as a type parameter bounded by a generic, that an abstract IC has one spelling (`part X provides G`), and that support parts only some ICs need are carried by the IC part. This ADR records the form built. It replaces ADR 0068's rule that a module provider names one part (`Zbk2Buck`, `Zbk9Buck`, one wrapper per IC) and ADR 0025's split of a buck into a part holding `interface Buck` and a `BuckStage` joined by `.stage.buck ~ .u.buck`; the rest of ADR 0068 stands.
 

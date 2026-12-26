@@ -1,7 +1,7 @@
 //! `netsmith layout capture` (issue #828): the placement written as the layout file, an entry
 //! for every part and the seed. The board is the regulator example.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! The board
 //! is the example's port. Its source is in the project's `src/`, as the reset road asks of a
 //! project's source (13 4.1.1), so its layout file is `src/main.pcb.toml`.
 
@@ -11,7 +11,7 @@ use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
 
-const BOARD: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/linear_regulator.nsm");
+const BOARD: &str = include_str!("../../../examples/linear_regulator.nsm");
 
 fn project(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);
@@ -31,7 +31,6 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()
@@ -92,7 +91,6 @@ fn capture_writes_an_entry_for_every_part_and_the_seed() {
         .args(["board", "check", "--format", "json"])
         .current_dir(&dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap();

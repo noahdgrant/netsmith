@@ -3,9 +3,9 @@
 
 use netsmith_check::*;
 
-const TWO_BOARDS: &str = include_str!("../../../examples/two_boards.nsm");
-const REGULATOR: &str = include_str!("../../../examples/linear_regulator.nsm");
-const STATUS: &str = include_str!("../../../examples/status_indicator.nsm");
+const TWO_BOARDS: &str = include_str!("fixtures/old-examples/two_boards.nsm");
+const REGULATOR: &str = include_str!("fixtures/old-examples/linear_regulator.nsm");
+const STATUS: &str = include_str!("fixtures/old-examples/status_indicator.nsm");
 
 const IMPORTS: &str = "\
 import std::parts::connector::Header1x2

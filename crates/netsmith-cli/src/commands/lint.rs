@@ -8,8 +8,7 @@ use std::process::ExitCode;
 
 use clap::Args as ClapArgs;
 use netsmith_fabricate::project::{LintConfig, Target};
-use netsmith_lint::{Lint, Project, Root, Rule};
-use netsmith_pipeline::pick_lock;
+use netsmith_lint::Lint;
 use netsmith_tools::findings::{Finding, Report, Severity};
 
 use super::common;
@@ -33,10 +32,6 @@ pub struct Args {
     /// `column` and `message`.
     #[arg(long, value_enum, default_value = "text")]
     pub format: common::Format,
-    /// Lint the reset language's source (`docs/spec`, the switch plan's D2): a tool setting that
-    /// goes with the old road, so it is hidden.
-    #[arg(long, hide = true)]
-    pub reset: bool,
 }
 
 pub fn run(args: Args) -> ExitCode {
@@ -53,81 +48,14 @@ pub fn run(args: Args) -> ExitCode {
         .as_ref()
         .and_then(|p| p.manifest.lint.clone())
         .unwrap_or_default();
-    // The reset road's default (`NETSMITH_RESET=1`) lints the reset language too, whose lock the
-    // old linter cannot read.
-    if args.reset || netsmith_pipeline::reset::chosen().is_some() {
-        return match lint_reset(&args, &target, &config.off) {
-            Ok(found) => report(&args, &config, &found),
-            Err(e) => fail(e),
-        };
+    match lint_reset(&args, &target, &config.off) {
+        Ok(found) => report(&args, &config, &found),
+        Err(e) => fail(e),
     }
-    let loader = match target.loader() {
-        Ok(l) => l,
-        Err(e) => return fail(e),
-    };
-    let catalogs = match target.catalogs() {
-        Ok(c) => c,
-        Err(e) => return fail(e),
-    };
-    let mut off = BTreeSet::new();
-    for name in &config.off {
-        match Rule::from_name(name) {
-            Some(rule) => {
-                off.insert(rule);
-            }
-            None => {
-                return fail(format!(
-                    "netsmith.toml: [lint] off names `{name}`, which is not a rule of the linter; the rules are {}",
-                    Rule::names()
-                ));
-            }
-        }
-    }
-    let mut roots = Vec::new();
-    for file in &target.files {
-        match fs::read_to_string(&file.path) {
-            Ok(text) => {
-                // The providers the file's pick lock holds, as the build checks it with.
-                let lock = match pick_lock::read(&pick_lock::lock_path(&file.path)) {
-                    Ok(lock) => lock,
-                    Err(e) => return fail(e),
-                };
-                roots.push(Root {
-                    name: file.name.clone(),
-                    text,
-                    assignment: pick_lock::held_providers(lock.as_ref()),
-                })
-            }
-            Err(e) => return fail(format!("{}: {e}", file.path.display())),
-        }
-    }
-    // The definitions the manifest names: a board reaches them with no source naming them.
-    let named = target
-        .project
-        .as_ref()
-        .and_then(|p| p.manifest.environment.as_deref())
-        .and_then(|e| e.rsplit("::").next())
-        .map(str::to_string)
-        .into_iter()
-        .collect();
-    let project = Project {
-        loader: &loader,
-        roots,
-        // One file of a project is not the whole of it; a file outside one is.
-        whole: args.file.is_none() || target.project.is_none(),
-        catalogs: Some(&catalogs),
-        off,
-        named,
-    };
-    let found = match netsmith_lint::lint(&project) {
-        Ok(found) => found,
-        Err(e) => return fail(e.to_string()),
-    };
-    report(&args, &config, &found)
 }
 
 /// The findings of the reset linter (`netsmith_lint::reset`): the files as the reset road
-/// loads them, the folder of the first with std-next, and with no file, every module of that
+/// loads them, the folder of the first with std, and with no file, every module of that
 /// folder of the project.
 fn lint_reset(args: &Args, target: &Target, off_names: &[String]) -> Result<Vec<Lint>, String> {
     use netsmith_pipeline::reset as road;

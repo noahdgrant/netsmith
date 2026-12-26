@@ -1,4 +1,4 @@
-//! A part's height on the reset road (P3 3.1; switch plan R5): `board fab --reset` checks a
+//! A part's height on the reset road (P3 3.1; switch plan R5): `board fab` checks a
 //! height limit with the heights the parts and their rows give, names a part whose height is not
 //! given, makes that an error when constraints are strict, and refuses a part too tall for a
 //! limit. The board is the LED port with an invented part that gives no height, under a lid.
@@ -7,7 +7,7 @@ use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
 
 /// The LED port with `spare`, an invented part of no height, and `extra` in the board.
 fn source(extra: &str) -> String {
@@ -55,10 +55,10 @@ fn project(label: &str, extra: &str, limit: &str) -> TempDir {
     root
 }
 
-/// `board fab --reset` with `args`, with no KiCad and the std it embeds.
+/// `board fab` with `args`, with no KiCad and the std it embeds.
 fn fab(cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
-        .args(["board", "fab", "--reset", "src/main.nsm", "--out", "fab"])
+        .args(["board", "fab", "src/main.nsm", "--out", "fab"])
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")

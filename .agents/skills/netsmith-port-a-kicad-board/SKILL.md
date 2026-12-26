@@ -5,7 +5,7 @@ description: Port an existing KiCad design into a netsmith project, one sheet at
 
 # Port a KiCad board
 
-Entry point: the project's `AGENTS.md`. The language guide (`docs/netsmith/LANGUAGE.md`) covers the syntax. Work on a copy. Never edit the original design.
+Entry point: the project's `AGENTS.md`. The language is the spec (`docs/netsmith/spec/`; `netsmith-write-nsm` is the short form). Work on a copy. Never edit the original design.
 
 ## Survey first
 

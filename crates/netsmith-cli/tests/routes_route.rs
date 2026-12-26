@@ -2,7 +2,7 @@
 //! routed is written to its record, a connection joined already is said, and the JSON says what
 //! was done. What stood in the way and `--rip` are in `netsmith-fabricate`'s `tests/route_net.rs`.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the boards are
+//! The boards are
 //! the examples' ports, with their locks.
 
 use std::fs;
@@ -12,7 +12,7 @@ use std::process::{Command, Output};
 use netsmith_testkit::TempDir;
 
 /// The ports of the examples to the reset language.
-const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
+const PORTS: &str = "examples";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -23,7 +23,6 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()

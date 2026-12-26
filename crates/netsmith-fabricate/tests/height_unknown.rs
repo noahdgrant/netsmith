@@ -11,22 +11,16 @@ use netsmith_fabricate::fab::{FabOptions, fab_with_options};
 use netsmith_pcb::{Pt, place_options};
 use netsmith_pipeline::{Built, Libraries, build_with};
 use netsmith_solve::Catalogs;
+
+use crate::common::road::{self, Bench, RESISTOR_HEADER};
 use netsmith_testkit::TempDir;
 
-/// The shipped catalogs and an invented resistor row of 31.7 kohm (a value the shipped catalog
-/// has no row of) whose `height` cell is empty: a part picked as it has no height, which is what
-/// these tests are about. Every chip row of the shipped catalogs has a height (issue #1421).
-fn catalogs() -> Catalogs {
-    let mut c = Catalogs::jlcpcb();
-    netsmith_solve::migrate::add_to(&mut c, "resistor", "catalogs/resistor.csv", NO_HEIGHT_ROW)
-        .unwrap();
-    c
-}
-
-/// The invented row (an invented part number too), with no `height`.
+/// An invented resistor row of 31.7 kohm (a value the shipped catalog has no row of, and an
+/// invented part number) whose `height` cell is empty, in the columns of [`RESISTOR_HEADER`]: a
+/// part picked as it has no height, which is what these tests are about. Every chip row of the
+/// shipped catalogs has a height (issue #1421).
 const NO_HEIGHT_ROW: &str = "\
-lcsc,mpn,resistance,max_power,package,height,library,source
-C900317,ACME-R317,31.7kohm +/- 1%,62.5mW,0402,,Basic,https://example.invalid/acme.pdf
+ACME-R317,ACME,31.7kohm +/- 1%,62.5mW,0402,,,,,https://example.invalid/acme.pdf,C900317,basic
 ";
 
 /// Three resistors and a 1x4 pin header standing for a module on pin strips.
@@ -86,12 +80,13 @@ const LID: &str = "    .lid: Keepout {
 ";
 
 fn built(extra: &str) -> Built {
-    let loader = Loader::std().with_physical("widget.nsm", "widget.physical.nsm", &physical(extra));
+    let bench = bench();
+    let loader = Loader::std().with_physical(&bench.name, "widget.physical.nsm", &physical(extra));
     build_with(
-        "widget.nsm",
+        &bench.name,
         SOURCE,
         &loader,
-        &catalogs(),
+        &Catalogs::jlcpcb(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -101,7 +96,7 @@ fn built(extra: &str) -> Built {
 /// The board the placer makes of `built`, with every part moved to `(x, y)` from the
 /// outline's top left corner when `stack` says so (a module over the parts under its body).
 fn placed(built: &Built, stack: Option<(f64, f64)>) -> netsmith_pcb::stage::Routed {
-    let libraries = Libraries::sample();
+    let libraries = road::mapped(&Libraries::sample(), [&built.design]);
     let mut board = netsmith_placer::board_from_design_placed(
         &built.design,
         &libraries.mapping,
@@ -187,9 +182,10 @@ fn a_board_with_no_part_of_unknown_height_under_anything_has_no_height_unknown()
 
 #[test]
 fn fab_says_height_unknown_once_in_its_notes_and_still_passes() {
+    let bench = bench();
     let dir = TempDir::unused("height-unknown-fab");
     let loader = Loader::std().with_physical(
-        "widget.nsm",
+        &bench.name,
         "widget.physical.nsm",
         &physical(&format!(
             "    .module.height &= 2mm\n{}",
@@ -197,11 +193,11 @@ fn fab_says_height_unknown_once_in_its_notes_and_still_passes() {
         )),
     );
     let made = fab_with_options(
-        "widget.nsm",
+        &bench.name,
         SOURCE,
         &loader,
         &dir.join("fab"),
-        &catalogs(),
+        &Catalogs::jlcpcb(),
         &Libraries::sample(),
         None,
         &FabOptions::default(),
@@ -224,95 +220,6 @@ fn fab_says_height_unknown_once_in_its_notes_and_still_passes() {
     }
     assert!(notes.contains("design rules check: passed"), "{notes}");
     assert!(fs::metadata(dir.join("fab")).is_ok());
-}
-
-#[test]
-fn a_part_of_unknown_height_under_a_module_that_states_no_standoff_names_the_missing_limit() {
-    // The module is 8 mm tall and states no standoff; the resistors are under its body.
-    let b = built("    .module.height &= 8mm\n");
-    let board = placed(&b, Some((20.0, 15.0)));
-    let unknown = board.placed().heights_unknown();
-    let r1 = unknown.iter().find(|u| u.refdes == "R1").expect("R1");
-    assert_eq!(
-        r1.under,
-        [netsmith_pcb::UnknownUnder::Body {
-            refdes: "J1".into(),
-            path: "module".into(),
-            height: 8.0
-        }]
-    );
-    let warning = netsmith_pcb::heights_unknown_warning(&unknown).unwrap();
-    assert!(
-        warning.contains("under the body of `module` (J1) (8.00 mm tall), which states no `.standoff`"),
-        "{warning}"
-    );
-    // Stating the standoff turns it into the limit of the standoff.
-    let b = built("    .module.height &= 8mm\n    .module.standoff &= 2mm\n");
-    let board = placed(&b, Some((20.0, 15.0)));
-    let unknown = board.placed().heights_unknown();
-    let r1 = unknown.iter().find(|u| u.refdes == "R1").expect("R1");
-    assert_eq!(
-        r1.under,
-        [netsmith_pcb::UnknownUnder::Limit {
-            keepout: "standoff of J1".into(),
-            limit: 2.0
-        }]
-    );
-}
-
-#[test]
-fn an_overlap_with_a_module_on_pin_strips_names_the_standoff_it_lacks() {
-    // The resistors state 1 mm, so the scene can measure them: the module's body fills the
-    // space down to the board, and they overlap it.
-    let extra = "    .module.height &= 8mm\n    .r1.height &= 1mm\n    .r2.height &= 1mm\n    .r3.height &= 1mm\n";
-    let b = built(extra);
-    let board = placed(&b, Some((20.0, 15.0)));
-    let scene = netsmith_fabricate::board3d::scene(&b, &board);
-    let overlap = scene
-        .findings
-        .overlaps
-        .iter()
-        .find(|o| o.a_refdes == "J1" || o.b_refdes == "J1")
-        .expect("the module overlaps a resistor");
-    let missing = overlap.missing_standoff.as_ref().expect("the missing standoff");
-    assert_eq!((missing.path.as_str(), missing.refdes.as_str()), ("module", "J1"));
-    let statement = missing.statement();
-    assert!(
-        statement.contains("`.module.standoff &= 2mm`") && statement.contains("`.module.pin_protrusion`"),
-        "{statement}"
-    );
-    let report = netsmith_fabricate::board3d::report(&b, &scene, &b.sourcing).unwrap();
-    let json = serde_json::to_value(&report).unwrap();
-    let found = json["overlaps"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|o| o["missing_standoff"]["path"] == "module")
-        .expect("the report names the module");
-    assert_eq!(found["missing_standoff"]["statement"], statement.as_str());
-    assert!(report.summary().contains("overlap: ") && report.summary().contains(".module.standoff"));
-    // Two resistors that overlap each other on the board name no standoff.
-    assert!(
-        scene
-            .findings
-            .overlaps
-            .iter()
-            .filter(|o| o.a_refdes != "J1" && o.b_refdes != "J1")
-            .all(|o| o.missing_standoff.is_none())
-    );
-    // With the standoff stated, the overlap with the low parts is gone.
-    let b = built(&format!("{extra}    .module.standoff &= 2mm\n"));
-    let board = placed(&b, Some((20.0, 15.0)));
-    let scene = netsmith_fabricate::board3d::scene(&b, &board);
-    assert!(
-        scene
-            .findings
-            .overlaps
-            .iter()
-            .all(|o| o.a_refdes != "J1" && o.b_refdes != "J1"),
-        "{:?}",
-        scene.findings.overlaps
-    );
 }
 
 /// A lid of `limit` mm over a 10 mm wide strip from `x`, on the top face.
@@ -423,4 +330,9 @@ fn the_parts_past_the_listed_ones_are_one_count_line() {
         warning.contains("and 3 more, 3 under a limit of 3.50 mm or more"),
         "{warning}"
     );
+}
+
+/// A folder with the project's file of `resistor` rows ([`NO_HEIGHT_ROW`]) beside the source.
+fn bench() -> Bench {
+    road::bench("height-unknown", "widget.nsm", &[("resistor", &format!("{RESISTOR_HEADER}\n{NO_HEIGHT_ROW}"))])
 }

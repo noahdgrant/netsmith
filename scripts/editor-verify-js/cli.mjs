@@ -2,7 +2,7 @@
 // scripts/editor-verify: the lifecycle for checking the netsmith editor in a real browser.
 //
 //   doctor [--no-browser]   what is installed, and whether a browser can be launched
-//   launch [--fixture <name>|schematic_bench|big|tree|shared_module|pin_map] [--file <path.nsm>] [--git]
+//   launch [--fixture <name>|schematic_bench|big|tree|shared_module] [--file <path.nsm>] [--git]
 //                           start `netsmith view editor` on a free port over a scratch project; --git makes the
 //                           (two_boards) project a git repository with a branch that changes it (fixtures/gitrepo.mjs)
 //   drive <recipe>|all      run a recipe in headless Chromium, with screenshots
@@ -32,17 +32,15 @@ const repo = path.resolve(here, '../..');
 const root = process.env.NETSMITH_VERIFY_DIR ?? path.join(os.tmpdir(), 'netsmith-verify');
 const statePath = path.join(root, 'state.json');
 const evidenceDir = path.join(root, 'evidence');
-// An entry is a file, or `{ file, reset: true }` for a fixture in the reset language, which the editor
-// reads with NETSMITH_RESET=1 until the switch makes it the default (docs/research/switch-plan.md 2.6).
 const FIXTURES = {
   two_boards: 'examples/two_boards.nsm',
-  // The port of two_boards in the reset language: go to definition, the hover card, the outline and a part card's solved block on the reset road.
-  two_boards_reset: { file: 'crates/netsmith-realize/tests/fixtures/ports/two_boards.nsm', reset: true },
+  // The same board, by the name of the recipes that checked the new language before it was the default: go to definition, the hover card, the outline and a part card's solved block.
+  two_boards_reset: 'examples/two_boards.nsm',
   led: 'examples/led.nsm',
-  // An invented power architecture for the Power tree, in the reset language: 9 rails, 3 kinds of regulator, 22 zero-current pins.
-  power_tree: { file: 'scripts/editor-verify-js/fixtures/power_tree.nsm', reset: true },
-  // An invented board for the System view, in the reset language: 13 modules, a processor with 22 ports, a modem with 10.
-  system_view: { file: 'scripts/editor-verify-js/fixtures/system_view.nsm', reset: true },
+  // An invented power architecture for the Power tree: 9 rails, 3 kinds of regulator, 22 zero-current pins.
+  power_tree: 'scripts/editor-verify-js/fixtures/power_tree.nsm',
+  // An invented board for the System view: 13 modules, a processor with 22 ports, a modem with 10.
+  system_view: 'scripts/editor-verify-js/fixtures/system_view.nsm',
   // An invented SPI processor and flash with no KiCad symbols, so the schematic draws their boxes: one pin of each kind.
   tri_state: 'scripts/editor-verify-js/fixtures/tri_state.nsm',
   // An invented board for the busses: a processor module and a modem module joined by a UART, an SPI inside one.
@@ -55,8 +53,6 @@ const FIXTURES = {
   four_layer: 'examples/four_layer.nsm',
   // Two planes and two inner signal layers: the track tool draws on a signal layer (issue 833).
   six_layer: 'examples/six_layer.nsm',
-  // Three resistors on JLCPCB's six-layer HDI process with buried vias: the via tool's blind and buried vias (issue 1071).
-  hdi_vias: 'scripts/editor-verify-js/fixtures/hdi_vias.nsm',
   // The LED board with copper in a routes file (epic #599): a locked net with a via, an unlocked net with a locked track, a net left to the router.
   routed_led: 'scripts/editor-verify-js/fixtures/routed_led.nsm',
   // The same board on four layers, with the design's planes and pour and zones in the routes file, for the pours and zones (epic #599).
@@ -65,8 +61,8 @@ const FIXTURES = {
   buck_pours: 'scripts/editor-verify-js/fixtures/buck_pours.nsm',
   outline_and_pours: 'examples/outline_and_pours.nsm',
   carrier_and_cards: 'examples/carrier_and_cards.nsm',
-  // The port of carrier_and_cards in the reset language: the System view's mates and ground group on the reset road.
-  carrier_and_cards_reset: { file: 'crates/netsmith-realize/tests/fixtures/ports/carrier_and_cards.nsm', reset: true },
+  // The same boards, by the name of the recipes that checked the new language before it was the default: the System view's mates and ground group.
+  carrier_and_cards_reset: 'examples/carrier_and_cards.nsm',
   led_panel: 'examples/led_panel.nsm',
   // A header with a requirement on where it goes and a layout file that breaks it (ADR 0045).
   constrained: 'scripts/editor-verify-js/fixtures/constrained.nsm',
@@ -78,30 +74,18 @@ const FIXTURES = {
   case_fit: 'scripts/editor-verify-js/fixtures/case_fit.nsm',
   // Seven parts of several kinds, under and beside a 3 mm lid: one too tall, one with little to spare, two of unknown height. For the 3D view's tools.
   inspect_3d: 'scripts/editor-verify-js/fixtures/inspect_3d.nsm',
-  // A board whose rail is drawn too thin for its current: two guideline warnings, and it builds. For the warning markers.
-  warn_bench: 'scripts/editor-verify-js/fixtures/warn_bench.nsm',
-  // An invented microcontroller with three pin requests, a pin file and a stale pick lock beside it: the pin map and the lock panel.
-  pin_map: 'scripts/editor-verify-js/fixtures/pin_map.nsm',
-  // An L-shaped polygon outline with fillets and an arc (issue #57): the PCB view draws its edge.
-  polygon_outline: 'scripts/editor-verify-js/fixtures/polygon_outline.nsm',
   // A part whose own footprint carries a keep-out zone (issue 1543): the PCB view hatches the rule area.
   rule_areas: 'scripts/editor-verify-js/fixtures/rule_areas.nsm',
-  // A board with a `defaults` block (issue #625): the part card says which statement gave a package.
-  board_defaults: 'scripts/editor-verify-js/fixtures/board_defaults.nsm',
   // A project with no board: the views say where to write the first one.
   empty: 'scripts/editor-verify-js/fixtures/empty.nsm',
-  // A part drawn from its own STEP model (ADR 0108), for pcb-3d-model.
-  model_3d: 'scripts/editor-verify-js/fixtures/model_3d.nsm',
-  // A board that states its solder mask colour, `.stackup.mask_colour &= Color::Red` (issue #771), for pcb-3d-mask-colour.
+  // A board that states its solder mask colour, `.stackup.mask_colour &= MaskColour::Red` (issue #771), for pcb-3d-mask-colour.
   mask_colour_3d: 'scripts/editor-verify-js/fixtures/mask_colour_3d.nsm',
   // A board in a case of two models, one in a stated colour and one in its file's own (issue #756), for pcb-3d-case-colour.
   case_colour_3d: 'scripts/editor-verify-js/fixtures/case_colour_3d.nsm',
   // The LED example with a project catalog and a fake LCSC endpoint (ADR 0039).
   catalog_refresh: 'examples/led.nsm',
-  // The LED example with a 249 ohm resistor no catalog row has (E96): the BOM's swap of an unresolved part.
-  swap: 'scripts/editor-verify-js/fixtures/swap.nsm',
-  // The port of led in the reset language, with its lock: the BOM's swap of a part to a row near its pick, held in the lock (#1864).
-  swap_reset: { file: 'crates/netsmith-realize/tests/fixtures/ports/led.nsm', reset: true },
+  // The LED example: the BOM's swap of a part to a row near its pick, held in the lock (issue 1864).
+  swap_reset: 'examples/led.nsm',
   // Two capacitors that are not fitted until they are tuned (issue 1273): the BOM's DNP lines.
   not_fitted: 'scripts/editor-verify-js/fixtures/not_fitted.nsm',
 };
@@ -212,8 +196,7 @@ async function launch() {
   // A whole project of the repository's examples (its own symbol library and mapping).
   const projectFixture = !flag('file') && ['schematic_bench'].includes(flag('fixture') ?? '') ? flag('fixture') : null;
   const entry = FIXTURES[flag('fixture') ?? 'two_boards'];
-  const reset = !flag('file') && typeof entry === 'object' && entry.reset === true;
-  const fixture = big ? 'fixtures/big.mjs' : tree ? 'fixtures/tree.mjs' : (flag('file') ?? path.join(repo, (typeof entry === 'object' ? entry.file : entry) ?? flag('fixture')));
+  const fixture = big ? 'fixtures/big.mjs' : tree ? 'fixtures/tree.mjs' : (flag('file') ?? path.join(repo, entry ?? flag('fixture')));
   if (projectFixture) {
     fs.rmSync(project, { recursive: true, force: true });
     fs.cpSync(path.join(repo, 'examples', projectFixture), project, { recursive: true });
@@ -252,8 +235,9 @@ async function launch() {
     for (const side of ['pins', 'lock', 'routes']) {
       const file = fixture.replace(/\.nsm$/, `.${side}.toml`);
       // An example's own pick lock is left out: the editor holds parts to a lock, and a recipe that edits the source (a header
-      // that becomes a socket) would then meet a lock that no longer fits. A fixture of this folder keeps the lock it is made with.
-      if (side === 'lock' && path.basename(path.dirname(fixture)) === 'examples') continue;
+      // that becomes a socket) would then meet a lock that no longer fits. A fixture of this folder keeps the lock it is made with,
+      // and so does `swap_reset`, whose swap is held in the example's lock.
+      if (side === 'lock' && path.basename(path.dirname(fixture)) === 'examples' && flag('fixture') !== 'swap_reset') continue;
       if (file !== fixture && fs.existsSync(file)) fs.copyFileSync(file, path.join(project, `src/main.${side}.toml`));
     }
     const libs = fixture.replace(/\.nsm$/, '.libs');
@@ -299,7 +283,6 @@ async function launch() {
   // The refresh fixture asks a stand-in for LCSC's endpoint, never the real one, and keeps its
   // cache inside the scratch directory.
   const env = { ...process.env };
-  if (reset) env.NETSMITH_RESET = '1';
   let endpointsPid;
   if (flag('fixture') === 'catalog_refresh' && !flag('file')) {
     const fake = spawn(process.execPath, [path.join(here, 'fixtures/refresh.mjs'), 'serve'], { detached: true, stdio: ['ignore', 'pipe', log] });
@@ -509,7 +492,7 @@ function cleanup() {
 
 const commands = { doctor, launch, drive, groups, evidence, cleanup };
 if (!commands[command]) {
-  console.error('usage: scripts/editor-verify doctor [--no-browser] | launch [--fixture two_boards|led|regulator|lights|four_layer|six_layer|hdi_vias|outline_and_pours|routed_pours|buck_pours|carrier_and_cards|led_panel|catalog_refresh|constrained|height_limits|enclosure_limits|case_fit|inspect_3d|mask_colour_3d|case_colour_3d|empty|tri_state|shared_module|schematic_bench|big|tree] [--file f.nsm] | drive <recipe>|all | groups | evidence | cleanup [--keep-evidence]  (launch also takes --git)');
+  console.error('usage: scripts/editor-verify doctor [--no-browser] | launch [--fixture two_boards|led|regulator|lights|four_layer|six_layer|outline_and_pours|routed_pours|buck_pours|carrier_and_cards|led_panel|catalog_refresh|constrained|height_limits|enclosure_limits|case_fit|inspect_3d|mask_colour_3d|case_colour_3d|empty|tri_state|shared_module|schematic_bench|big|tree] [--file f.nsm] | drive <recipe>|all | groups | evidence | cleanup [--keep-evidence]  (launch also takes --git)');
   process.exit(2);
 }
 await commands[command]();

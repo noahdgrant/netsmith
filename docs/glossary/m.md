@@ -24,10 +24,6 @@ _Avoid_: Stack height, board spacing, standoff height (a standoff is another par
 A serpentine of 45 degree bends that the router draws on a straight run of the shorter net of a diff pair, so that the pair's two nets are as long as each other (issue #431). Its bumps stand on one side of the run, away from the partner, with an edge gap of three track widths (or the clearance, if larger) between neighbouring legs; it goes first where the run is not coupled to the partner and, for what is left, on the coupled run with its bumps away from the partner (not on a pair with an impedance target, issue #1223), and only where it keeps every space the design rules check asks of a track (`netsmith_router::meander`).
 _Avoid_: Serpentine, trombone, tuning (for the copper itself)
 
-**Member role**:
-What a member is to the checker and the solver, written `#[role(bias)]` above it (ADR 0125): `bias`, `bridge_voltage`, `current`, `supply_peak`, `supply_reverse_peak`, `limit_current`, `supply_fault_current` or `count`. The role, not the member's name, gives the member its value. Not a **Role** of a bus end (`SpiRole::Slave`).
-_Avoid_: Magic name, special member, well-known field
-
 **Migration guide**:
 `docs/MIGRATING.md`: every change of a release that makes source written for the release before an error, with the error, the old and the new spelling and the ADR (ADR 0134). A pull request whose title has `!` adds its entry. A failed check of a project whose _Manifest_ names an older release, or none (the `netsmith` key), points to it.
 _Avoid_: Upgrade guide, migration notes, breaking-changes list

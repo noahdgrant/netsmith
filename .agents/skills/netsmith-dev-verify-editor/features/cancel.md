@@ -12,7 +12,7 @@ Change a file of a big project (the `big` fixture, or any board that takes secon
 
 ## Driving it
 
-`scripts/editor-verify launch --fixture big`, then `scripts/editor-verify drive cancel`. It writes the `big` board with forty rails to `src/main.nsm` (the solver works at it for tens of seconds in a debug build), reads the solver's count in the bar, presses Cancel, and checks that the old drawing stays, that `/api/analysis` says `cancelled: true` with the version it had, that the watcher does not start the analysis again, that the next edit analyses again, and that `Run again` starts it.
+(The recipe `cancel` was deleted: a cancel the resolve hears waits for issue 1923. Its steps were:) `scripts/editor-verify launch --fixture big`, then `scripts/editor-verify drive cancel`. It writes the `big` board with forty rails to `src/main.nsm` (the solver works at it for tens of seconds in a debug build), reads the solver's count in the bar, presses Cancel, and checks that the old drawing stays, that `/api/analysis` says `cancelled: true` with the version it had, that the watcher does not start the analysis again, that the next edit analyses again, and that `Run again` starts it.
 
 `scripts/editor-verify launch --git` (the `two_boards` project in a throwaway repository), then `scripts/editor-verify drive cancel-jobs`. It makes a branch `bigref` whose project is the big board (with git plumbing and a scratch index, so the work tree is not touched), compares with it, cancels from the card and with Escape, compares with `main` after, holds a build for a moment to see its Cancel button, and cancels a real fab.
 

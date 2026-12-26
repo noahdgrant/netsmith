@@ -15,7 +15,7 @@
 //! `netsmith_testkit`, the generators and netsmith's own footprint library
 //! (`std/libs/`, ADR 0087): they need no KiCad either.
 
-use netsmith_pipeline::{Libraries, build_with};
+use netsmith_pipeline::{Libraries, legacy::build_with};
 use netsmith_check::{Domain, Loader, check};
 use netsmith_kicad::{Mapping, SymbolLib};
 use netsmith_pcb::FootprintLibrary;
@@ -23,7 +23,7 @@ use netsmith_quantity::Quantity;
 use netsmith_solve::{Catalogs, Solution, solve};
 use netsmith_testkit::TempDir;
 
-const REGULATOR: &str = include_str!("../../../std/parts/regulator.nsm");
+const REGULATOR: &str = include_str!("../../../std-old/parts/regulator.nsm");
 const STANDARD_CATALOG: &str = include_str!("../../../data/jlcpcb/catalog/lt8641.csv");
 
 /// A project's rows for the `lt8641` catalog: the ordering code of the datasheet's table.

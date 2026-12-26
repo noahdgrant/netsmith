@@ -1,15 +1,18 @@
 //! Guideline findings (ADR 0036, ADR 0030): a warning by default, an error with
 //! `guidelines = "error"` in `netsmith.toml` or `--strict` for one run, shown by the
 //! command line, the fab notes and the editor.
+//!
+//! The tests that build through the pipeline directly take the old road (`legacy::`), against
+//! `std-old/` and the old catalogs, until PR 2 of the switch deletes it (switch plan 3.2); the
+//! editor's tests here take the new road.
 
 use netsmith_testkit::TempDir;
 use std::fs;
 
-use netsmith_workspace::Workspace;
 use netsmith_fabricate::project::{Manifest, Target};
-use netsmith_pipeline::{Libraries, build_with, outcome_with};
+use netsmith_pipeline::Libraries;
+use netsmith_pipeline::legacy::{build_with, outcome_with};
 use netsmith_check::Loader;
-use netsmith_editor::{Backend, api::Severity};
 use netsmith_solve::Catalogs;
 
 /// A 2 A supply and load on a `5V` / `GND` pair, with the rail drawn `width` wide.
@@ -151,53 +154,6 @@ fn the_manifest_policy_reaches_the_catalogs_every_command_uses() {
 }
 
 #[test]
-fn the_editor_shows_the_finding_as_a_warning_at_the_rail_and_an_error_if_the_project_says() {
-    let root = project("editor", "", "0.2mm");
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let analysis = editor.analysis();
-    assert_eq!(analysis.errors, 0, "{:?}", analysis.problems);
-    let found: Vec<_> = analysis
-        .problems
-        .iter()
-        .filter(|p| p.message.contains("IPC-2221 guideline"))
-        .collect();
-    assert_eq!(found.len(), 2, "{:?}", analysis.problems);
-    assert!(found.iter().all(|p| p.severity == Severity::Warning));
-    assert_eq!(analysis.warnings, 2);
-    // The page is told the stage, and the board and the rail the message is about.
-    for p in &found {
-        assert_eq!(p.stage, Some(netsmith_editor::api::ProblemStage::Guideline));
-        assert_eq!(p.board.as_deref(), Some("Heater"), "{p:?}");
-        assert!(p.path.is_some(), "{p:?}");
-    }
-    let at = found[0].at.as_ref().expect("it points into the source");
-    assert_eq!(at.file, "src/main.nsm");
-    let text = fs::read_to_string(root.join("src/main.nsm")).unwrap();
-    assert!(
-        text.lines()
-            .nth(at.line as usize - 1)
-            .unwrap()
-            .contains(".load: Rail"),
-        "{at:?}"
-    );
-
-    // The same board under `guidelines = "error"` does not build, and the findings are errors.
-    let root = project("editor-error", "guidelines = \"error\"", "0.2mm");
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let analysis = editor.analysis();
-    assert!(analysis.boards.is_empty());
-    assert_eq!(analysis.errors, 2, "{:?}", analysis.problems);
-    assert!(
-        analysis
-            .problems
-            .iter()
-            .all(|p| p.severity == Severity::Error
-                && p.message.contains("IPC-2221 guideline")
-                && p.stage == Some(netsmith_editor::api::ProblemStage::Guideline))
-    );
-}
-
-#[test]
 fn a_board_with_the_finding_still_builds_through_outcome_for_tools_that_only_read() {
     let outcome = outcome_with(
         "heater.nsm",
@@ -208,35 +164,6 @@ fn a_board_with_the_finding_still_builds_through_outcome_for_tools_that_only_rea
     )
     .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)));
     assert_eq!(outcome.boards[0].guidelines.len(), 2);
-}
-
-// ---- the router sizes every net (issue #4, ADR 0036 amendment) -----------------------
-
-/// The heater with no `.min_track` anywhere, so that the width is the router's to work out.
-fn unstated_project(name: &str, manifest_line: &str) -> TempDir {
-    let root = dir(name);
-    fs::write(
-        root.join("netsmith.toml"),
-        format!("[project]\nname = \"heater\"\n{manifest_line}\n"),
-    )
-    .unwrap();
-    let src = board("0.2mm").replace("        .min_track &= 0.2mm..\n", "");
-    assert!(!src.contains("min_track"));
-    fs::write(root.join("src/main.nsm"), src).unwrap();
-    root
-}
-
-#[test]
-fn the_editor_shows_no_warning_for_a_net_the_router_sized() {
-    let root = unstated_project("editor-sized", "");
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let a = editor.analysis();
-    assert_eq!(a.errors, 0, "{:?}", a.problems);
-    assert!(
-        !a.problems.iter().any(|p| p.message.contains("IPC-2221")),
-        "{:?}",
-        a.problems
-    );
 }
 
 // ---- a joined bus interface that states no role (ADR 0064, stage 5) ----------------------

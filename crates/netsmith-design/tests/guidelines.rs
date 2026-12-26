@@ -63,7 +63,7 @@ fn about<'a>(found: &'a [Guideline], net: &str) -> Vec<&'a str> {
 /// process that offers that copper would be. The real one is the 1 oz process.
 fn loader_with_copper(weight: &str) -> Loader {
     let mut loader = Loader::std();
-    let text = include_str!("../../../std/mfg/jlcpcb.nsm");
+    let text = include_str!("../../../std-old/mfg/jlcpcb.nsm");
     let heavy = text.replacen(
         ".stackup.copper_weight &= 1",
         &format!(".stackup.copper_weight &= {weight}"),

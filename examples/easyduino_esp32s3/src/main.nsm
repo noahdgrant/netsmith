@@ -1,6 +1,31 @@
-//! The Easyduino ESP32-S3 board: the circuit of the open design (CERN-OHL-P-2.0; see `README.md`
-//! and `LICENSE`), written in netsmith. The circuit only: the outline and the places of the
-//! receptacles, buttons and headers are for the physical file, a later item.
+//! `examples/easyduino_esp32s3/src/main.nsm`, ported: the Easyduino ESP32-S3 board, the circuit
+//! of the open design (CERN-OHL-P-2.0; see the example's `README.md` and `LICENSE`). The project
+//! folder is a folder of fixtures: its parts are `src/`, beside this file, each with its catalog
+//! row moved into its order table, and its rows of std's families are `catalogs/`, in the reset
+//! language's columns. The circuit only: the example's physical file (`main.physical.nsm`: the
+//! outline and the places of the receptacles, the buttons and the headers) waits for the
+//! physical file in the new language.
+//!
+//! Where the port differs from the example:
+//!
+//! - **The board's `defaults` block** is cut (04 4.1.4: `?=` is the only default): each
+//!   capacitor, LED, resistor and Schottky diode that states no package narrows its own, the
+//!   ones inside modules from here (04 4.6.1). It narrows with `&=`, not `?=`: a catalog cell
+//!   replaces a default (08 4.1.4), so a `?=` on `.package` would not hold the pick, where
+//!   today's defaults held the search to `0402` and `SMD1006`.
+//! - **The pours of the process** (`.top.net`, `.bottom.net`, `.inner1.net`, `.inner2.net`) are
+//!   areas on nets (P9 4.8): a `Pour` on each outer layer and a `Plane` on each inner one.
+//! - **The regulator** is std's bare IC, `LdoIc` (today's bare-IC `LinearRegulator`).
+//! - **The module's UART** is its offer `.uart0` (07b), and the two DTEs are joined line by line,
+//!   `tx` to `rx` (05 4.2: a join pairs members by name; today's `~` crossed them). The
+//!   functions' choices (`.mcu.txd0.function &= U0TXD`) are gone: the offer puts its lines on
+//!   the pads `TXD0` and `RXD0`.
+//! - **The receptacles' grounds** are joined to the board's: the example's are on nets that
+//!   `Rail`'s default names `GND`, which today's language made one net, and two nets of one
+//!   name are an error (05 4.5).
+//! - **The buttons** provide std-next's `Switch`, a resistor of no resistance at DC (closed).
+//!
+//! The example's own doc follows.
 //!
 //! An ESP32-S3-WROOM-1 module on a board that follows Espressif's ESP32-S3-DevKitC-1: a CP2102N
 //! USB-UART bridge on the first USB-C receptacle (J1), the module's own USB on the second (J2),
@@ -9,45 +34,40 @@
 //! transistors), a RESET and a BOOT button, a power LED and a GPIO38 LED, and the development
 //! board's two 22-pin headers.
 //!
-//! Its nets are Easyduino's, and the proof is the test `board` of `crates/netsmith-tools/tests/easyduino.rs`
-//! (`README.md`, "Same nets"). The pin-to-signal map of the headers (U2), of the receptacles and
-//! of the buttons is Easyduino's too, and it is FIXED: the board joins each header pin to a
-//! named pin of the module (`.mcu.gpio4`) and never to a request for "any GPIO" (ADR 0101), so
-//! the pin optimizer of `fab` has nothing to move and the firmware's pin map cannot change.
+//! The pin-to-signal map of the headers (U2), of the receptacles and of the buttons is
+//! Easyduino's, and it is FIXED: the board joins each header pin to a named pin of the module
+//! (`.mcu.gpio4`) and never to a request for "any GPIO", so the firmware's pin map cannot
+//! change.
 
 import std::bus::{PullDown, PullUp}
 import std::mfg::jlcpcb::FourLayer
 import std::parts::connector::UsbCSink
 import std::parts::diode::Schottky
 import std::parts::passive::{Capacitor, Color, Led, Resistor}
-import std::parts::regulator::LinearRegulator
+import std::parts::regulator::LdoIc
 import std::sources::Rail
 
 import src::auto_reset::AutoReset
 import src::cp2102n::Cp2102n
 import src::devkitc_headers::Esp32S3DevKitCHeaders
 import src::esp32_s3_wroom_1::Esp32S3Wroom1
-import src::shouhan_type_c_16pin::ShouhanTypeC16Pin  // brings the Shouhan receptacle in scope as a provider of `UsbCSinkReceptacle`
+// No import for `ShouhanTypeC16Pin`: a provider in the project is a candidate unimported.
 import src::xunpu_ts_1088::XunpuTs1088
 
 board EasyduinoEsp32s3 {
-    defaults {
-        Capacitor.package ?= "0402"
-        Led.package ?= "0402"
-        Resistor.package ?= "0402"
-        Schottky.package ?= "SMD1006"
-    }
+    .process: FourLayer { .stackup.thickness &= 1.6mm }
 
-    .process: FourLayer {
-        .stackup.thickness &= 1.6mm
-        // The pours of Easyduino's board: ground on both outer layers and on the first inner
-        // one, 3.3 V on the second (a 3.3 V pour on the top layer as well is not stated: a
-        // layer has one pour net).
-        .top.net &= "GND"
-        .bottom.net &= "GND"
-        .inner1.net &= "GND"
-        .inner2.net &= "+3.3V"
-    }
+    // The pours of Easyduino's board: ground on both outer layers and on the first inner one,
+    // 3.3 V on the second (a 3.3 V pour on the top layer as well is not stated: a layer has one
+    // area).
+    .top_pour: Pour { .layer &= Layer::Top }
+    .bottom_pour: Pour { .layer &= Layer::Bottom }
+    .ground_plane: Plane { .layer &= Layer::Inner1 }
+    .supply_plane: Plane { .layer &= Layer::Inner2 }
+    .top_pour.copper ~ .vbus.neg
+    .bottom_pour.copper ~ .vbus.neg
+    .ground_plane.copper ~ .vbus.neg
+    .supply_plane.copper ~ .v3v3.pos
 
     // ---- The chips: U1, U3, U5 ----
 
@@ -56,7 +76,7 @@ board EasyduinoEsp32s3 {
     /// The USB-UART bridge (U3), on the first receptacle.
     .bridge: Cp2102n { .mpn &= "CP2102N-A02-GQFN28" }
     /// The 3.3 V regulator (U5), an AMS1117-3.3 in a SOT-223 (a row of the project's catalog).
-    .regulator: LinearRegulator {
+    .regulator: LdoIc {
         .package &= "SOT-223"
         // AMS1117 datasheet, page 3: 5 mA typical and 11 mA maximum.
         .quiescent_current &= 0mA..11mA
@@ -75,6 +95,10 @@ board EasyduinoEsp32s3 {
         .receptacle.package &= "SMD"
         .receptacle.mpn &= "TYPE-C 16PIN 2MD(073)"
     }
+    .usb_uart.cc1_rd.package &= "0402"
+    .usb_uart.cc2_rd.package &= "0402"
+    .usb_native.cc1_rd.package &= "0402"
+    .usb_native.cc2_rd.package &= "0402"
     /// The development board's two 22-pin headers (U2), hand-soldered.
     .headers: Esp32S3DevKitCHeaders
     /// SW1, RESET: pulls EN to ground.
@@ -98,10 +122,13 @@ board EasyduinoEsp32s3 {
 
     /// D2 and D3: each receptacle's VBUS reaches VBUS through a Schottky diode (anode on the
     /// receptacle), so the two supplies cannot feed each other. ROHM RB161QS-40.
-    .usb_uart_diode: Schottky
-    .usb_native_diode: Schottky
+    .usb_uart_diode: Schottky { .package &= "SMD1006" }
+    .usb_native_diode: Schottky { .package &= "SMD1006" }
     .usb_uart.vbus.pos ~> .usb_uart_diode ~> .vbus.pos
     .usb_native.vbus.pos ~> .usb_native_diode ~> .vbus.pos
+    // The receptacles' grounds are the board's (today's language made them one net by its name).
+    .usb_uart.vbus.neg ~ .vbus.neg
+    .usb_native.vbus.neg ~ .vbus.neg
 
     .vbus ~ .regulator.vin
     .regulator.vout ~ .v3v3
@@ -121,28 +148,31 @@ board EasyduinoEsp32s3 {
     .bridge.vbus ~ .vbus.pos
     .bridge.vregin ~ .vbus.pos
     .bridge.gnd ~ .vbus.neg
-    // The module's UART0 (TXD0 is GPIO43, RXD0 GPIO44) on the bridge's: `~` crosses the lines,
-    // so the bridge's TXD is on the module's RXD0 and its RXD on TXD0.
-    .mcu.txd0.function &= U0TXD
-    .mcu.rxd0.function &= U0RXD
-    .mcu.UART0 ~ .bridge.uart
+    // The module's UART0 (TXD0 is GPIO43, RXD0 GPIO44) on the bridge's, line by line: the
+    // bridge's TXD is on the module's RXD0 and its RXD on TXD0.
+    .mcu.uart0.tx ~ .bridge.uart.rx
+    .mcu.uart0.rx ~ .bridge.uart.tx
     /// C3: the decoupling of the bridge's own 3.3 V (VDD), which the board does not use as a
     /// supply (the author's notes: it gives 100 mA only).
-    .bridge_vdd_cap: Capacitor { .capacitance &= 100nF +/- 10% }
+    .bridge_vdd_cap: Capacitor { .capacitance &= 100nF +/- 10%; .package &= "0402" }
     .bridge.vdd ~ .bridge_vdd_cap.a
     .bridge_vdd_cap.b ~ .vbus.neg
     /// R11: pulls the bridge's reset line up to VBUS.
     .bridge_reset_pullup: PullUp { .resistor.resistance &= 5.1kohm +/- 1% }
+    .bridge_reset_pullup.resistor.package &= "0402"
     .bridge_reset_pullup.supply ~ .vbus
     .bridge_reset_pullup.line ~ .bridge.rstb
     /// R10: holds the bridge's SUSPENDb output low.
     .suspend_pulldown: PullDown { .resistor.resistance &= 10kohm +/- 1% }
+    .suspend_pulldown.resistor.package &= "0402"
     .suspend_pulldown.reference ~ .vbus
     .suspend_pulldown.line ~ .bridge.suspendb
 
     // ---- The automatic bootloader (Q1, Q2, R4, R5) ----
 
     .auto_reset: AutoReset
+    .auto_reset.r_dtr.package &= "0402"
+    .auto_reset.r_rts.package &= "0402"
     .auto_reset.dtr ~ .bridge.dtr
     .auto_reset.rts ~ .bridge.uart.rts
     .auto_reset.en ~ .mcu.en
@@ -156,18 +186,19 @@ board EasyduinoEsp32s3 {
     .boot.b ~ .mcu.gpio0
     /// R1: EN's 10 kohm pull-up (Espressif's circuit; the module needs EN driven).
     .en_pullup: PullUp { .resistor.resistance &= 10kohm +/- 1% }
+    .en_pullup.resistor.package &= "0402"
     .en_pullup.supply ~ .v3v3
     .en_pullup.line ~ .mcu.en
 
     // ---- The LEDs: D1 (power) and D4 (GPIO38) ----
 
     /// D1: lit from VBUS through R6.
-    .power_led: Led { .color &= Color::Blue; .forward_voltage &= 2.6V..3.2V }
-    .power_led_resistor: Resistor { .resistance &= 5.1kohm +/- 1% }
+    .power_led: Led { .color &= Color::Blue; .forward_voltage &= 2.6V..3.2V; .package &= "0402" }
+    .power_led_resistor: Resistor { .resistance &= 5.1kohm +/- 1%; .package &= "0402" }
     .vbus.pos ~> .power_led_resistor ~> .power_led ~> .vbus.neg
     /// D4: GPIO38 through R9.
-    .user_led: Led { .color &= Color::Blue; .forward_voltage &= 2.6V..3.2V }
-    .user_led_resistor: Resistor { .resistance &= 2.4kohm +/- 1% }
+    .user_led: Led { .color &= Color::Blue; .forward_voltage &= 2.6V..3.2V; .package &= "0402" }
+    .user_led_resistor: Resistor { .resistance &= 2.4kohm +/- 1%; .package &= "0402" }
     .mcu.gpio38 ~ .user_led_resistor.b
     .user_led_resistor.a ~ .user_led.anode
     .user_led.cathode ~ .vbus.neg
@@ -176,17 +207,17 @@ board EasyduinoEsp32s3 {
 
     /// C1 and C2: the bridge's VBUS input, 1 uF and 100 nF (CP2102N datasheet, as the author's
     /// notes say).
-    .vbus_1u: Capacitor { .capacitance &= 1uF +/- 10% }
-    .vbus_100n: Capacitor { .capacitance &= 100nF +/- 10% }
+    .vbus_1u: Capacitor { .capacitance &= 1uF +/- 10%; .package &= "0402" }
+    .vbus_100n: Capacitor { .capacitance &= 100nF +/- 10%; .package &= "0402" }
     /// C6: the regulator's input, 22 uF tantalum.
     .vbus_22u: Capacitor { .capacitance &= 22uF +/- 10%; .package &= "CASE-A-3216-18" }
     /// C5, C7 and C10: the module's 100 nF and 22 uF on 3.3 V, and the regulator's output
     /// capacitor (22 uF).
-    .v3v3_100n: Capacitor { .capacitance &= 100nF +/- 10% }
+    .v3v3_100n: Capacitor { .capacitance &= 100nF +/- 10%; .package &= "0402" }
     .v3v3_22u: 2 x Capacitor { .capacitance &= 22uF +/- 10%; .package &= "CASE-A-3216-18" }
     /// C4 and C8 on EN (the module's 100 nF for power-up timing, and the second), C9 on GPIO0.
-    .en_100n: 2 x Capacitor { .capacitance &= 100nF +/- 10% }
-    .boot_100n: Capacitor { .capacitance &= 100nF +/- 10% }
+    .en_100n: 2 x Capacitor { .capacitance &= 100nF +/- 10%; .package &= "0402" }
+    .boot_100n: Capacitor { .capacitance &= 100nF +/- 10%; .package &= "0402" }
     .vbus.pos ~> .vbus_1u ~> .vbus.neg
     .vbus.pos ~> .vbus_100n ~> .vbus.neg
     .vbus.pos ~> .vbus_22u ~> .vbus.neg
@@ -201,7 +232,10 @@ board EasyduinoEsp32s3 {
     .headers.vbus ~ .vbus.pos
     .headers.gnd ~ .vbus.neg
     // Each header pin is named as the module's pin of that GPIO (`.gpio4` for the silkscreen's
-    // GPIO4), so the join needs no rename map but for the two pins that the module names after
-    // the UART signal (the pads `RXD0` and `TXD0`, GPIO44 and GPIO43).
-    .headers ~ .mcu { gpio44 = rxd0; gpio43 = txd0 } except { v3v3 vbus gnd vdd }
+    // GPIO4), so the join needs no map. The two pins that the module names after the UART
+    // signal (the pads `RXD0` and `TXD0`, GPIO44 and GPIO43) carry the offer's lines, and a
+    // pin joined directly carries none (07b 4.2.3), so their contacts join the lines.
+    .headers ~ .mcu except { .v3v3 .vbus .gnd .vdd .uart0 .gpio43 .gpio44 .rxd0 .txd0 }
+    .headers.gpio43 ~ .mcu.uart0.tx
+    .headers.gpio44 ~ .mcu.uart0.rx
 }

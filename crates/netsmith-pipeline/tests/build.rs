@@ -1,16 +1,16 @@
 //! Source text in, KiCad schematic out.
 
-use netsmith_pipeline::{Libraries, build_with};
+use netsmith_pipeline::{Libraries, legacy::build_with};
 use netsmith_check::Loader;
 use netsmith_kicad::{Sexp};
 use netsmith_solve::{Catalogs, Library};
 
-const LED: &str = include_str!("../../../examples/led.nsm");
-const REGULATOR: &str = include_str!("../../../examples/linear_regulator.nsm");
-const STATUS: &str = include_str!("../../../examples/status_indicator.nsm");
-const FOUR_LAYER: &str = include_str!("../../../examples/four_layer.nsm");
-const SIX_LAYER: &str = include_str!("../../../examples/six_layer.nsm");
-const TWO_BOARDS: &str = include_str!("../../../examples/two_boards.nsm");
+const LED: &str = include_str!("fixtures/old-examples/led.nsm");
+const REGULATOR: &str = include_str!("fixtures/old-examples/linear_regulator.nsm");
+const STATUS: &str = include_str!("fixtures/old-examples/status_indicator.nsm");
+const FOUR_LAYER: &str = include_str!("fixtures/old-examples/four_layer.nsm");
+const SIX_LAYER: &str = include_str!("fixtures/old-examples/six_layer.nsm");
+const TWO_BOARDS: &str = include_str!("fixtures/old-examples/two_boards.nsm");
 
 /// Build with our own small KiCad libraries, so that no KiCad is needed.
 fn build(name: &str, src: &str, catalogs: &Catalogs) -> Result<Vec<netsmith_pipeline::Built>, String> {

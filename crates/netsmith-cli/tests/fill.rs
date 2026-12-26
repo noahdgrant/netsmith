@@ -1,7 +1,7 @@
 //! `netsmith board fill` (issue #1187): how the fill of a board's pours joins each pad, from the
 //! fill the Gerbers hold, with the starved thermal reliefs `board drc` finds.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board is the
+//! The board is the
 //! example's port, with its lock. The physical and layout files are the example's, in the old form
 //! the reset road's bridge reads (switch plan C1).
 
@@ -14,7 +14,7 @@ use netsmith_testkit::TempDir;
 /// ground pads beside other nets' pads.
 fn starving_project(name: &str) -> TempDir {
     let dir = TempDir::new(name);
-    let source = include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.nsm").replace(
+    let source = include_str!("../../../examples/outline_and_pours.nsm").replace(
         // The port's top pour is an area of the board (P9 4.8), where the example's was the
         // process's `.top`.
         "    .top: Pour { .layer &= Layer::Top; .stitch_pitch &= ..8mm }\n",
@@ -33,7 +33,7 @@ fn starving_project(name: &str) -> TempDir {
         ),
         (
             "main.lock.toml",
-            include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.lock.toml"),
+            include_str!("../../../examples/outline_and_pours.lock.toml"),
         ),
     ] {
         fs::write(dir.join(file), text).unwrap();
@@ -45,7 +45,6 @@ fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
         .current_dir(cwd)
-        .env("NETSMITH_RESET", "1")
         .env("NETSMITH_NO_KICAD", "1")
         .output()
         .unwrap()
@@ -175,7 +174,7 @@ fn pours_project(name: &str) -> TempDir {
     let dir = starving_project(name);
     fs::write(
         dir.join("main.nsm"),
-        include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.nsm"),
+        include_str!("../../../examples/outline_and_pours.nsm"),
     )
     .unwrap();
     dir

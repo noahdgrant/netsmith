@@ -3,7 +3,7 @@
 
 use netsmith_check::*;
 
-const EXAMPLE: &str = include_str!("../../../examples/carrier_and_cards.nsm");
+const EXAMPLE: &str = include_str!("fixtures/old-examples/carrier_and_cards.nsm");
 
 fn run(src: &str) -> Checked {
     check("mate.nsm", src, &Loader::std())

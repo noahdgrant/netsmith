@@ -3,14 +3,14 @@
 // an earlier design of the same boards. Mirrors what crates/netsmith-workspace/tests/editor_compare.rs does for the server.
 //
 //   main     first   the earlier design (tag v1.0): a debug header on the LED board, no input capacitor on the regulator,
-//                    the LED's resistor fixed at 150 ohm, the output rail named VOUT and drawing up to 30 mA
+//                    the LED's resistor fixed at 150 ohm, the output rail named VOUT
 //   broken   a typo in a type (it does not analyse)
 //   feature  a second commit: the project as launched. `feature` is checked out and is HEAD.
 //   (work)   an untracked NOTES.md, so the working tree is not clean and the circuit is the same as HEAD's
 //
 // Compared with `main` the circuit has: a part removed (the debug header), one added (the input capacitor), two values
-// changed (the resistor, and the LED the solver then picks), a net renamed (VOUT to 3V3), nets that gained pins and a rail
-// whose headroom shrank from 70 mA to 50 mA. Compared with HEAD it has none: only the source differs (NOTES.md).
+// changed (the resistor, and the LED the solver then picks), a net renamed (VOUT to 3V3) and nets that gained pins.
+// Compared with HEAD it has none: only the source differs (NOTES.md).
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -37,10 +37,9 @@ function replaceOnce(text, from, to) {
 /** The earlier design: `text` is the project as launched. */
 export function earlierDesign(text) {
   let t = text;
-  t = replaceOnce(t, '.r1: Resistor {}', '.r1: Resistor { .resistance &= 150ohm +/- 1% }');
+  t = replaceOnce(t, '.r1: Resistor\n', '.r1: Resistor { .resistance &= 150ohm +/- 1% }\n');
   t = replaceOnce(t, '    .power_in: Socket1x2\n', '    .debug: Header1x2\n    .power_in: Socket1x2\n');
   t = replaceOnce(t, '"3V3"', '"VOUT"');
-  t = replaceOnce(t, '.current &= 0mA..50mA', '.current &= 0mA..30mA');
   t = replaceOnce(t, '    .input_cap: Capacitor { .effective_capacitance >= 1uF }\n', '');
   t = replaceOnce(t, '    .input_cap.max_voltage >= .vin.voltage * 1.5\n', '');
   t = replaceOnce(t, '    .vin.pos ~> .input_cap ~> .vin.neg\n', '');

@@ -2,7 +2,7 @@
 //! for every part, that `--as-laid-out` answers at once (issue #1282). The board is the invented
 //! one of `layout.rs`: a 40 by 24 mm board of a header, an LED and a resistor.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`. The source is in the
+//! The source is in the
 //! project's `src/`, as the reset road asks of a project's source (13 4.1.1), and the physical file
 //! is in the old form its bridge reads (switch plan C1).
 
@@ -76,7 +76,6 @@ fn netsmith(dir: &Path, args: &[&str]) -> Output {
         .args(full)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()

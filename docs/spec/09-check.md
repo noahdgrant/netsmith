@@ -1,12 +1,10 @@
 # 09 `check`: a rule with its own message
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What a check is
 
 A **check** is a condition that must hold, with a severity and a message written by whoever knows what it means. A relation (page 04) already holds or fails in the worst case, and its failure prints the numbers. A check adds the words: what the rule is, where the datasheet says so, and what to change.
 
-Checks are how std holds circuit knowledge that is not an equation. "A part is rated for the board's temperature." "A SIM's host and card share a voltage class." "One serial unit is a UART or an I2C, not both." "The SENSE pin is joined to OUT." Today each of these is Rust code with its own message text. In the reset, each is a few lines of std.
+Checks are how std holds circuit knowledge that is not an equation. "A part is rated for the board's temperature." "A SIM's host and card share a voltage class." "One serial unit is a UART or an I2C, not both." "The SENSE pin is joined to OUT." Each is a few lines of std.
 
 ## 2. Syntax
 
@@ -148,20 +146,7 @@ board Sensor {
 - **`connected(...)`, `board(...)`, `used(...)`, `count`, and the other questions about the circuit.** These are on page 10.
 - **The linter's rules about style.** They are findings of a tool about the source, not checks of a design.
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| About half of the 15.5k lines of circuit rules in Rust are message text | The rule and its message are std | The knowledge moves to std (the audit) |
-| `tie .sense ~ .vout.pos` | `check connected(.sense, .vout.pos) else error "..."` | A requirement is not a join |
-| `direction .a to .b when .dir high` | A check of the translator's own | One construct for "a rule of this part" |
-| `shared NAME limit 1 { ... }` | `check count(...) <= 1 else error "..."` (page 07b) | |
-| Guideline findings with fixed wording (`unconstrained pick guideline`, `open circle guideline`) | Kept as findings of the tool; std's own warnings are checks | The tool's findings about the solve stay the tool's |
-| A relation that cannot be evaluated is a note with the tool's wording | The same, and a check says it in its own words | |
-| Rules of a board that the user wants to add (a margin of their house) | A `check` in the board | Anyone can write a rule |
-| `--strict` makes warnings fail the build | The `warnings` setting: `report`, `prefer` or `error` | A strict team can also have warnings steer the pick |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21.
 

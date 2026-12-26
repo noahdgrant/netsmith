@@ -1,7 +1,5 @@
 # 11 Functions and conditionals
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What this page is
 
 The expressions that the other pages use and leave for this one:
@@ -9,7 +7,7 @@ The expressions that the other pages use and leave for this one:
 - **operators:** arithmetic, comparisons, and `and`, `or`, `not`;
 - **built-in functions:** the ends and centre of a range (`min`, `max`, `nominal`) and the math the formulas need (`abs`, `sqrt`, `ln`, `exp`);
 - **conditionals:** `if` and `match`, for a value and for a block of statements;
-- **curves:** a value that depends on another, such as a rating in steps over temperature or a capacitance over its bias. Today these use three spellings of their own: `to`, `at ... interpolated`, and a catalog cell's `derate ... by bias`;
+- **curves:** a value that depends on another, such as a rating in steps over temperature or a capacitance over its bias;
 - **user functions:** a formula with a name, written once in std or a project (the audit's decision 5).
 
 One idea carries the page: **every value is a range, `Bool` too.** A `Bool` is `true`, `false`, or either (page 03: "before it is stated, it is either value"). A relation used as a `Bool` is `true` when it holds for every value, `false` when it holds for none, and either when it holds for some. Each conditional then says what it does with "either", and the worst case stays the rule.
@@ -215,23 +213,9 @@ ACME-C47U,47uF +/- 20%,"linear { 0V: 1, 6.3V: 0.5 }",6.3V,0805,https://example.i
 ## 5. What is not here
 
 - **The questions about the circuit** (`voltage`, `connected`, `board`, the aggregates). These are on page 10.
-- **Power-up sequences, reverse-current scenarios and named corners** (today `sequence`, `scenario` and `corners.rs`). The audit makes them std checks over a query whose engine stays in Rust; they are on page 14.
+- **Power-up sequences, reverse-current scenarios and named corners** They are std checks over a query whose engine is in Rust, on page 14.
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| `min`/`max` only inside `<=` and `>=`; `nominal` undocumented | Functions anywhere | One kind of thing |
-| `.max_voltage &= 5.5V to 70degC, 4.2V to 85degC`, on `max_voltage` only | `steps { 70degC: 5.5V, 85degC: 4.2V }` on any member of a curve type | One form for a value over another |
-| Supply rows `... at 1.1V..1.95V interpolated` | `linear { ... }` | |
-| A logic level `... at 8mA` | `steps { 8mA: ... }`, read at the current | |
-| `derate capacitance by bias: 0:1 5:0.5` in a cell | `linear { 0V: 1, 5V: 0.5 }` in the cell | The same literal in source and catalog |
-| `?~`, a default join a board replaces | A member with a default, and a `match` or `if` on it | One default form, `?=` |
-| `direction .a to .b when .dir high` | A check inside `if` | |
-| `when` after a relation or a check (pages 04 and 09 as first written) | `if c { ... }` | One word for "depending on c", for values and statements |
-| No user functions | `fn name(...): T = expr` | The audit's decision 5 |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21.
 

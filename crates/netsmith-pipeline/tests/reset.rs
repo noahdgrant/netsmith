@@ -1,12 +1,12 @@
 //! The reset road (#1781, `netsmith_pipeline::reset`): the ported examples of `netsmith-realize`
-//! (`crates/netsmith-realize/tests/fixtures/ports`, and the project folders beside it) built through the stages of the reset
+//! (`examples`, and the project folders beside it) built through the stages of the reset
 //! language to the designs its parity test (`tests/parity.rs` there) holds against the old
 //! road's, with the locks committed beside them; the adapter's sourcing and guidelines; and the
 //! default process.
 //!
-//! `UPDATE_RESET_LOCKS=1` rewrites the ports' locks, whose diff is then reviewed; the ports'
-//! design files beside them (`<stem>.design.json`, what `board build --reset --emit-design`
-//! writes) are rewritten by `scripts/check-example-designs.sh --update`.
+//! `netsmith project lock --update` rewrites the examples' locks, whose diff is then reviewed;
+//! the design files beside them (`<stem>.design.json`, what `board build --emit-design` writes)
+//! are rewritten by `scripts/check-example-designs.sh --update`.
 
 use std::path::{Path, PathBuf};
 
@@ -63,12 +63,17 @@ fn in_a_folder(stem: &str) -> Option<&'static str> {
     IN_A_FOLDER.iter().find(|p| p.0 == stem).map(|p| p.1)
 }
 
-/// The stem of the example of the port `stem`, below `examples/`.
-fn example(stem: &str) -> String {
-    match in_a_folder(stem) {
-        Some(at) => format!("{stem}/{at}"),
-        None => stem.to_string(),
-    }
+/// The old road's lock of the example `stem` (from before the switch, frozen in
+/// `tests/fixtures/old-locks/` until PR 2 deletes the old road).
+fn old_lock(stem: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/old-locks/{stem}.lock.toml"))
+}
+
+/// The old road's design file of the example `stem` (from before the switch, frozen in
+/// `tests/fixtures/old-designs/` until PR 2 deletes the old road).
+fn old_design(stem: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("tests/fixtures/old-designs/{stem}.design.json"))
 }
 
 fn root() -> PathBuf {
@@ -76,13 +81,13 @@ fn root() -> PathBuf {
 }
 
 fn ports_dir() -> PathBuf {
-    root().join("crates/netsmith-realize/tests/fixtures/ports")
+    root().join("examples")
 }
 
 /// The preferences the parity test resolves a port with: the part numbers of its example's
 /// lock (`examples/<stem>.lock.toml`), as `netsmith-realize`'s `example_picks` reads them.
 fn example_prefs(stem: &str) -> Preferences {
-    let path = root().join(format!("examples/{}.lock.toml", example(stem)));
+    let path = old_lock(stem);
     let text = std::fs::read_to_string(&path).expect("the example's lock reads");
     let mut preferred = Vec::new();
     let mut in_part = false;
@@ -124,26 +129,59 @@ fn built(path: &Path, prefs: Preferences, lock: Option<&SourceLock>) -> Outcome 
 }
 
 /// The physical file beside the source `path` (`led_panel.physical.nsm`), read by the bridge as
-/// `board build --reset` reads it; a port's imports no enclosure.
+/// `board build` reads it: named from the project's root (or the source's folder), and its
+/// imports (`import src::case`) read from there.
 fn physical_beside(path: &Path) -> Option<Physical> {
     let beside = path.with_extension("physical.nsm");
     let text = std::fs::read_to_string(&beside).ok()?;
+    let folder = path.parent().expect("a folder");
+    let base = if folder.join("../netsmith.toml").is_file() {
+        folder.parent().expect("the project's root")
+    } else {
+        folder
+    };
     let file = File {
-        name: beside.display().to_string(),
+        name: beside
+            .strip_prefix(base)
+            .expect("below the root")
+            .display()
+            .to_string(),
         text,
     };
-    Some(Physical::read(file, &|_| Ok(None)).unwrap_or_else(|e| panic!("{e:?}")))
+    let find = |module: &str| -> Result<Option<File>, String> {
+        let relative = format!("{}.physical.nsm", module.replace("::", "/"));
+        Ok(std::fs::read_to_string(base.join(&relative))
+            .ok()
+            .map(|text| File {
+                name: relative,
+                text,
+            }))
+    };
+    Some(Physical::read(file, &find).unwrap_or_else(|e| panic!("{e:?}")))
 }
 
 fn port(stem: &str) -> PathBuf {
     if let Some(at) = in_a_folder(stem) {
         let file = at.rsplit('/').next().expect("a file");
         root().join(format!(
-            "crates/netsmith-realize/tests/fixtures/projects/{stem}/src/{file}.nsm"
+            "examples/{stem}/src/{file}.nsm"
         ))
     } else {
         ports_dir().join(format!("{stem}.nsm"))
     }
+}
+
+/// The lock `text` less what a run with no KiCad library and no person's hold cannot give: its
+/// footprints and the `held` notes of its picks. The examples' locks record both (the switch kept
+/// some of the old picks held), and the tests that build or convert a lock with no library compare
+/// with this.
+pub(crate) fn bare_lock(text: &str) -> String {
+    let mut lock = netsmith_resolve::read_lock(text).expect("the lock reads");
+    for board in lock.boards.values_mut() {
+        board.footprints.clear();
+        board.picks.values_mut().for_each(|p| p.held = None);
+    }
+    netsmith_resolve::write_lock(&lock)
 }
 
 /// The ports the tests of [`each_port`] name are [`PORTS`].
@@ -163,22 +201,20 @@ each_port!(
 );
 
 fn locks_are_the_picks_of_the_examples_locks(stem: &str) {
-    let update = std::env::var("UPDATE_RESET_LOCKS").as_deref() == Ok("1");
     let board = board_of(stem);
     let outcome = built(&port(stem), example_prefs(stem), None);
     let lock = outcome.reset_lock.expect("the reset road gives its lock");
     assert!(lock.boards.contains_key(board), "{stem}: {board}");
     let text = netsmith_resolve::write_lock(&lock);
     let file = reset::lock_path(&port(stem));
-    if update {
-        std::fs::write(&file, &text).expect("the lock is written");
-    } else {
-        assert!(
-            std::fs::read_to_string(&file).ok().as_deref() == Some(text.as_str()),
-            "stale lock (UPDATE_RESET_LOCKS=1 rewrites it):\n{}:\n{text}",
-            file.display()
-        );
-    }
+    // Less the footprints and the held notes, which a build with no KiCad library and no
+    // preferences but the old picks does not give.
+    assert!(
+        std::fs::read_to_string(&file).ok().map(|t| bare_lock(&t)).as_deref()
+            == Some(text.as_str()),
+        "stale lock (`netsmith project lock --update` rewrites it):\n{}:\n{text}",
+        file.display()
+    );
 }
 
 /// The process of the committed design of the example `stem`, as the reset road states it: a
@@ -188,8 +224,7 @@ fn locks_are_the_picks_of_the_examples_locks(stem: &str) {
 /// `fictional`).
 fn old_process(stem: &str) -> Option<netsmith_core::Process> {
     let committed =
-        design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
-            .expect("the committed design reads");
+        design_file::read(old_design(stem)).expect("the old road's design reads");
     committed[0].process.clone().map(|mut p| {
         p.fictional = p.is_fictional();
         p
@@ -296,7 +331,7 @@ fn parity_design_is_the_committed_one(stem: &str) {
 
 each_port!(
     /// Each port builds, on the reset road with its lock, the process the old road builds for its
-    /// example (`examples/<stem>.design.json`), field by field: its build-up from the plies, and
+    /// example (its design file from before the switch), field by field: its build-up from the plies, and
     /// each inner layer's use (a plane on the net its area is joined to, a signal layer where no
     /// area is); and the same pours.
     mod each_port_s_process_and_areas_are_the_old_roads =
@@ -309,8 +344,7 @@ fn process_and_areas_are_the_old_roads(stem: &str) {
     let lock = netsmith_resolve::read_lock(&lock_text).expect("the lock reads");
     let outcome = built(&port(stem), Preferences::default(), Some(&lock));
     let committed =
-        design_file::read(root().join(format!("examples/{}.design.json", example(stem))))
-            .expect("the committed design reads");
+        design_file::read(old_design(stem)).expect("the old road's design reads");
     assert_eq!(outcome.boards.len(), committed.len(), "{stem}");
     for (board, theirs) in outcome.boards.iter().zip(&committed) {
         let mine = &board.design;
@@ -547,7 +581,7 @@ fn catalog_providers_map_as_the_families_they_provide(stem: &str) {
 // The process (P9, `netsmith_pipeline::reset::process`)
 // ---------------------------------------------------------------------------------------------
 
-/// The seam's fixture: the LED port on std-next's `std::mfg::jlcpcb::TwoLayer`.
+/// The seam's fixture: the LED port on std's `std::mfg::jlcpcb::TwoLayer`.
 fn process_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/process")
 }
@@ -567,6 +601,7 @@ fn built_on_its_own(path: &Path, text: &str) -> Result<Outcome, String> {
             settings: &Settings {
                 process: None,
                 locked: false,
+                unlocked: false,
             },
         },
         None,
@@ -595,7 +630,7 @@ pub fn two_layer() -> netsmith_core::Process {
     old_process("led").expect("the example has a process")
 }
 
-/// The members of JLCPCB's two-layer 1 oz process, std-next's `std::mfg::jlcpcb::TwoLayer` with
+/// The members of JLCPCB's two-layer 1 oz process, std's `std::mfg::jlcpcb::TwoLayer` with
 /// the provider std lists first, build the process [`two_layer`] gives (the old std's, which the
 /// examples' design files hold), field by field.
 #[test]
@@ -753,6 +788,7 @@ fn four_layer() -> Outcome {
             settings: &Settings {
                 process: None,
                 locked: false,
+                unlocked: false,
             },
         },
         None,
@@ -762,14 +798,13 @@ fn four_layer() -> Outcome {
 }
 
 /// A four-layer board with a ground plane and a 3.3 V plane builds the process and the nets
-/// the old road builds for the same board (`examples/four_layer.design.json`): its build-up
+/// the old road builds for the same board (its design file from before the switch): its build-up
 /// from the plies, and each inner layer a plane on the net its area is joined to.
 #[test]
 fn a_four_layer_board_with_planes_builds_the_old_roads_process_and_nets() {
     let outcome = four_layer();
     let mine = &outcome.boards[0].design;
-    let committed = design_file::read(root().join("examples/four_layer.design.json"))
-        .expect("the committed design reads");
+    let committed = design_file::read(old_design("four_layer")).expect("the old road's design reads");
     let theirs = &committed[0];
     let (a, b) = (
         serde_json::to_value(&mine.process).expect("JSON"),
@@ -802,7 +837,7 @@ fn a_four_layer_board_with_planes_builds_the_old_roads_process_and_nets() {
     assert_eq!(mine.features.pours, theirs.features.pours);
 }
 
-/// On std-next's six-layer process, the areas a board states give each inner layer its use:
+/// On std's six-layer process, the areas a board states give each inner layer its use:
 /// a plane on its net where an area is, a signal layer where none is (P9 4.8 rule 2).
 #[test]
 fn a_six_layer_board_gives_each_inner_layer_the_use_its_areas_state() {
@@ -858,7 +893,7 @@ fn an_inner_layer_with_no_area_is_a_signal_layer() {
 
 #[test]
 fn an_hdi_process_has_its_vias() {
-    let jlcpcb = std::fs::read_to_string(root().join("std-next/mfg/jlcpcb.nsm")).expect("std");
+    let jlcpcb = std::fs::read_to_string(root().join("std/mfg/jlcpcb.nsm")).expect("std");
     // The two-layer figures on an HDI generic: what matters is that its type provides
     // `HdiProcess`.
     let start = jlcpcb.find("generic TwoLayer").expect("TwoLayer");
@@ -910,6 +945,7 @@ fn four_layer_with(edit: impl Fn(&str) -> String) -> Result<Outcome, String> {
             settings: &Settings {
                 process: None,
                 locked: false,
+                unlocked: false,
             },
         },
         None,
@@ -946,8 +982,7 @@ fn a_pour_is_the_old_roads_pour_of_the_same_settings() {
     )
     .unwrap_or_else(|e| panic!("{e}"));
     let mine = &outcome.boards[0].design;
-    let old = std::fs::read_to_string(root().join("examples/four_layer.nsm"))
-        .expect("the example reads")
+    let old = include_str!("fixtures/old-examples/four_layer.nsm")
         .replace(
             r#".process: FourLayer { .inner1.net &= "GND"; .inner2.net &= "3V3" }"#,
             r#".process: FourLayer { .inner1.net &= "GND"; .inner2.net &= "3V3"; .top.net &= "GND"; .top.clearance &= 0.3mm..; .top.min_width &= 0.2mm..; .top.stitch_pitch &= 0mm..8mm; .top.pads &= PadConnection::Solid; .bottom.net &= "VIN"; .bottom.thermal_gap &= 0.3mm..; .bottom.spoke_width &= 0.4mm.. }"#,
@@ -956,7 +991,7 @@ fn a_pour_is_the_old_roads_pour_of_the_same_settings() {
             "import std::mfg::jlcpcb::FourLayer\n",
             "import std::mfg::jlcpcb::FourLayer\nimport std::mfg::stackup::PadConnection\n",
         );
-    let theirs = netsmith_pipeline::build_with(
+    let theirs = netsmith_pipeline::legacy::build_with(
         "four_layer.nsm",
         &old,
         &netsmith_check::Loader::std(),

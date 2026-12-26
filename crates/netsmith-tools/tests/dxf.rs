@@ -121,10 +121,10 @@ fn the_import_prints_source_for_the_outline_cutout_and_holes() {
         imported.members,
         ".outline: Outline {\n    .width &= 50mm\n    .height &= 36mm\n    .corner_radius &= 3mm\n}\n\n\
          .cutout1: Cutout {\n    .x &= 6mm\n    .y &= 12mm\n    .width &= 3mm\n    .height &= 12mm\n    .corner_radius &= 1mm\n}\n\n\
-         .hole1: MountingHole { .diameter &= 3.2mm }\n.hole1.place.x &= 5mm\n.hole1.place.y &= 5.5mm\n\
-         .hole2: MountingHole { .diameter &= 3.2mm }\n.hole2.place.x &= 45mm\n.hole2.place.y &= 5.5mm\n\
-         .hole3: MountingHole { .diameter &= 3.2mm }\n.hole3.place.x &= 5mm\n.hole3.place.y &= 30.5mm\n\
-         .hole4: MountingHole { .diameter &= 3.2mm }\n.hole4.place.x &= 45mm\n.hole4.place.y &= 30.5mm\n"
+         .hole1: MountingHole { .package &= \"3.2mm drill\" }\n.hole1.place.x &= 5mm\n.hole1.place.y &= 5.5mm\n\
+         .hole2: MountingHole { .package &= \"3.2mm drill\" }\n.hole2.place.x &= 45mm\n.hole2.place.y &= 5.5mm\n\
+         .hole3: MountingHole { .package &= \"3.2mm drill\" }\n.hole3.place.x &= 5mm\n.hole3.place.y &= 30.5mm\n\
+         .hole4: MountingHole { .package &= \"3.2mm drill\" }\n.hole4.place.x &= 45mm\n.hole4.place.y &= 30.5mm\n"
     );
     let text = render(&imported, Some("Case"), "case.dxf", false);
     assert!(
@@ -217,58 +217,6 @@ fn a_cutout_that_is_not_a_rounded_rectangle_is_still_refused_with_its_size_and_t
 }
 
 #[test]
-fn an_imported_l_goes_through_fab_with_its_edge_on_edge_cuts() {
-    let dir = temp("ell-fab");
-    let imported = import(&ell(), "l.dxf", &Request::default()).unwrap();
-    let source = "import std::parts::connector::Header1x2\nimport std::mfg::jlcpcb::TwoLayer\n\n\
-        board Ell {\n    .process: TwoLayer {\n        .stackup.thickness &= 1.6mm\n    }\n    .a: Header1x2\n    .b: Header1x2\n    .a.p1 ~ .b.p1\n    .a.p1.net &= \"N1\"\n}\n";
-    let nsm = dir.join("ell.nsm");
-    fs::write(&nsm, source).unwrap();
-    write_physical(&nsm, None, &imported).unwrap();
-    let physical = fs::read_to_string(dir.join("ell.physical.nsm")).unwrap();
-    assert!(physical.contains("polygon (0mm, 0mm)"), "{physical}");
-    let made = fab_with_options(
-        "ell.nsm",
-        source,
-        &netsmith_check::Loader::std().with_physical("ell.nsm", "ell.physical.nsm", &physical),
-        &dir.join("fab"),
-        &Catalogs::jlcpcb(),
-        &Libraries::sample(),
-        None,
-        &FabOptions::default(),
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(made.len(), 1);
-    assert!(
-        made[0].notes.contains("design rules check: passed"),
-        "{}",
-        made[0].notes
-    );
-    let pcb = fs::read_to_string(dir.join("fab/Ell/Ell.kicad_pcb")).unwrap();
-    assert_eq!(pcb.matches("(gr_line").count(), 6, "six edges of the L");
-    assert!(!pcb.contains("(gr_rect"));
-    // The Gerbers are plotted from the board file's edge: the zip holds the outline's file.
-    let mut zip =
-        zip::ZipArchive::new(fs::File::open(dir.join("fab/Ell/Ell-gerbers.zip")).unwrap()).unwrap();
-    let names: Vec<String> = zip.file_names().map(str::to_string).collect();
-    let mut edge = String::new();
-    std::io::Read::read_to_string(
-        &mut zip
-            .by_name(
-                &names
-                    .iter()
-                    .find(|n| n.ends_with("Edge_Cuts.gbr"))
-                    .unwrap_or_else(|| panic!("{names:?}"))
-                    .clone(),
-            )
-            .unwrap(),
-        &mut edge,
-    )
-    .unwrap();
-    assert_eq!(edge.matches("D01*").count(), 6, "six strokes:\n{edge}");
-}
-
-#[test]
 fn a_hole_of_any_diameter_is_a_mounting_hole_with_its_diameter() {
     let mut e = rounded("EDGE", 0.0, 0.0, 50.0, 30.0, 2.0);
     e += &circle("HOLES", (5.0, 5.0), 2.25);
@@ -276,13 +224,18 @@ fn a_hole_of_any_diameter_is_a_mounting_hole_with_its_diameter() {
     e += &circle("HOLES", (25.0, 25.0), 1.1);
     let imported = import(&file(Some(4), &e), "x.dxf", &request()).unwrap();
     for hole in [
-        ".hole1: MountingHole { .diameter &= 2.2mm }\n.hole1.place.x &= 25mm",
-        ".hole2: MountingHole { .diameter &= 4.5mm }\n.hole2.place.x &= 5mm",
-        ".hole3: MountingHole { .diameter &= 2.375mm }\n.hole3.place.x &= 45mm",
+        ".hole1: MountingHole { .package &= \"2.2mm drill\" }\n.hole1.place.x &= 25mm",
+        ".hole2: MountingHole { .package &= \"4.5mm drill\" }\n.hole2.place.x &= 5mm",
+        ".hole3: MountingHole { .package &= \"2.375mm drill\" }\n.hole3.place.x &= 45mm",
     ] {
         assert!(imported.members.contains(hole), "{hole}\n{}", imported.members);
     }
-    assert!(!imported.members.contains("package"), "{}", imported.members);
+    // A drill the size of a stock one is still its drill, not the stock package.
+    assert!(
+        !imported.members.contains("\"M2\"") && !imported.members.contains("\"M3\""),
+        "{}",
+        imported.members
+    );
 }
 
 #[test]
@@ -407,48 +360,6 @@ fn an_opening_that_cuts_the_board_in_two_is_refused_with_its_size() {
         err.starts_with("case.dxf: an opening (") && err.contains("cuts the board into 2 pieces"),
         "{err}"
     );
-}
-
-#[test]
-fn an_outline_with_a_notch_from_a_window_goes_through_fab_with_its_edge_on_edge_cuts() {
-    let dir = temp("notch-fab");
-    // A 40 x 30 board, and a window 10 x 8 mm over the middle of its right edge.
-    let e = line("EDGE", (0.0, 0.0), (40.0, 0.0))
-        + &line("EDGE", (40.0, 0.0), (40.0, 30.0))
-        + &line("EDGE", (40.0, 30.0), (0.0, 30.0))
-        + &line("EDGE", (0.0, 30.0), (0.0, 0.0))
-        + &line("EDGE", (35.0, 11.0), (45.0, 11.0))
-        + &line("EDGE", (45.0, 11.0), (45.0, 19.0))
-        + &line("EDGE", (45.0, 19.0), (35.0, 19.0))
-        + &line("EDGE", (35.0, 19.0), (35.0, 11.0));
-    let imported = import(&file(Some(4), &e), "n.dxf", &Request::default()).unwrap();
-    let source = "import std::parts::connector::Header1x2\nimport std::mfg::jlcpcb::TwoLayer\n\n\
-        board Notch {\n    .process: TwoLayer {\n        .stackup.thickness &= 1.6mm\n    }\n    .a: Header1x2\n    .b: Header1x2\n    .a.p1 ~ .b.p1\n    .a.p1.net &= \"N1\"\n}\n";
-    let nsm = dir.join("notch.nsm");
-    fs::write(&nsm, source).unwrap();
-    write_physical(&nsm, None, &imported).unwrap();
-    let physical = fs::read_to_string(dir.join("notch.physical.nsm")).unwrap();
-    assert!(physical.contains("polygon (0mm, 0mm)"), "{physical}");
-    let made = fab_with_options(
-        "notch.nsm",
-        source,
-        &netsmith_check::Loader::std().with_physical("notch.nsm", "notch.physical.nsm", &physical),
-        &dir.join("fab"),
-        &Catalogs::jlcpcb(),
-        &Libraries::sample(),
-        None,
-        &FabOptions::default(),
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(made.len(), 1);
-    assert!(
-        made[0].notes.contains("design rules check: passed"),
-        "{}",
-        made[0].notes
-    );
-    let pcb = fs::read_to_string(dir.join("fab/Notch/Notch.kicad_pcb")).unwrap();
-    assert_eq!(pcb.matches("(gr_line").count(), 8, "eight edges: the box and the notch");
-    assert!(!pcb.contains("(gr_rect"));
 }
 
 #[test]

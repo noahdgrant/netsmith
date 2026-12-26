@@ -31,9 +31,9 @@ use std::fs;
 use crate::refresh::Target;
 use crate::refresh::csvfile::CsvFile;
 
-/// std's catalogs in the netsmith repository on the reset road (`std-next/README.md`); at the
+/// std's catalogs in the netsmith repository on the reset road (`std/README.md`); at the
 /// switch they become `std/catalogs`.
-pub const STD_DIR: &str = "std-next/catalogs";
+pub const STD_DIR: &str = "std/catalogs";
 
 /// The suppliers a row may give a code of, in the order a row's offer is chosen (08 4.5.1, the
 /// columns `netsmith-semantics` reads).

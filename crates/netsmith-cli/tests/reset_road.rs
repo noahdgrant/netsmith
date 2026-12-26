@@ -1,14 +1,14 @@
-//! `board build --reset` as the real thing (switch plan, item A): the binary builds a project of
-//! the reset language with the std it embeds, records each part's footprint in the new lock and
+//! `board build` (switch plan, item A): the binary builds a project of the new language with
+//! the std it embeds, records each part's footprint in the new lock and
 //! says when one changed (ADR 0145), and says when a file is in the old language.
 
 use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
-/// Its `panel` is of the old language only.
-const OLD_PANEL: &str = include_str!("../../../examples/led_panel.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
+/// The example as it was before the switch: its `panel` is of the old language only.
+const OLD_PANEL: &str = include_str!("fixtures/old-examples/led_panel.nsm");
 
 /// The board's resistor is drawn with the project's own footprint.
 const KICAD_TOML: &str = "\
@@ -55,7 +55,6 @@ fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
         .env_remove("NETSMITH_RESET_STD")
-        .env_remove("NETSMITH_RESET")
         .output()
         .unwrap()
 }
@@ -79,14 +78,14 @@ fn r1_line(root: &Path) -> String {
 #[test]
 fn a_project_builds_with_the_embedded_std_and_its_lock_keeps_the_footprints() {
     let root = project("reset-road-build");
-    let build = ["board", "build", "--reset", "src/main.nsm"];
+    let build = ["board", "build", "src/main.nsm"];
     let first = netsmith(&root, &build);
     assert!(first.status.success(), "{}", text(&first));
     let lock = fs::read_to_string(root.join("src/main.lock.toml")).unwrap();
     assert!(lock.contains("\n[LedExample.footprints]\n"), "{lock}");
     let before = r1_line(&root);
     assert!(before.contains("footprint = \"own:R_0402\", hash = \""), "{before}");
-    let again = netsmith(&root, &["board", "build", "--reset", "--locked", "src/main.nsm"]);
+    let again = netsmith(&root, &["board", "build", "--locked", "src/main.nsm"]);
     assert!(again.status.success(), "{}", text(&again));
 
     // A pad resized: `build` tells it and leaves the lock, and `--locked` refuses it.
@@ -104,7 +103,7 @@ fn a_project_builds_with_the_embedded_std_and_its_lock_keeps_the_footprints() {
         text(&told)
     );
     assert_eq!(r1_line(&root), before);
-    let locked = netsmith(&root, &["board", "build", "--reset", "--locked", "src/main.nsm"]);
+    let locked = netsmith(&root, &["board", "build", "--locked", "src/main.nsm"]);
     assert!(!locked.status.success(), "{}", text(&locked));
     assert!(text(&locked).contains("footprint changed"), "{}", text(&locked));
 }
@@ -115,7 +114,7 @@ fn a_file_in_the_old_language_says_so() {
     let folder = dir.join("boards");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("led.nsm"), OLD_PANEL).unwrap();
-    let run = netsmith(&folder, &["board", "build", "--reset", "led.nsm"]);
+    let run = netsmith(&folder, &["board", "build", "led.nsm"]);
     assert!(!run.status.success(), "{}", text(&run));
     assert!(
         text(&run).contains(

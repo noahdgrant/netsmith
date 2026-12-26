@@ -1,0 +1,15 @@
+# The footprints of the invented processor and flash of tri_state.nsm, from netsmith's SO
+# generator (an SOIC-8's numbers). Neither row names a symbol, so the schematic draws each part
+# as the box its pin table makes.
+
+[[part]]
+kind = "Zcpu"
+package = "ZCPU-8"
+default = true
+footprint = "gen:SO(pins=8, pitch=1.27mm, body=3.9x4.9mm, span=6mm, lead_width=0.31-0.51mm, lead_length=0.4-1.27mm)"
+
+[[part]]
+kind = "Zflash"
+package = "ZFLASH-8"
+default = true
+footprint = "gen:SO(pins=8, pitch=1.27mm, body=3.9x4.9mm, span=6mm, lead_width=0.31-0.51mm, lead_length=0.4-1.27mm)"

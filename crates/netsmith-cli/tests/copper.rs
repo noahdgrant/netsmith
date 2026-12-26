@@ -1,7 +1,7 @@
 //! `netsmith board copper` (issue #1085): the planes, pours, hand zones and teardrop fills of a
 //! board, from the source and the routes file, with no placing and no routing.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the boards are
+//! The boards are
 //! the examples' ports, with their locks. The physical and layout files are the example's, in the
 //! old form the reset road's bridge reads (switch plan C1).
 
@@ -14,7 +14,7 @@ use netsmith_testkit::TempDir;
 fn pours_project(name: &str) -> TempDir {
     let dir = TempDir::new(name);
     for (file, text) in [
-        ("main.nsm", include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.nsm")),
+        ("main.nsm", include_str!("../../../examples/outline_and_pours.nsm")),
         (
             "main.physical.nsm",
             include_str!("../../../examples/outline_and_pours.physical.nsm"),
@@ -25,7 +25,7 @@ fn pours_project(name: &str) -> TempDir {
         ),
         (
             "main.lock.toml",
-            include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.lock.toml"),
+            include_str!("../../../examples/outline_and_pours.lock.toml"),
         ),
     ] {
         fs::write(dir.join(file), text).unwrap();
@@ -39,7 +39,6 @@ fn copper(cwd: &Path, args: &[&str]) -> std::process::Output {
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap()
 }
@@ -103,10 +102,10 @@ fn a_board_with_outer_pours_and_inner_planes_says_each_layer_and_its_fields() {
 #[test]
 fn a_board_with_no_pour_has_signal_layers() {
     let dir = TempDir::new("copper-none");
-    fs::write(dir.join("led.nsm"), include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm")).unwrap();
+    fs::write(dir.join("led.nsm"), include_str!("../../../examples/led.nsm")).unwrap();
     fs::write(
         dir.join("led.lock.toml"),
-        include_str!("../../netsmith-realize/tests/fixtures/ports/led.lock.toml"),
+        include_str!("../../../examples/led.lock.toml"),
     )
     .unwrap();
     let doc = json(&dir, &["led.nsm"]);

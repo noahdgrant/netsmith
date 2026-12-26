@@ -20,13 +20,13 @@ fn root() -> PathBuf {
 
 /// The LED port, which states its process.
 fn led_port() -> String {
-    fs::read_to_string(root().join("crates/netsmith-realize/tests/fixtures/ports/led.nsm"))
+    fs::read_to_string(root().join("examples/led.nsm"))
         .expect("the port reads")
 }
 
-/// `examples/led.nsm`, which the old road builds.
+/// `examples/led.nsm` from before the switch, which the old road builds.
 fn led_example() -> String {
-    fs::read_to_string(root().join("examples/led.nsm")).expect("the example reads")
+    include_str!("fixtures/old-examples/led.nsm").to_string()
 }
 
 fn modules(set: &SourceSet) -> Vec<String> {
@@ -64,7 +64,7 @@ fn built(path: &Path, settings: &Settings) -> Result<Outcome, String> {
 /// The std `build.rs` embedded is the folder it was built from, file for file and catalog for
 /// catalog: a released binary needs no checkout.
 #[test]
-fn the_embedded_std_is_the_std_next_folder() {
+fn the_embedded_std_is_the_std_folder() {
     let folder = reset::std_set(&root()).expect("the folder reads");
     let embedded = reset::embedded_std();
     assert_eq!(embedded.modules, folder.modules);
@@ -258,7 +258,7 @@ fn a_board_that_states_no_process_has_none() {
     fs::write(&path, &text).unwrap();
     let outcome = built(&path, &Settings::default()).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(outcome.boards[0].design.process, None);
-    let stated = built(&root().join("crates/netsmith-realize/tests/fixtures/ports/led.nsm"), &Settings::default())
+    let stated = built(&root().join("examples/led.nsm"), &Settings::default())
         .unwrap_or_else(|e| panic!("{e}"));
     let process = stated.boards[0].design.process.clone().expect("its own");
     let given = built(
@@ -266,6 +266,7 @@ fn a_board_that_states_no_process_has_none() {
         &Settings {
             process: Some(process.clone()),
             locked: false,
+            unlocked: false,
         },
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -379,7 +380,7 @@ fn a_file_in_the_old_language_says_so() {
     fs::create_dir_all(&folder).unwrap();
     let path = folder.join("led.nsm");
     // Its `panel` is of the old language only.
-    let old = fs::read_to_string(root().join("examples/led_panel.nsm")).expect("the example");
+    let old = include_str!("fixtures/old-examples/led_panel.nsm");
     fs::write(&path, old).unwrap();
     let Err(refused) = built(&path, &Settings::default()) else {
         panic!("the old language built");

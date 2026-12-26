@@ -15,7 +15,7 @@ export async function run({ page, shot, step, expect, project, section }) {
 
   step('type a mistake into the LED board: an undeclared type');
   await page.locator('.ft-def', { hasText: 'LedBoard' }).click();
-  await page.locator('.cm-line', { hasText: '.r1: Resistor {}' }).click();
+  await page.locator('.cm-line', { hasText: '.r1: Resistor' }).click();
   await page.keyboard.press('Home');
   await page.keyboard.type('.oops: Missing\n    ');
   await page.waitForSelector('.cm-lintRange-error');
@@ -67,7 +67,7 @@ export async function run({ page, shot, step, expect, project, section }) {
   expect(true, 'the new text in the editor');
 
   step('a mistake saved to disk shows in the page and keeps the last good drawing');
-  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('.r1: Resistor {}', '.r1: Nothing {}'));
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('.r1: Resistor\n', '.r1: Nothing\n'));
   await page.waitForFunction(() => document.querySelector('.statusbar .counts .e')?.textContent.includes('1'), null);
   await section('schematic');
   await page.waitForSelector('.section:not(.away) .stale-strip');
@@ -78,7 +78,7 @@ export async function run({ page, shot, step, expect, project, section }) {
   if (!(await page.locator('.dock .problem').count())) await page.locator('.statusbar .counts').click();
   await page.locator('.problem.error').first().click();
   await page.waitForSelector('.cm-lintRange-error');
-  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('.r1: Nothing {}', '.r1: Resistor {}'));
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('.r1: Nothing\n', '.r1: Resistor\n'));
   await page.waitForFunction(() => document.querySelector('.statusbar .counts .e')?.textContent.includes('0'), null);
   expect(true, 'the mistake cleared once fixed on disk');
 }

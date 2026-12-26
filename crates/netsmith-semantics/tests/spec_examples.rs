@@ -28,7 +28,7 @@ struct Expected {
 const EXPECTED: &[Expected] = &[
     Expected {
         page: "01-values.md",
-        line: 49,
+        line: 47,
         reason: "values shown alone: `.max_current` belongs to a definition the block does not write",
         diagnostics: &[
             ("02-not-a-member", "`max_current` is not a member of this Example"),
@@ -36,7 +36,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "02-members.md",
-        line: 21,
+        line: 19,
         reason: "`Color` is page 03's example enum, not in the proof",
         diagnostics: &[
             ("13-unknown-type", "there is no type `Color`"),
@@ -44,7 +44,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "02-members.md",
-        line: 44,
+        line: 42,
         reason: "paths shown alone, outside the definition whose members they name",
         diagnostics: &[
             ("02-not-a-member", "`supply` is not a member of this Example"),
@@ -54,7 +54,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "02-members.md",
-        line: 59,
+        line: 57,
         reason: "declarations shown alone: `supply` and `.width` belong to a definition the block does not write",
         diagnostics: &[
             ("02-bare-name", "`supply` is not defined in any enclosing block; write `.supply` for a member of this block"),
@@ -63,7 +63,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "03-enums.md",
-        line: 53,
+        line: 51,
         reason: "names std's `Led` and page 03's `Color`, which the proof does not have",
         diagnostics: &[
             ("13-unknown-type", "there is no type `Led`"),
@@ -72,7 +72,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "03-enums.md",
-        line: 63,
+        line: 61,
         reason: "a relation shown alone: its members belong to a definition the block does not write",
         diagnostics: &[
             ("02-not-a-member", "`temp_min` is not a member of this Example"),
@@ -81,7 +81,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "03-enums.md",
-        line: 71,
+        line: 69,
         reason: "`SimClass` is defined in the next example",
         diagnostics: &[
             ("13-unknown-type", "there is no type `SimClass`"),
@@ -90,7 +90,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "03-enums.md",
-        line: 88,
+        line: 86,
         reason: "names std's `SimRole`, which the proof does not have yet",
         diagnostics: &[
             ("13-unknown-type", "there is no type `SimRole`"),
@@ -99,7 +99,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "04-relations.md",
-        line: 23,
+        line: 21,
         reason: "relations shown alone: their members belong to a definition the block does not write",
         diagnostics: &[
             ("02-not-a-member", "`voltage` is not a member of this Example"),
@@ -118,7 +118,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "04-relations.md",
-        line: 44,
+        line: 42,
         reason: "names std's `Led`, which the proof does not have yet",
         diagnostics: &[
             ("13-unknown-type", "there is no type `Led`"),
@@ -126,7 +126,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "05-connections.md",
-        line: 21,
+        line: 19,
         reason: "connections shown alone: their members belong to a definition the block does not write",
         diagnostics: &[
             ("02-not-a-member", "`r1` is not a member of this Example"),
@@ -147,7 +147,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "05-connections.md",
-        line: 32,
+        line: 30,
         reason: "names std's `Led`, which the proof does not have yet",
         diagnostics: &[
             ("13-unknown-type", "there is no type `Led`"),
@@ -155,7 +155,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "06-definitions.md",
-        line: 37,
+        line: 35,
         reason: "names std's `TwoLayer` and `Header1x2`, which the proof does not have yet",
         diagnostics: &[
             ("13-unknown-type", "there is no type `TwoLayer`"),
@@ -164,7 +164,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "07-pin-tables.md",
-        line: 20,
+        line: 18,
         reason: "a part's pin table shown alone: a fragment's statements are a module",
         diagnostics: &[
             ("07-pins-outside-part", "a module has no pin table: only a part has pads, and its rows give them"),
@@ -172,7 +172,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "07-pin-tables.md",
-        line: 55,
+        line: 53,
         reason: "a part's DC statements shown alone: a fragment's statements are a module",
         diagnostics: &[
             ("07-dc-outside-part", "a module has no DC statement: only a part or a generic states its DC physics"),
@@ -187,7 +187,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "07-pin-tables.md",
-        line: 70,
+        line: 68,
         reason: "a part's order codes shown alone: a fragment's statements are a module",
         diagnostics: &[
             ("07-order-outside-part", "a module has no order codes: only a part is bought, and each of its rows is one code"),
@@ -195,7 +195,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "07b-pin-functions.md",
-        line: 18,
+        line: 16,
         reason: "a part's pin table shown alone: a fragment's statements are a module",
         diagnostics: &[
             ("07-pins-outside-part", "a module has no pin table: only a part has pads, and its rows give them"),
@@ -203,7 +203,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "07b-pin-functions.md",
-        line: 32,
+        line: 30,
         reason: "a part's offers shown alone, in a module, where only a part offers pins (owner, 2026-12-22); names std's `Uart` and `Spi`",
         diagnostics: &[
             ("07b-offer-outside-part", "only a part offers pins"),
@@ -220,7 +220,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "07b-pin-functions.md",
-        line: 51,
+        line: 49,
         reason: "a part's check shown alone: `.uart0` and `.twim0` are the offers of the next example",
         diagnostics: &[
             ("02-not-a-member", "`uart0` is not a member of this Example"),
@@ -229,7 +229,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "07b-pin-functions.md",
-        line: 60,
+        line: 58,
         reason: "a board's statements shown alone: `.u`, `.console` and `.led_r` belong to a board the block does not write",
         diagnostics: &[
             ("02-not-a-member", "`u` is not a member of this Example"),
@@ -244,7 +244,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "07b-pin-functions.md",
-        line: 75,
+        line: 73,
         reason: "names std's `Uart`, `UartRole`, `Spi`, `SpiRole`, `Zflash` and `Tmp117`, which the proof does not have; `.divider` is left out with them",
         diagnostics: &[
             ("13-unknown-type", "there is no type `Uart`"),
@@ -258,7 +258,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "08-catalogs.md",
-        line: 20,
+        line: 18,
         reason: "the block is the proof's own `Resistor` and `CatalogResistor`, so two parts read the `resistor` catalog (passive.nsm, line 125)",
         diagnostics: &[
             ("08-catalog-two-parts", "the resistor catalog belongs to one part, and CatalogResistor reads it at line 125; CatalogResistor reads its own family"),
@@ -266,7 +266,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "08-catalogs.md",
-        line: 56,
+        line: 54,
         reason: "names std's `Led` and page 03's `Color`, which the proof does not have",
         diagnostics: &[
             ("13-unknown-type", "there is no type `Led`"),
@@ -275,7 +275,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "09-check.md",
-        line: 27,
+        line: 25,
         reason: "checks shown alone: their members belong to a part the block does not write",
         diagnostics: &[
             ("02-not-a-member", "`temp_min` is not a member of this Example"),
@@ -290,7 +290,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "09-check.md",
-        line: 45,
+        line: 43,
         reason: "names std's `Soldering`, which the proof does not have yet",
         diagnostics: &[
             ("13-unknown-type", "there is no type `Soldering`"),
@@ -299,7 +299,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "10-circuit-questions.md",
-        line: 20,
+        line: 18,
         reason: "sets shown alone: their members belong to a definition the block does not write",
         diagnostics: &[
             ("02-not-a-member", "`uart0` is not a member of this Example"),
@@ -310,7 +310,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "10-circuit-questions.md",
-        line: 28,
+        line: 26,
         reason: "lines 1 to 6 are templates (`S`, `COND` and `EXPR` stand for a set, a condition and a value); the rest read members of a definition the block does not write",
         diagnostics: &[
             ("13-unknown-type", "there is no type `S`"),
@@ -332,7 +332,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "11-functions.md",
-        line: 48,
+        line: 46,
         reason: "statements shown alone: their members belong to a definition the block does not write, and `Enable` is the next example's enum",
         diagnostics: &[
             ("02-not-a-member", "`vin` is not a member of this Example"),
@@ -353,7 +353,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "11-functions.md",
-        line: 80,
+        line: 78,
         reason: "relations shown alone: `.bias_ratio` and `.bias` belong to a definition the block does not write",
         diagnostics: &[
             ("02-not-a-member", "`bias_ratio` is not a member of this Example"),
@@ -362,7 +362,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "11-functions.md",
-        line: 100,
+        line: 98,
         reason: "names std's `LdoIc`, which the proof does not have yet",
         diagnostics: &[
             ("13-unknown-type", "there is no type `LdoIc`"),
@@ -370,7 +370,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "13-imports-and-files.md",
-        line: 21,
+        line: 19,
         reason: "a file of a project: `src::sensors` and `shared::env` are not beside the fragment, and std's `Led` is not in the proof",
         diagnostics: &[
             ("13-unknown-name", "`proof::passive` has no `Led`"),
@@ -380,7 +380,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "13-imports-and-files.md",
-        line: 56,
+        line: 54,
         reason: "a file of a project: `src::power` and `shared::env` are not beside the fragment, and std's `Led` is not in the proof",
         diagnostics: &[
             ("13-unknown-module", "there is no module `std::parts::passive`"),
@@ -390,7 +390,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "14-cases-and-time.md",
-        line: 22,
+        line: 20,
         reason: "a board's statements shown alone: a fragment's statements are a module, and `.io` and `.core` belong to a board the block does not write",
         diagnostics: &[
             ("14-case-outside-board", "only a board states a case: it names a state of the board's supplies"),
@@ -402,7 +402,7 @@ const EXPECTED: &[Expected] = &[
     },
     Expected {
         page: "14-cases-and-time.md",
-        line: 46,
+        line: 44,
         reason: "names std's `UsbPower`, `CoinCell`, `Ldo` and `SupplyMonitor`, which the proof does not have; `.load` and `.backup` are left out (`// ...`)",
         diagnostics: &[
             ("13-unknown-type", "there is no type `UsbPower`"),

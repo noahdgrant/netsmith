@@ -8,11 +8,15 @@ use std::process::Output;
 
 use netsmith_testkit::TempDir;
 
-/// The part and the board of the guide's _A part of your own, with no KiCad installed_.
+/// The part and the board of the guide's _A part of your own, with no KiCad installed_. The new
+/// language gives every part a part number (12) and maps a part to its footprint by its package
+/// (`kicad.toml`'s `package = "SOT-23"`); the number is the invented vendor board's `MPN`.
 const SOURCE: &str = r#"import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 
 part Sensor {
+    .mpn &= "SENSOR-1-TR"
+    .package ?= "SOT-23"
     pins {
         .vdd passive "VDD" "1"
         .out passive "OUT" "2"

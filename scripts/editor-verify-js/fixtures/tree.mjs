@@ -15,8 +15,6 @@ part ${name} {
         .a passive "A" "1"
         .b passive "B" "2"
     }
-
-    .package: Package
 }
 `;
 
@@ -34,7 +32,7 @@ const FILES = {
   'src/greenhouse.nsm': `//! The top level of the invented greenhouse controller.
 
 import std::sources::Rail
-import std::mfg::jlcpcb::{TwoLayer, VCutPanel}
+import std::mfg::jlcpcb::TwoLayer
 
 /// A stand-in interface.
 interface Probe {
@@ -54,12 +52,6 @@ board SensorHead {
 /// The two boards together.
 system GrowRack {
     .controller: Greenhouse
-    .head: SensorHead
-}
-
-/// Ten sensor heads on one panel.
-panel HeadPanel {
-    .fab: VCutPanel { .columns &= 3; .rows &= 2 }
     .head: SensorHead
 }
 `,

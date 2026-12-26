@@ -400,6 +400,30 @@ pub struct SymbolLib {
     symbols: Mutex<HashMap<String, Arc<Symbol>>>,
 }
 
+impl Clone for SymbolLib {
+    /// The same libraries, with what has been read so far.
+    fn clone(&self) -> Self {
+        Self {
+            root: self.root.clone(),
+            no_install: self.no_install.clone(),
+            project: self.project.clone(),
+            generators: self.generators,
+            libraries: Mutex::new(
+                self.libraries
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone(),
+            ),
+            symbols: Mutex::new(
+                self.symbols
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone(),
+            ),
+        }
+    }
+}
+
 impl SymbolLib {
     /// The libraries in `root`, a folder of `<Library>.kicad_sym` files, and nothing else: the
     /// symbols netsmith draws itself ([`crate::passives`]) are not consulted (see

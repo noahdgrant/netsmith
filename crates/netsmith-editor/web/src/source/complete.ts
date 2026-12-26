@@ -32,7 +32,7 @@ export interface CompletionData {
   textOf: (file: string) => string | null;
 }
 
-/** The units the language reads (docs/LANGUAGE.md, Values), with the quantity each measures. */
+/** The units the language reads (docs/spec/01-values.md), with the quantity each measures. */
 export const UNITS: [string, string][] = [
   ['V', 'voltage'], ['mV', 'millivolt'], ['uV', 'microvolt'], ['kV', 'kilovolt'],
   ['A', 'current'], ['mA', 'milliamp'], ['uA', 'microamp'], ['nA', 'nanoamp'],
@@ -41,11 +41,11 @@ export const UNITS: [string, string][] = [
   ['H', 'inductance'], ['uH', 'microhenry'], ['nH', 'nanohenry'], ['mH', 'millihenry'],
   ['Hz', 'frequency'], ['kHz', 'kilohertz'], ['MHz', 'megahertz'], ['GHz', 'gigahertz'],
   ['W', 'power'], ['mW', 'milliwatt'],
-  ['m', 'length'], ['mm', 'millimetre'], ['g', 'mass'], ['s', 'time'], ['ms', 'millisecond'], ['us', 'microsecond'], ['K', 'temperature'], ['%', 'tolerance'],
+  ['m', 'length'], ['mm', 'millimetre'], ['g', 'mass'], ['s', 'time'], ['ms', 'millisecond'], ['us', 'microsecond'], ['degC', 'temperature'], ['K', 'temperature difference'], ['%', 'tolerance'], ['ppm', 'parts per million'],
 ];
 
 const WORD = '[\\p{L}\\p{N}_]';
-// A generic is a type to declare, as a part is (ADR 0068): `.r1: Resistor`.
+// A generic is a type to declare, as a part is: `.r1: Resistor`.
 const kindOfDef = (k: string): CompletionKind | null => (k === 'part' || k === 'generic' ? 'part' : k === 'module' || k === 'interface' ? k : null);
 
 /** The type words of the project: parts, modules and interfaces, the project's own first. */
@@ -115,6 +115,6 @@ export function offerAt(data: CompletionData, text: string, col: number, explici
   }
   // A keyword at the start of a statement.
   const word = new RegExp(`^\\s*([\\p{L}_]${WORD}*)$`, 'u').exec(before);
-  if (word) return { from: col - word[1].length, options: [...KEYWORDS, 'pins'].map((k) => ({ label: k, kind: 'keyword' as const })) };
+  if (word) return { from: col - word[1].length, options: [...KEYWORDS].map((k) => ({ label: k, kind: 'keyword' as const })) };
   return null;
 }

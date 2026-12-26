@@ -1,8 +1,10 @@
 ---
-status: proposed
+status: superseded by ADR-0156
 ---
 
 # A board states its environment, and every fitted part is checked against it
+
+Replaced by [page 06](../spec/06-definitions.md) and [page 10](../spec/10-circuit-questions.md) of the spec.
 
 Refs `docs/research/environment-and-grade.md`, whose recommended answers the owner accepted on 2026-11-09. Meets the first and third tests: the names `.environment`, `.temp_min` and `.temp_max` and the two catalog columns are written by projects and in their files, and it rejects the obvious reading of ADR 0058 (an optional column that a design asks for takes the empty rows out).
 

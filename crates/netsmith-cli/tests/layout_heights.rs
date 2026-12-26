@@ -34,7 +34,6 @@ board Lidded {
     .rail.pos ~> .r2 ~> .rail.neg
     .rail.pos ~> .r3 ~> .rail.neg
     .rail.pos ~> .tall ~> .rail.neg
-    .tall.height &= 2mm
 }
 ";
 
@@ -58,6 +57,9 @@ physical for Lidded {
         .max_height &= 1.2mm
     }
     .tall.place.side &= \"top\"
+    // A part's height for the board is the physical file's (guide, _Height limits_): in the source
+    // it is an input of the pick, and no resistor row is 2 mm tall.
+    .tall.height &= 2mm
 }
 ";
 
@@ -101,12 +103,13 @@ fn project(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);
     fs::write(
         dir.join("netsmith.toml"),
-        "[project]\nname = \"lidded\"\ntop_level = [\"main.nsm\"]\n",
+        "[project]\nname = \"lidded\"\ntop_level = [\"src/main.nsm\"]\n",
     )
     .unwrap();
-    fs::write(dir.join("main.nsm"), BOARD).unwrap();
-    fs::write(dir.join("main.physical.nsm"), PHYSICAL).unwrap();
-    fs::write(dir.join("main.pcb.toml"), LAYOUT).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.nsm"), BOARD).unwrap();
+    fs::write(dir.join("src/main.physical.nsm"), PHYSICAL).unwrap();
+    fs::write(dir.join("src/main.pcb.toml"), LAYOUT).unwrap();
     dir
 }
 
@@ -139,7 +142,7 @@ const TOO_TALL: &str = "`tall` (R4) stands 2.00 mm tall on the top face, and the
 /// Writes `pose` (a place of `layout fit`) as the text says to, and gives `layout check`'s
 /// findings about `tall`, with the file put back as it was.
 fn check_after_set(dir: &Path, pose: &Value) -> Vec<Value> {
-    let before = fs::read_to_string(dir.join("main.pcb.toml")).unwrap();
+    let before = fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap();
     let at = format!(
         "{},{}",
         pose["at"][0].as_f64().unwrap(),
@@ -153,7 +156,7 @@ fn check_after_set(dir: &Path, pose: &Value) -> Vec<Value> {
     );
     assert!(set.status.success(), "{}", said(&set));
     let doc = json(dir, &["layout", "check", "--format", "json"]);
-    fs::write(dir.join("main.pcb.toml"), before).unwrap();
+    fs::write(dir.join("src/main.pcb.toml"), before).unwrap();
     doc["findings"]
         .as_array()
         .unwrap()
@@ -196,12 +199,12 @@ fn a_part_too_tall_for_a_height_limit_is_offered_no_place_under_it_and_is_told_w
 #[test]
 fn a_move_under_a_height_limit_is_refused_and_a_set_there_warns_in_fabs_words() {
     let dir = project("heights-move");
-    let before = fs::read_to_string(dir.join("main.pcb.toml")).unwrap();
+    let before = fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap();
     // Left by 10 mm: under the lid.
     let run = netsmith(&dir, &["layout", "move", "tall", "-10,0"]);
     assert_eq!(run.status.code(), Some(1), "{}", said(&run));
     assert!(said(&run).contains(TOO_TALL), "{}", said(&run));
-    assert_eq!(fs::read_to_string(dir.join("main.pcb.toml")).unwrap(), before);
+    assert_eq!(fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap(), before);
     // A turn there too.
     let run = netsmith(&dir, &["layout", "move", "tall", "-10,0", "--turn", "90"]);
     assert_eq!(run.status.code(), Some(1), "{}", said(&run));
@@ -212,7 +215,7 @@ fn a_move_under_a_height_limit_is_refused_and_a_set_there_warns_in_fabs_words() 
     let warned = String::from_utf8_lossy(&run.stderr).into_owned();
     assert!(warned.contains(&format!("warning: {TOO_TALL}")), "{warned}");
     // And `fab` says it in the same words.
-    let fab = netsmith(&dir, &["board", "fab", "main.nsm", "--out", "fab"]);
+    let fab = netsmith(&dir, &["board", "fab", "src/main.nsm", "--out", "fab"]);
     assert_ne!(fab.status.code(), Some(0), "{}", said(&fab));
     assert!(said(&fab).contains(TOO_TALL), "{}", said(&fab));
 }
@@ -240,7 +243,7 @@ fn fit_near_a_pad_gives_ranked_legal_places_with_their_distance_and_turn() {
         assert_eq!(check_after_set(&dir, c), Vec::<Value>::new(), "{c}");
     }
     // Nothing is written.
-    assert_eq!(fs::read_to_string(dir.join("main.pcb.toml")).unwrap(), LAYOUT);
+    assert_eq!(fs::read_to_string(dir.join("src/main.pcb.toml")).unwrap(), LAYOUT);
     // The text lists them, nearest first, each with the line that writes it.
     let run = netsmith(&dir, &["layout", "fit", "tall", "--near", "R1.1", "--count", "2", "--as-laid-out"]);
     assert!(run.status.success(), "{}", said(&run));

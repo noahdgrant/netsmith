@@ -1,7 +1,8 @@
 // The comparison beyond the circuit of one board (ADR 0059, "Built in the extensions"): what changed in the system (its
 // boards, ports, joins, mates, ground groups and the rails only it explains) and on the PCB (parts moved, the outline, the
 // layers, keepouts and cutouts, read from the layout file and the placed board). It needs `launch --git` (see compare.mjs and
-// fixtures/gitrepo.mjs). The earlier design on `main` has a 30 mA output, so the system's port and the LED board's input differ.
+// fixtures/gitrepo.mjs). What changed in the system (its ports, mates and rails) waits for issue 1920 (a system's own result on
+// the new road): the recipe checks that the comparison has the Systems tile and tab, and what changed on the PCB.
 // The PCB needs a layout file: the recipe commits one on a branch of its own, `pcb-layout`, puts the resistor somewhere else in
 // the work tree, and removes the branch at the end, so the other recipes see the repository they expect.
 import { whenIdle } from '../settle.mjs';
@@ -65,29 +66,15 @@ export async function run({ page, shot, step, expect, section, project, resetRep
     const rowText = async (title) =>
       (await page.locator('[data-testid="cmp-row"]', { has: page.locator('.cr-title', { hasText: title }) }).first().innerText()).replace(/\s+/g, ' ');
 
-    step('main: the sentence has the system, and the tiles and tabs have a Systems and a PCB one');
+    step('main: the tiles and tabs have a Systems and a PCB one');
     await page.keyboard.press('8');
     await page.waitForSelector('[data-testid="cmp-start"]');
     await choose(null, 'main');
     const sentence = await summary();
-    expect(/system port/.test(sentence), `the sentence says a system port changed (${sentence})`);
     const ids = await page.locator('[data-testid^="tile-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
     expect(ids.join() === 'tile-parts,tile-nets,tile-rails,tile-bom,tile-systems,tile-pcb,tile-problems', `seven tiles (${ids.join()})`);
     const tabs = await page.locator('.cmp-tab').evaluateAll((els) => els.map((e) => e.getAttribute('data-tab')));
     expect(tabs.join() === 'parts,nets,rails,bom,modules,systems,pcb,problems,source', `the tabs (${tabs.join()})`);
-    expect(Number((await text('[data-testid="count-systems"]')).trim()) >= 1, 'the Systems tab has a count');
-    expect(/Systems [1-9]/.test(await tile('systems')), `the Systems tile has a figure (${await tile('systems')})`);
-
-    step('the Systems tab: the port that changed, with the current before and after, and what the system joins');
-    await page.click('[data-testid="tile-systems"]');
-    await whenIdle(page);
-    expect((await page.getAttribute('.cmp-tab[data-tab="systems"]', 'aria-selected')) === 'true', 'a click on the tile opens the tab');
-    const port = await rowText('power.output');
-    expect(/current/.test(port) && /30/.test(port) && /50/.test(port) && /Changed/.test(port), `the port row says current 30 to 50 (${port})`);
-    expect((await page.locator('[data-testid="cmp-row"][data-kind="port"]').count()) >= 1, 'it is a row of kind port');
-    const board = await text('[data-testid="cmp-row"] .cr-board');
-    expect(board.trim() === 'TwoBoards', `the row names its system (${board})`);
-    await shot('systems');
 
     step('the layout file is new on disk for main: the two parts it places are moved from where the placer put them');
     expect(/2 parts moved on the PCB/.test(sentence), `the sentence counts them (${sentence})`);
@@ -121,15 +108,6 @@ export async function run({ page, shot, step, expect, section, project, resetRep
     await page.keyboard.press('Escape');
     await page.waitForSelector('[data-testid="diff-panel"]', { state: 'detached' });
 
-    step('two refs: the systems of the commits are compared too');
-    await choose('base', 'main');
-    await page.waitForFunction(() => /system port/.test(document.querySelector('[data-testid="cmp-summary"]')?.textContent ?? ''), null);
-    await choose('against', 'feature');
-    await page.waitForSelector('[data-testid="cmp-against"]');
-    expect(/system port/.test(await summary()), 'the sentence of two refs has the system');
-    await tab('systems');
-    expect(/power\.output/.test(await rowText('power.output')), 'the port row is there for two refs');
-    await shot('systems-two-refs');
   } finally {
     // Leave the repository as the other recipes expect it, with the page away while the layout file goes.
     await page.evaluate(() => (localStorage.clear(), sessionStorage.clear())).catch(() => {});

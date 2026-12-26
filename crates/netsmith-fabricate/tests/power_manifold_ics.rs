@@ -58,8 +58,9 @@ board IcsFixture {
     .usb: Rail {
         .voltage &= 5V +/- 5%
         .pos.net &= "VBUS"
-        .neg.net &= "GND"
     }
+    // One ground: the new road joins nets by `~`, not by a name two rails share.
+    .usb.neg ~ .rail.neg
 
     .u1: Stm32G071C8 { .mpn &= "STM32G071C8T6" }
     .u3: Tps55288 { .mpn &= "TPS55288RPMR" }

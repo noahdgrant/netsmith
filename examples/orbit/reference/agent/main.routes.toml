@@ -306,7 +306,7 @@ tracks = [
   { layer = "top", width = 0.25, from = [15.655, 29.405], to = [14.0, 27.75] },
 ]
 
-[Orbit.nets."net-header_east.p2"]
+[Orbit.nets."net-header_east.mating.contacts[1]"]
 pads = "6f83cfffc1e27a2f"
 lock = true
 tracks = [
@@ -317,7 +317,7 @@ tracks = [
   { layer = "top", width = 0.25, from = [31.841168, 25.75], to = [36.901168, 30.81] },
 ]
 
-[Orbit.nets."net-header_east.p3"]
+[Orbit.nets."net-header_east.mating.contacts[2]"]
 pads = "68cff84749d644d1"
 lock = true
 tracks = [
@@ -328,7 +328,7 @@ tracks = [
   { layer = "top", width = 0.25, from = [36.714772, 31.26], to = [40.436396, 31.26] },
 ]
 
-[Orbit.nets."net-header_east.p4"]
+[Orbit.nets."net-header_east.mating.contacts[3]"]
 pads = "861da60c42f464c0"
 lock = true
 tracks = [
@@ -340,7 +340,7 @@ tracks = [
   { layer = "top", width = 0.25, from = [29.1625, 26.75], to = [31.568376, 26.75] },
 ]
 
-[Orbit.nets."net-header_east.p5"]
+[Orbit.nets."net-header_east.mating.contacts[4]"]
 pads = "f3937a7d86a72386"
 lock = true
 tracks = [
@@ -349,7 +349,7 @@ tracks = [
   { layer = "top", width = 0.25, from = [36.34198, 32.16], to = [47.5, 32.16] },
 ]
 
-[Orbit.nets."net-header_east.p6"]
+[Orbit.nets."net-header_east.mating.contacts[5]"]
 pads = "acbb79a37ada6d0f"
 lock = true
 tracks = [
@@ -359,7 +359,7 @@ tracks = [
   { layer = "top", width = 0.25, from = [31.295584, 27.75], to = [37.009188, 33.463604] },
 ]
 
-[Orbit.nets."net-header_east.p7"]
+[Orbit.nets."net-header_east.mating.contacts[6]"]
 pads = "381d3adb3910f689"
 lock = true
 tracks = [
@@ -369,7 +369,7 @@ tracks = [
   { layer = "top", width = 0.25, from = [29.1625, 28.25], to = [31.159188, 28.25] },
 ]
 
-[Orbit.nets."net-header_east.p8"]
+[Orbit.nets."net-header_east.mating.contacts[7]"]
 pads = "fc3088f7d9f5a461"
 lock = true
 tracks = [
@@ -379,7 +379,7 @@ tracks = [
   { layer = "top", width = 0.25, from = [31.022792, 28.75], to = [36.636396, 34.363604] },
 ]
 
-[Orbit.nets."net-header_west.p2"]
+[Orbit.nets."net-header_west.mating.contacts[1]"]
 pads = "f0e3152bb716a23d"
 lock = true
 tracks = [
@@ -394,7 +394,7 @@ vias = [
   { at = [23.25, 25.5], diameter = 0.8, drill = 0.4 },
 ]
 
-[Orbit.nets."net-header_west.p3"]
+[Orbit.nets."net-header_west.mating.contacts[2]"]
 pads = "03def2d2f9174ead"
 lock = true
 tracks = [
@@ -410,7 +410,7 @@ vias = [
   { at = [6.0, 25.75], diameter = 0.8, drill = 0.4 },
 ]
 
-[Orbit.nets."net-header_west.p4"]
+[Orbit.nets."net-header_west.mating.contacts[3]"]
 pads = "4aeff1880403b091"
 lock = true
 tracks = [
@@ -431,7 +431,7 @@ vias = [
   { at = [25.0, 28.25], diameter = 0.8, drill = 0.4 },
 ]
 
-[Orbit.nets."net-header_west.p5"]
+[Orbit.nets."net-header_west.mating.contacts[4]"]
 pads = "5db79f73d8ab7c60"
 lock = true
 tracks = [
@@ -442,7 +442,7 @@ tracks = [
   { layer = "top", width = 0.25, from = [23.25, 33.75], to = [21.75, 35.25] },
 ]
 
-[Orbit.nets."net-header_west.p6"]
+[Orbit.nets."net-header_west.mating.contacts[5]"]
 pads = "398688c1a01eab38"
 lock = true
 tracks = [
@@ -459,7 +459,7 @@ vias = [
   { at = [5.75, 36.0], diameter = 0.8, drill = 0.4 },
 ]
 
-[Orbit.nets."net-header_west.p7"]
+[Orbit.nets."net-header_west.mating.contacts[6]"]
 pads = "5c8aa4741f6d38c1"
 lock = true
 tracks = [

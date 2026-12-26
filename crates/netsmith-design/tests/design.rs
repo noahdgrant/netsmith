@@ -6,12 +6,12 @@ use netsmith_design::{Assembly, Designed, design_board, design_system_board, sys
 use netsmith_quantity::Quantity;
 use netsmith_solve::{Candidate, Catalog, Catalogs, Library, Value, solve, solve_system};
 
-const LED: &str = include_str!("../../../examples/led.nsm");
-const STATUS: &str = include_str!("../../../examples/status_indicator.nsm");
-const REGULATOR: &str = include_str!("../../../examples/linear_regulator.nsm");
-const FOUR_LAYER: &str = include_str!("../../../examples/four_layer.nsm");
-const SIX_LAYER: &str = include_str!("../../../examples/six_layer.nsm");
-const TEN_LAYER: &str = include_str!("../../../examples/ten_layer.nsm");
+const LED: &str = include_str!("fixtures/old-examples/led.nsm");
+const STATUS: &str = include_str!("fixtures/old-examples/status_indicator.nsm");
+const REGULATOR: &str = include_str!("fixtures/old-examples/linear_regulator.nsm");
+const FOUR_LAYER: &str = include_str!("fixtures/old-examples/four_layer.nsm");
+const SIX_LAYER: &str = include_str!("fixtures/old-examples/six_layer.nsm");
+const TEN_LAYER: &str = include_str!("fixtures/old-examples/ten_layer.nsm");
 
 /// The ten-layer example on ACME's eight-layer process: the same board with two inner layers
 /// fewer.
@@ -1046,7 +1046,7 @@ fn a_plane_on_a_net_the_board_does_not_have_names_it_and_the_nets_there_are() {
 
 #[test]
 fn each_board_of_a_system_is_designed_as_if_alone() {
-    let src = include_str!("../../../examples/two_boards.nsm");
+    let src = include_str!("fixtures/old-examples/two_boards.nsm");
     let c = check("t.nsm", src, &Loader::std());
     assert!(c.is_ok(), "{}", c.render());
     let system = c.system("TwoBoards").unwrap();
@@ -1087,7 +1087,7 @@ fn each_board_of_a_system_is_designed_as_if_alone() {
 
 #[test]
 fn a_board_of_a_system_can_be_four_layer_and_its_planes_are_checked_against_its_own_nets() {
-    let src = include_str!("../../../examples/two_boards.nsm")
+    let src = include_str!("fixtures/old-examples/two_boards.nsm")
         .replace(
             "import std::mfg::jlcpcb::TwoLayer",
             "import std::mfg::jlcpcb::{TwoLayer, FourLayer}",
@@ -2257,7 +2257,7 @@ board B {
 
 #[test]
 fn a_mate_of_the_std_header_and_socket_has_a_mated_height_of_the_two_seats() {
-    let src = include_str!("../../../examples/two_boards.nsm");
+    let src = include_str!("fixtures/old-examples/two_boards.nsm");
     let c = check("t.nsm", src, &Loader::std());
     assert!(c.is_ok(), "{}", c.render());
     let system = c.system("TwoBoards").unwrap();

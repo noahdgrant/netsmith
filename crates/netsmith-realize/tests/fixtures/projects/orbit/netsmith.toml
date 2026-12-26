@@ -1,8 +1,0 @@
-# The port of examples/orbit to the reset language (#1781), a project folder so that
-# `board build --reset` maps its own parts by `kicad.toml`, as the example does.
-[project]
-name = "orbit"
-top_level = ["src/main.nsm"]
-out = "out"
-fab = "fab"
-kicad = 9

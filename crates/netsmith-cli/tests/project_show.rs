@@ -3,7 +3,7 @@
 //! and `GET /api/orders` answer, and its text names the boards, systems, panels, files and
 //! orders an agent gives to `board bom --board`, `board system --name` and `board panel --name`.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, the editor's server
+//! The editor's server
 //! is the reset road's, and the boards are the ports of the `led`, `two_boards` and `led_panel`
 //! examples.
 
@@ -17,11 +17,11 @@ use std::process::{Command, Output};
 use std::sync::Arc;
 use std::thread;
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
-const TWO_BOARDS: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/two_boards.nsm");
-const PANEL: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led_panel.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
+const TWO_BOARDS: &str = include_str!("../../../examples/two_boards.nsm");
+const PANEL: &str = include_str!("../../../examples/led_panel.nsm");
 const PANEL_PHYSICAL: &str =
-    include_str!("../../netsmith-realize/tests/fixtures/ports/led_panel.physical.nsm");
+    include_str!("../../../examples/led_panel.physical.nsm");
 
 /// A project of a board, a system and a panel, with two orders.
 fn project(tag: &str) -> TempDir {
@@ -69,7 +69,6 @@ fn netsmith(root: &TempDir, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(args)
         .current_dir(root)
-        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap()
 }

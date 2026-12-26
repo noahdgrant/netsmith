@@ -7,8 +7,8 @@
 
 import { tokenize } from '../nsm';
 
-/** The words that start a definition. */
-export const DEFINITION_KINDS = ['board', 'system', 'panel', 'module', 'part', 'interface', 'enum', 'generic', 'enclosure'] as const;
+/** The words that start a definition (`enclosure` is the physical file's). */
+export const DEFINITION_KINDS = ['board', 'system', 'module', 'part', 'interface', 'enum', 'generic', 'fn', 'enclosure'] as const;
 export type DefinitionKind = (typeof DEFINITION_KINDS)[number];
 
 /** What a declaration stands for, when the kind of its type is known. */
@@ -145,9 +145,9 @@ export function docAbove(lines: string[], line: number): string[] {
 export function roleOf(sym: Sym, kindOf: (type: string) => string | undefined): Role {
   if (sym.kind !== 'decl') return 'field';
   const k = sym.typeName ? kindOf(sym.typeName) : undefined;
-  // A generic is declared as a part is (ADR 0068): `.r1: Resistor`.
+  // A generic is declared as a part is: `.r1: Resistor`.
   if (k === 'part' || k === 'generic') return 'part';
-  if (k === 'module' || k === 'board' || k === 'system' || k === 'panel') return 'module';
+  if (k === 'module' || k === 'board' || k === 'system') return 'module';
   if (k === 'interface') return 'port';
   return 'field';
 }

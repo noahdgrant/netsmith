@@ -4,10 +4,12 @@
     "parts": [
       {
         "refdes": "C1",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "boot1_cap",
         "pins": [
@@ -35,10 +37,12 @@
       },
       {
         "refdes": "C2",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "boot2_cap",
         "pins": [
@@ -66,10 +70,12 @@
       },
       {
         "refdes": "C3",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "cbias_100n",
         "pins": [
@@ -97,10 +103,12 @@
       },
       {
         "refdes": "C4",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "330p",
+        "value": "330pF 50V",
         "package": "0402",
         "path": "cc1_330p",
         "pins": [
@@ -128,10 +136,12 @@
       },
       {
         "refdes": "C5",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "330p",
+        "value": "330pF 50V",
         "package": "0402",
         "path": "cc2_330p",
         "pins": [
@@ -159,10 +169,12 @@
       },
       {
         "refdes": "C6",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100p",
+        "value": "100pF 50V",
         "package": "0402",
         "path": "comp_cap",
         "pins": [
@@ -190,10 +202,12 @@
       },
       {
         "refdes": "C7",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "4.7n",
+        "value": "4.7nF 50V",
         "package": "0402",
         "path": "comp_cap_series",
         "pins": [
@@ -221,10 +235,12 @@
       },
       {
         "refdes": "R1",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "56.2k",
+        "value": "56.2kohm",
         "package": "0402",
         "path": "comp_resistor",
         "pins": [
@@ -254,6 +270,7 @@
         "refdes": "U1",
         "kind": "Tlv7022",
         "provides": [],
+        "declared_kind": "ic",
         "value": "TLV7022DDFR",
         "package": "SOT-23-THIN-8",
         "path": "comparator",
@@ -344,6 +361,7 @@
         "refdes": "U2",
         "kind": "Tps55288",
         "provides": [],
+        "declared_kind": "ic",
         "value": "TPS55288RPMR",
         "package": "VQFN-26-HR(3.5x4)",
         "path": "converter",
@@ -376,7 +394,7 @@
               "3"
             ],
             "function": null,
-            "power_flow": null
+            "power_flow": "takes"
           },
           {
             "name": "en",
@@ -458,7 +476,7 @@
               "26"
             ],
             "function": null,
-            "power_flow": null
+            "power_flow": "gives"
           },
           {
             "name": "isp",
@@ -585,10 +603,12 @@
       },
       {
         "refdes": "C8",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10n",
+        "value": "10nF 50V",
         "package": "0402",
         "path": "dither_10n",
         "pins": [
@@ -616,10 +636,12 @@
       },
       {
         "refdes": "C9",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "emi_vin_100n",
         "pins": [
@@ -647,10 +669,12 @@
       },
       {
         "refdes": "C10",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100u",
+        "value": "100uF 50V",
         "package": "SMD,D6.3xL7.7mm",
         "path": "emi_vin_100u",
         "pins": [
@@ -678,10 +702,12 @@
       },
       {
         "refdes": "C11",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 50V",
         "package": "1206",
         "path": "emi_vin_10u_a",
         "pins": [
@@ -709,10 +735,12 @@
       },
       {
         "refdes": "C12",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 50V",
         "package": "1206",
         "path": "emi_vin_10u_b",
         "pins": [
@@ -740,10 +768,12 @@
       },
       {
         "refdes": "C13",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "1u",
+        "value": "1uF..1uF 50V",
         "package": "0603",
         "path": "emi_vin_1u",
         "pins": [
@@ -771,10 +801,12 @@
       },
       {
         "refdes": "R2",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "100k",
+        "value": "100kohm",
         "package": "0402",
         "path": "en_pulldown",
         "pins": [
@@ -802,10 +834,12 @@
       },
       {
         "refdes": "R3",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "100k",
+        "value": "100kohm",
         "package": "0402",
         "path": "fault_pullup",
         "pins": [
@@ -833,10 +867,12 @@
       },
       {
         "refdes": "R4",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "47k",
+        "value": "47kohm",
         "package": "0402",
         "path": "flag_pullup",
         "pins": [
@@ -864,10 +900,12 @@
       },
       {
         "refdes": "R5",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "49.9k",
+        "value": "49.9kohm",
         "package": "0402",
         "path": "fsw_resistor",
         "pins": [
@@ -895,10 +933,12 @@
       },
       {
         "refdes": "F1",
-        "kind": "Fuse",
-        "provides": [],
+        "kind": "CatalogFuse",
+        "provides": [
+          "Fuse"
+        ],
         "declared_kind": "fuse",
-        "value": "8A",
+        "value": "0451008.MRL",
         "package": "2410",
         "path": "fuse",
         "pins": [
@@ -926,10 +966,12 @@
       },
       {
         "refdes": "C14",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "47p",
+        "value": "47pF 50V",
         "package": "0402",
         "path": "gate_47p",
         "pins": [
@@ -957,10 +999,12 @@
       },
       {
         "refdes": "R6",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "1",
+        "value": "1ohm",
         "package": "0402",
         "path": "gate_high_resistor",
         "pins": [
@@ -988,10 +1032,12 @@
       },
       {
         "refdes": "R7",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "1",
+        "value": "1ohm",
         "package": "0402",
         "path": "gate_low_resistor",
         "pins": [
@@ -1019,10 +1065,12 @@
       },
       {
         "refdes": "C15",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 16V",
         "package": "0402",
         "path": "iana_100n",
         "pins": [
@@ -1050,10 +1098,12 @@
       },
       {
         "refdes": "R8",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "45.3k",
+        "value": "45.3kohm",
         "package": "0402",
         "path": "ilim_resistor",
         "pins": [
@@ -1081,10 +1131,12 @@
       },
       {
         "refdes": "L1",
-        "kind": "Inductor",
-        "provides": [],
+        "kind": "CatalogInductor",
+        "provides": [
+          "Inductor"
+        ],
         "declared_kind": "inductor",
-        "value": "1u",
+        "value": "1uH",
         "package": "SMD,7x6.6mm",
         "path": "input_inductor",
         "pins": [
@@ -1114,7 +1166,7 @@
         "refdes": "U3",
         "kind": "Lp2985",
         "provides": [
-          "LinearRegulator"
+          "LdoIc"
         ],
         "declared_kind": "ic",
         "value": "LP2985A-33DBVR",
@@ -1129,7 +1181,7 @@
               "1"
             ],
             "function": null,
-            "power_flow": null
+            "power_flow": "takes"
           },
           {
             "name": "vin.neg",
@@ -1169,16 +1221,18 @@
               "5"
             ],
             "function": null,
-            "power_flow": null
+            "power_flow": "gives"
           }
         ]
       },
       {
         "refdes": "C16",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10n",
+        "value": "10nF 50V",
         "package": "0402",
         "path": "ldo_bypass",
         "pins": [
@@ -1206,8 +1260,10 @@
       },
       {
         "refdes": "D1",
-        "kind": "Led",
-        "provides": [],
+        "kind": "CatalogLed",
+        "provides": [
+          "Led"
+        ],
         "declared_kind": "led",
         "value": "XL-1608UGC-04",
         "package": "0603",
@@ -1237,10 +1293,12 @@
       },
       {
         "refdes": "R9",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "1k",
+        "value": "1kohm",
         "package": "0402",
         "path": "led_resistor",
         "pins": [
@@ -1270,6 +1328,7 @@
         "refdes": "U4",
         "kind": "Stm32G071C8",
         "provides": [],
+        "declared_kind": "ic",
         "value": "STM32G071C8T6",
         "package": "LQFP-48(7x7)",
         "path": "mcu",
@@ -1758,10 +1817,12 @@
       },
       {
         "refdes": "R10",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "75k",
+        "value": "75kohm",
         "package": "0402",
         "path": "mode_resistor",
         "pins": [
@@ -1793,6 +1854,7 @@
         "provides": [
           "NtcThermistor"
         ],
+        "declared_kind": "ic",
         "value": "ANTC1608-103F3380FB",
         "package": "0603",
         "path": "ntc_converter",
@@ -1821,10 +1883,12 @@
       },
       {
         "refdes": "C17",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "ntc_converter_100n",
         "pins": [
@@ -1852,10 +1916,12 @@
       },
       {
         "refdes": "R11",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "10k",
+        "value": "10kohm",
         "package": "0402",
         "path": "ntc_converter_pullup",
         "pins": [
@@ -1887,6 +1953,7 @@
         "provides": [
           "NtcThermistor"
         ],
+        "declared_kind": "ic",
         "value": "ANTC1608-103F3380FB",
         "package": "0603",
         "path": "ntc_plug",
@@ -1915,10 +1982,12 @@
       },
       {
         "refdes": "C18",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "ntc_plug_100n",
         "pins": [
@@ -1946,10 +2015,12 @@
       },
       {
         "refdes": "R12",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "10k",
+        "value": "10kohm",
         "package": "0402",
         "path": "ntc_plug_pullup",
         "pins": [
@@ -1977,10 +2048,12 @@
       },
       {
         "refdes": "R13",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "10m",
+        "value": "10mohm",
         "package": "1206",
         "path": "output_shunt",
         "pins": [
@@ -2008,10 +2081,12 @@
       },
       {
         "refdes": "R14",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "100k",
+        "value": "100kohm",
         "package": "0402",
         "path": "ovp_ceil_bottom",
         "pins": [
@@ -2039,10 +2114,12 @@
       },
       {
         "refdes": "R15",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "57.6k",
+        "value": "57.6kohm",
         "package": "0402",
         "path": "ovp_ceil_top",
         "pins": [
@@ -2070,10 +2147,12 @@
       },
       {
         "refdes": "R16",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "100k",
+        "value": "100kohm",
         "package": "0402",
         "path": "ovp_ref_pulldown",
         "pins": [
@@ -2101,10 +2180,12 @@
       },
       {
         "refdes": "R17",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "7m",
+        "value": "7mohm",
         "package": "1206",
         "path": "port_shunt",
         "pins": [
@@ -2132,8 +2213,10 @@
       },
       {
         "refdes": "D2",
-        "kind": "Tvs",
-        "provides": [],
+        "kind": "CatalogTvs",
+        "provides": [
+          "Tvs"
+        ],
         "declared_kind": "diode",
         "value": "ESDA25P35-1U1M",
         "package": "DFN1610-2",
@@ -2163,10 +2246,12 @@
       },
       {
         "refdes": "L2",
-        "kind": "Inductor",
-        "provides": [],
+        "kind": "CatalogInductor",
+        "provides": [
+          "Inductor"
+        ],
         "declared_kind": "inductor",
-        "value": "5.6u",
+        "value": "5.6uH",
         "package": "SMD,11.5x10mm",
         "path": "power_inductor",
         "pins": [
@@ -2196,6 +2281,7 @@
         "refdes": "U5",
         "kind": "Tcpp02M18",
         "provides": [],
+        "declared_kind": "ic",
         "value": "TCPP02-M18",
         "package": "QFN-18 (3.5x3.5)",
         "path": "protector",
@@ -2556,10 +2642,12 @@
       },
       {
         "refdes": "C19",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "reset_100n",
         "pins": [
@@ -2587,10 +2675,12 @@
       },
       {
         "refdes": "R18",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "4.7k",
+        "value": "4.7kohm",
         "package": "0402",
         "path": "scl_pullup",
         "pins": [
@@ -2618,10 +2708,12 @@
       },
       {
         "refdes": "R19",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "4.7k",
+        "value": "4.7kohm",
         "package": "0402",
         "path": "sda_pullup",
         "pins": [
@@ -2654,7 +2746,7 @@
           "Connector"
         ],
         "declared_kind": "connector",
-        "value": "PcieX1EdgeFingers",
+        "value": "(not known)",
         "package": "PCIe-x1-edge",
         "path": "slot",
         "pins": [
@@ -3022,12 +3114,12 @@
       },
       {
         "refdes": "J2",
-        "kind": "ProgrammingPads6",
+        "kind": "Tc2030Connect",
         "provides": [
           "Connector"
         ],
         "declared_kind": "connector",
-        "value": "ProgrammingPads6",
+        "value": "(not known)",
         "package": "TC2030-NL-connect",
         "path": "swd",
         "pins": [
@@ -3095,10 +3187,12 @@
       },
       {
         "refdes": "R20",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "100k",
+        "value": "100kohm",
         "package": "0402",
         "path": "tcpp_en_pulldown",
         "pins": [
@@ -3126,10 +3220,12 @@
       },
       {
         "refdes": "R21",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "4.7k",
+        "value": "4.7kohm",
         "package": "0402",
         "path": "tcpp_en_series",
         "pins": [
@@ -3160,7 +3256,7 @@
         "kind": "TestPoint",
         "provides": [],
         "declared_kind": "test_point",
-        "value": "TestPoint",
+        "value": "(not known)",
         "package": "D1.5mm",
         "path": "tp_gnd",
         "pins": [
@@ -3181,7 +3277,7 @@
         "kind": "TestPoint",
         "provides": [],
         "declared_kind": "test_point",
-        "value": "TestPoint",
+        "value": "(not known)",
         "package": "D1.5mm",
         "path": "tp_rx",
         "pins": [
@@ -3202,7 +3298,7 @@
         "kind": "TestPoint",
         "provides": [],
         "declared_kind": "test_point",
-        "value": "TestPoint",
+        "value": "(not known)",
         "package": "D1.5mm",
         "path": "tp_tx",
         "pins": [
@@ -3334,6 +3430,7 @@
         "refdes": "U6",
         "kind": "Usblc62sc6",
         "provides": [],
+        "declared_kind": "ic",
         "value": "USBLC6-2SC6",
         "package": "SOT-23-6",
         "path": "usb_esd",
@@ -3393,10 +3490,12 @@
       },
       {
         "refdes": "R22",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "4.7k",
+        "value": "4.7kohm",
         "package": "0402",
         "path": "usb_scl_pullup",
         "pins": [
@@ -3424,10 +3523,12 @@
       },
       {
         "refdes": "R23",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "4.7k",
+        "value": "4.7kohm",
         "package": "0402",
         "path": "usb_sda_pullup",
         "pins": [
@@ -3455,10 +3556,12 @@
       },
       {
         "refdes": "C20",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "v3v3_100n_a",
         "pins": [
@@ -3486,10 +3589,12 @@
       },
       {
         "refdes": "C21",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "v3v3_100n_b",
         "pins": [
@@ -3517,10 +3622,12 @@
       },
       {
         "refdes": "C22",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "v3v3_100n_c",
         "pins": [
@@ -3548,10 +3655,12 @@
       },
       {
         "refdes": "C23",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "v3v3_100n_d",
         "pins": [
@@ -3579,10 +3688,12 @@
       },
       {
         "refdes": "C24",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 16V",
         "package": "0805",
         "path": "v3v3_10u",
         "pins": [
@@ -3610,10 +3721,12 @@
       },
       {
         "refdes": "C25",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "4.7u",
+        "value": "4.7uF 10V",
         "package": "0603",
         "path": "v3v3_4u7",
         "pins": [
@@ -3641,10 +3754,12 @@
       },
       {
         "refdes": "C26",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "v5_100n",
         "pins": [
@@ -3672,10 +3787,12 @@
       },
       {
         "refdes": "C27",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "1u",
+        "value": "1uF..1uF 50V",
         "package": "0603",
         "path": "v5_1u",
         "pins": [
@@ -3703,10 +3820,12 @@
       },
       {
         "refdes": "C28",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "4.7u",
+        "value": "4.7uF 10V",
         "package": "0603",
         "path": "v5_4u7",
         "pins": [
@@ -3734,10 +3853,12 @@
       },
       {
         "refdes": "C29",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "2.2u",
+        "value": "2.2uF 50V",
         "package": "1206",
         "path": "vbus_2u2",
         "pins": [
@@ -3765,10 +3886,12 @@
       },
       {
         "refdes": "R24",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "10k",
+        "value": "10kohm",
         "package": "0402",
         "path": "vbus_divider_bottom",
         "pins": [
@@ -3796,10 +3919,12 @@
       },
       {
         "refdes": "R25",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "100k",
+        "value": "100kohm",
         "package": "0402",
         "path": "vbus_divider_top",
         "pins": [
@@ -3827,10 +3952,12 @@
       },
       {
         "refdes": "C30",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10n",
+        "value": "10nF 50V",
         "package": "0402",
         "path": "vbus_sense_10n",
         "pins": [
@@ -3858,10 +3985,12 @@
       },
       {
         "refdes": "C31",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "100n",
+        "value": "100nF 50V",
         "package": "0402",
         "path": "vcc_100n",
         "pins": [
@@ -3889,10 +4018,12 @@
       },
       {
         "refdes": "C32",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 16V",
         "package": "0805",
         "path": "vcc_10u",
         "pins": [
@@ -3920,8 +4051,10 @@
       },
       {
         "refdes": "FB1",
-        "kind": "FerriteBead",
-        "provides": [],
+        "kind": "CatalogFerriteBead",
+        "provides": [
+          "FerriteBead"
+        ],
         "declared_kind": "ferrite_bead",
         "value": "BLM18KG601SN1D",
         "package": "0603",
@@ -3951,10 +4084,12 @@
       },
       {
         "refdes": "C33",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 50V",
         "package": "1206",
         "path": "vout_conv_10u_a",
         "pins": [
@@ -3982,10 +4117,12 @@
       },
       {
         "refdes": "C34",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 50V",
         "package": "1206",
         "path": "vout_conv_10u_b",
         "pins": [
@@ -4013,10 +4150,12 @@
       },
       {
         "refdes": "C35",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 50V",
         "package": "1206",
         "path": "vout_conv_10u_c",
         "pins": [
@@ -4044,10 +4183,12 @@
       },
       {
         "refdes": "C36",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 50V",
         "package": "1206",
         "path": "vout_conv_10u_d",
         "pins": [
@@ -4075,10 +4216,12 @@
       },
       {
         "refdes": "C37",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "220u",
+        "value": "220uF 35V",
         "package": "SMD,D8xL9mm",
         "path": "vout_conv_220u",
         "pins": [
@@ -4106,10 +4249,12 @@
       },
       {
         "refdes": "R26",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "10k",
+        "value": "10kohm",
         "package": "0402",
         "path": "vout_divider_bottom",
         "pins": [
@@ -4137,10 +4282,12 @@
       },
       {
         "refdes": "R27",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "100k",
+        "value": "100kohm",
         "package": "0402",
         "path": "vout_divider_top",
         "pins": [
@@ -4168,10 +4315,12 @@
       },
       {
         "refdes": "C38",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "1n",
+        "value": "1nF 50V",
         "package": "0402",
         "path": "vout_sense_1n",
         "pins": [
@@ -5811,12 +5960,8 @@
         "copper_weight": 1.0,
         "inner": {
           "layers": [
-            {
-              "Plane": "GND"
-            },
-            {
-              "Plane": "+5V"
-            }
+            "Signal",
+            "Signal"
           ],
           "copper": 0.0152,
           "dielectrics": [
@@ -5867,31 +6012,119 @@
       "net_currents": [
         {
           "net": "+3.3V",
-          "current": 0.000021890863966053297,
-          "least_width": 1.403999233230249e-7,
+          "current": 0.0007118908629448743,
+          "least_width": 0.000017103765012481103,
+          "inner_least_width": 0.00010245424674589198,
           "vias": 1,
-          "source": "part `ovp_ceil_top`: 0.02 mA to 0.0219 mA; the current of rail `mcu.vdd`, rail `comparator.supply`, rail `ldo.vout`, part `sda_pullup`, part `scl_pullup`, part `usb_sda_pullup`, part `usb_scl_pullup`, part `fault_pullup`, part `ntc_converter_pullup`, part `flag_pullup`, part `ntc_plug_pullup`, rail `v3v3` is not known, so it may be more",
-          "from": "sum",
+          "source": "the most the DC analysis finds into it over every value of its ranges; the current of `.comparator.supply.pos`, `.fault_pullup.a`, `.flag_pullup.a`, `.ldo.vout.pos`, `.mcu.vbat`, `.mcu.vrefp`, `.mcu.vdd.pos`, `.scl_pullup.a`, `.sda_pullup.a`, `.swd.p1`, `.usb_scl_pullup.a`, `.usb_sda_pullup.a` is not evaluated, so it may be more",
+          "from": "analysis",
           "lower_bound": true
         },
         {
-          "net": "net-comparator.in_b_pos",
-          "current": 0.000021890863966053297,
-          "least_width": 1.403999233230249e-7,
+          "net": "+5V",
+          "current": 0.005376767676773054,
+          "least_width": 0.0002781473754129399,
+          "inner_least_width": 0.0016661465947108282,
           "vias": 1,
-          "source": "the most the DC analysis finds into it over every corner of its ranges; every current at its largest at once would be 0.0219 mA",
+          "source": "the most the DC analysis finds into it over every value of its ranges; the current of `.ldo.vin.pos`, `.slot.a12`, `.slot.b12`, `.vcc_bead.b` is not evaluated, so it may be more",
+          "from": "analysis",
+          "lower_bound": true
+        },
+        {
+          "net": "GND",
+          "current": 0.012931116426866868,
+          "least_width": 0.0009331479022026928,
+          "inner_least_width": 0.005589702931075147,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges; the current of `.comparator.supply.neg`, `.converter.vin.neg`, `.converter.agnd`, `.en_pulldown.b`, `.fsw_resistor.a`, `.ilim_resistor.b`, `.ldo.vin.neg`, `.mcu.vdd.neg`, `.protector.vcc.neg`, `.q_low.source`, `.slot.a8`, `.slot.a9`, `.slot.a10`, `.slot.a11`, `.slot.a13`, `.slot.a15`, `.slot.a16`, `.slot.a17`, `.slot.a18`, `.slot.b1`, `.slot.b2`, `.slot.b3`, `.slot.b4`, `.slot.b5`, `.slot.b6`, `.slot.b7`, `.slot.b8`, `.slot.b9`, `.slot.b10`, `.slot.b11`, `.slot.b13`, `.slot.b18`, `.swd.p5`, `.tp_gnd.p1`, `.usb.vbus.neg`, `.usb.shell`, `.usb_esd.gnd`, `.vbus_divider_bottom.b`, `.vout_divider_bottom.b` is not evaluated, so it may be more",
+          "from": "analysis",
+          "lower_bound": true
+        },
+        {
+          "net": "net-comparator.in_a_pos",
+          "current": 0.000034500000000034496,
+          "least_width": 2.6294091575591976e-7,
+          "inner_least_width": 1.5750575059227806e-6,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
           "from": "analysis"
         },
         {
-          "net": "net-converter.mode",
-          "current": 1e-12,
-          "least_width": 1.0540623859109564e-17,
+          "net": "net-comparator.in_b_pos",
+          "current": 0.00002189086294418433,
+          "least_width": 1.4039991428317605e-7,
+          "inner_least_width": 8.410176034676445e-7,
           "vias": 1,
-          "source": "the most the DC analysis finds into it over every corner of its ranges; every current at its largest at once would be 0.000000001 mA",
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-comparator.out_a",
+          "current": 0.0015025851063845156,
+          "least_width": 0.00004792646437419811,
+          "inner_least_width": 0.0002870870713593839,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-led.cathode",
+          "current": 0.0026767676767703533,
+          "least_width": 0.0001062838439021526,
+          "inner_least_width": 0.0006366569676505043,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-led_resistor.b",
+          "current": 0.0026767676767703533,
+          "least_width": 0.0001062838439021526,
+          "inner_least_width": 0.0006366569676505043,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-mcu.pa15",
+          "current": 0.0014680851063844467,
+          "least_width": 0.00004641529550225217,
+          "inner_least_width": 0.0002780349317650852,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-mcu.pb0",
+          "current": 0.006765112781967727,
+          "least_width": 0.0003818267691126638,
+          "inner_least_width": 0.0022872024953750694,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        },
+        {
+          "net": "net-mcu.pb2",
+          "current": 0.006765112781967727,
+          "least_width": 0.0003818267691126638,
+          "inner_least_width": 0.0022872024953750694,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
           "from": "analysis"
         }
       ],
       "pin_currents": [
+        {
+          "net": "net-comparator.in_a_pos",
+          "path": "comparator.in_a_pos",
+          "pins": [
+            {
+              "refdes": "U1",
+              "pin": "3"
+            }
+          ],
+          "current": 0.0
+        },
         {
           "net": "net-comparator.in_b_pos",
           "path": "comparator.in_b_pos",
@@ -5904,15 +6137,180 @@
           "current": 0.0
         },
         {
-          "net": "net-converter.mode",
-          "path": "converter.mode",
+          "net": "net-comparator.out_a",
+          "path": "comparator.out_a",
           "pins": [
             {
-              "refdes": "U2",
-              "pin": "15"
+              "refdes": "U1",
+              "pin": "1"
             }
           ],
           "current": 0.0
+        },
+        {
+          "net": "net-comparator.out_a",
+          "path": "comparator.out_b",
+          "pins": [
+            {
+              "refdes": "U1",
+              "pin": "7"
+            }
+          ],
+          "current": 0.0
+        },
+        {
+          "net": "net-mcu.pa15",
+          "path": "mcu.pa15",
+          "pins": [
+            {
+              "refdes": "U4",
+              "pin": "37"
+            }
+          ],
+          "current": 0.0007340425531922233
+        },
+        {
+          "net": "net-mcu.pb0",
+          "path": "mcu.pb0",
+          "pins": [
+            {
+              "refdes": "U4",
+              "pin": "19"
+            }
+          ],
+          "current": 0.006420112781961307
+        },
+        {
+          "net": "net-mcu.pb2",
+          "path": "mcu.pb2",
+          "pins": [
+            {
+              "refdes": "U4",
+              "pin": "21"
+            }
+          ],
+          "current": 0.006420112781961307
+        },
+        {
+          "net": "net-comparator.out_a",
+          "path": "mcu.pb4",
+          "pins": [
+            {
+              "refdes": "U4",
+              "pin": "43"
+            }
+          ],
+          "current": 0.0007685425531922579
+        },
+        {
+          "net": "net-mcu.pb0",
+          "path": "ntc_converter.a",
+          "pins": [
+            {
+              "refdes": "RT1",
+              "pin": "1"
+            }
+          ],
+          "current": 0.006420112781961307
+        },
+        {
+          "net": "net-mcu.pb0",
+          "path": "ntc_converter_100n.a",
+          "pins": [
+            {
+              "refdes": "C17",
+              "pin": "1"
+            }
+          ],
+          "current": 0.0
+        },
+        {
+          "net": "net-mcu.pb0",
+          "path": "ntc_converter_pullup.b",
+          "pins": [
+            {
+              "refdes": "R11",
+              "pin": "2"
+            }
+          ],
+          "current": 0.000345000000000345
+        },
+        {
+          "net": "net-mcu.pb2",
+          "path": "ntc_plug.a",
+          "pins": [
+            {
+              "refdes": "RT2",
+              "pin": "1"
+            }
+          ],
+          "current": 0.006420112781961307
+        },
+        {
+          "net": "net-mcu.pb2",
+          "path": "ntc_plug_100n.a",
+          "pins": [
+            {
+              "refdes": "C18",
+              "pin": "1"
+            }
+          ],
+          "current": 0.0
+        },
+        {
+          "net": "net-mcu.pb2",
+          "path": "ntc_plug_pullup.b",
+          "pins": [
+            {
+              "refdes": "R12",
+              "pin": "2"
+            }
+          ],
+          "current": 0.000345000000000345
+        },
+        {
+          "net": "net-comparator.out_a",
+          "path": "protector.en",
+          "pins": [
+            {
+              "refdes": "U5",
+              "pin": "1"
+            }
+          ],
+          "current": 0.0
+        },
+        {
+          "net": "net-comparator.out_a",
+          "path": "tcpp_en_pulldown.a",
+          "pins": [
+            {
+              "refdes": "R20",
+              "pin": "1"
+            }
+          ],
+          "current": 0.000034500000000034496
+        },
+        {
+          "net": "net-mcu.pa15",
+          "path": "tcpp_en_series.a",
+          "pins": [
+            {
+              "refdes": "R21",
+              "pin": "1"
+            }
+          ],
+          "current": 0.0007340425531922233
+        },
+        {
+          "net": "net-comparator.out_a",
+          "path": "tcpp_en_series.b",
+          "pins": [
+            {
+              "refdes": "R21",
+              "pin": "2"
+            }
+          ],
+          "current": 0.0007340425531922233
         }
       ],
       "outline": {
@@ -5928,18 +6326,7 @@
         "polygon": null
       },
       "cutouts": [],
-      "pours": [
-        {
-          "layer": "top",
-          "net": "GND",
-          "stitch_pitch": null
-        },
-        {
-          "layer": "bottom",
-          "net": "GND",
-          "stitch_pitch": null
-        }
-      ],
+      "pours": [],
       "keepouts": [],
       "heights": [
         {
@@ -6571,7 +6958,7 @@
         "text": "C20",
         "at": {
           "file": "src/main.nsm",
-          "line": 227
+          "line": 235
         },
         "anchors": [
           "boot1_cap"
@@ -6584,7 +6971,7 @@
         "text": "C21",
         "at": {
           "file": "src/main.nsm",
-          "line": 229
+          "line": 237
         },
         "anchors": [
           "boot2_cap"
@@ -6597,7 +6984,7 @@
         "text": "C27",
         "at": {
           "file": "src/main.nsm",
-          "line": 245
+          "line": 253
         },
         "anchors": [
           "cbias_100n"
@@ -6610,7 +6997,7 @@
         "text": "C22",
         "at": {
           "file": "src/main.nsm",
-          "line": 231
+          "line": 239
         },
         "anchors": [
           "cc1_330p"
@@ -6623,7 +7010,7 @@
         "text": "C24",
         "at": {
           "file": "src/main.nsm",
-          "line": 239
+          "line": 247
         },
         "anchors": [
           "cc2_330p"
@@ -6636,7 +7023,7 @@
         "text": "C29",
         "at": {
           "file": "src/main.nsm",
-          "line": 249
+          "line": 257
         },
         "anchors": [
           "comp_cap"
@@ -6649,7 +7036,7 @@
         "text": "C25",
         "at": {
           "file": "src/main.nsm",
-          "line": 241
+          "line": 249
         },
         "anchors": [
           "comp_cap_series"
@@ -6662,7 +7049,7 @@
         "text": "R24",
         "at": {
           "file": "src/main.nsm",
-          "line": 170
+          "line": 178
         },
         "anchors": [
           "comp_resistor"
@@ -6675,7 +7062,7 @@
         "text": "U4: TLV7022DDFR",
         "at": {
           "file": "src/main.nsm",
-          "line": 64
+          "line": 72
         },
         "anchors": [
           "comparator"
@@ -6688,7 +7075,7 @@
         "text": "U3: TPS55288RPMR",
         "at": {
           "file": "src/main.nsm",
-          "line": 60
+          "line": 68
         },
         "anchors": [
           "converter"
@@ -6701,7 +7088,7 @@
         "text": "C13",
         "at": {
           "file": "src/main.nsm",
-          "line": 211
+          "line": 219
         },
         "anchors": [
           "dither_10n"
@@ -6714,7 +7101,7 @@
         "text": "Behind the input inductor: the converter's input.",
         "at": {
           "file": "src/main.nsm",
-          "line": 287
+          "line": 295
         },
         "anchors": [],
         "result": null
@@ -6725,7 +7112,7 @@
         "text": "C10",
         "at": {
           "file": "src/main.nsm",
-          "line": 205
+          "line": 213
         },
         "anchors": [
           "emi_vin_100n"
@@ -6738,7 +7125,7 @@
         "text": "C6",
         "at": {
           "file": "src/main.nsm",
-          "line": 193
+          "line": 201
         },
         "anchors": [
           "emi_vin_100u"
@@ -6751,7 +7138,7 @@
         "text": "C8",
         "at": {
           "file": "src/main.nsm",
-          "line": 201
+          "line": 209
         },
         "anchors": [
           "emi_vin_10u_a"
@@ -6764,7 +7151,7 @@
         "text": "C9",
         "at": {
           "file": "src/main.nsm",
-          "line": 203
+          "line": 211
         },
         "anchors": [
           "emi_vin_10u_b"
@@ -6777,7 +7164,7 @@
         "text": "C15",
         "at": {
           "file": "src/main.nsm",
-          "line": 215
+          "line": 223
         },
         "anchors": [
           "emi_vin_1u"
@@ -6790,7 +7177,7 @@
         "text": "R1",
         "at": {
           "file": "src/main.nsm",
-          "line": 126
+          "line": 134
         },
         "anchors": [
           "en_pulldown"
@@ -6803,7 +7190,7 @@
         "text": "R10",
         "at": {
           "file": "src/main.nsm",
-          "line": 144
+          "line": 152
         },
         "anchors": [
           "fault_pullup"
@@ -6816,7 +7203,7 @@
         "text": "R13",
         "at": {
           "file": "src/main.nsm",
-          "line": 150
+          "line": 158
         },
         "anchors": [
           "flag_pullup"
@@ -6829,7 +7216,7 @@
         "text": "R11",
         "at": {
           "file": "src/main.nsm",
-          "line": 146
+          "line": 154
         },
         "anchors": [
           "fsw_resistor"
@@ -6842,7 +7229,7 @@
         "text": "F1: 8A",
         "at": {
           "file": "src/main.nsm",
-          "line": 81
+          "line": 89
         },
         "anchors": [
           "fuse"
@@ -6855,7 +7242,7 @@
         "text": "C31",
         "at": {
           "file": "src/main.nsm",
-          "line": 253
+          "line": 261
         },
         "anchors": [
           "gate_47p"
@@ -6868,7 +7255,7 @@
         "text": "R14",
         "at": {
           "file": "src/main.nsm",
-          "line": 152
+          "line": 160
         },
         "anchors": [
           "gate_high_resistor"
@@ -6881,7 +7268,7 @@
         "text": "R21",
         "at": {
           "file": "src/main.nsm",
-          "line": 164
+          "line": 172
         },
         "anchors": [
           "gate_low_resistor"
@@ -6894,7 +7281,7 @@
         "text": "C26",
         "at": {
           "file": "src/main.nsm",
-          "line": 243
+          "line": 251
         },
         "anchors": [
           "iana_100n"
@@ -6907,7 +7294,7 @@
         "text": "R23",
         "at": {
           "file": "src/main.nsm",
-          "line": 168
+          "line": 176
         },
         "anchors": [
           "ilim_resistor"
@@ -6920,7 +7307,7 @@
         "text": "L1: 1uH",
         "at": {
           "file": "src/main.nsm",
-          "line": 79
+          "line": 87
         },
         "anchors": [
           "input_inductor"
@@ -6933,7 +7320,7 @@
         "text": "U2: LP2985-3.3",
         "at": {
           "file": "src/main.nsm",
-          "line": 66
+          "line": 74
         },
         "anchors": [
           "ldo"
@@ -6946,7 +7333,7 @@
         "text": "C11",
         "at": {
           "file": "src/main.nsm",
-          "line": 207
+          "line": 215
         },
         "anchors": [
           "ldo_bypass"
@@ -6959,7 +7346,7 @@
         "text": "D1: GREEN",
         "at": {
           "file": "src/main.nsm",
-          "line": 117
+          "line": 125
         },
         "anchors": [
           "led"
@@ -6972,7 +7359,7 @@
         "text": "R7",
         "at": {
           "file": "src/main.nsm",
-          "line": 138
+          "line": 146
         },
         "anchors": [
           "led_resistor"
@@ -6985,7 +7372,7 @@
         "text": "U1: STM32G071C8T6",
         "at": {
           "file": "src/main.nsm",
-          "line": 58
+          "line": 66
         },
         "anchors": [
           "mcu"
@@ -6998,7 +7385,7 @@
         "text": "R22",
         "at": {
           "file": "src/main.nsm",
-          "line": 166
+          "line": 174
         },
         "anchors": [
           "mode_resistor"
@@ -7011,7 +7398,7 @@
         "text": "TH1: NTC_CONV",
         "at": {
           "file": "src/main.nsm",
-          "line": 119
+          "line": 127
         },
         "anchors": [
           "ntc_converter"
@@ -7024,7 +7411,7 @@
         "text": "C14",
         "at": {
           "file": "src/main.nsm",
-          "line": 213
+          "line": 221
         },
         "anchors": [
           "ntc_converter_100n"
@@ -7037,7 +7424,7 @@
         "text": "R12",
         "at": {
           "file": "src/main.nsm",
-          "line": 148
+          "line": 156
         },
         "anchors": [
           "ntc_converter_pullup"
@@ -7050,7 +7437,7 @@
         "text": "TH2: NTC_PLUG",
         "at": {
           "file": "src/main.nsm",
-          "line": 121
+          "line": 129
         },
         "anchors": [
           "ntc_plug"
@@ -7063,7 +7450,7 @@
         "text": "C16",
         "at": {
           "file": "src/main.nsm",
-          "line": 221
+          "line": 229
         },
         "anchors": [
           "ntc_plug_100n"
@@ -7076,7 +7463,7 @@
         "text": "R16",
         "at": {
           "file": "src/main.nsm",
-          "line": 154
+          "line": 162
         },
         "anchors": [
           "ntc_plug_pullup"
@@ -7089,7 +7476,7 @@
         "text": "R28: R010",
         "at": {
           "file": "src/main.nsm",
-          "line": 89
+          "line": 97
         },
         "anchors": [
           "output_shunt"
@@ -7102,7 +7489,7 @@
         "text": "R26",
         "at": {
           "file": "src/main.nsm",
-          "line": 174
+          "line": 182
         },
         "anchors": [
           "ovp_ceil_bottom"
@@ -7115,7 +7502,7 @@
         "text": "R25",
         "at": {
           "file": "src/main.nsm",
-          "line": 172
+          "line": 180
         },
         "anchors": [
           "ovp_ceil_top"
@@ -7128,7 +7515,7 @@
         "text": "R2",
         "at": {
           "file": "src/main.nsm",
-          "line": 128
+          "line": 136
         },
         "anchors": [
           "ovp_ref_pulldown"
@@ -7141,7 +7528,7 @@
         "text": "R27: R007",
         "at": {
           "file": "src/main.nsm",
-          "line": 91
+          "line": 99
         },
         "anchors": [
           "port_shunt"
@@ -7154,7 +7541,7 @@
         "text": "D2: ESDA25P35-1U1M",
         "at": {
           "file": "src/main.nsm",
-          "line": 115
+          "line": 123
         },
         "anchors": [
           "port_tvs"
@@ -7167,7 +7554,7 @@
         "text": "L2: 5.6uH",
         "at": {
           "file": "src/main.nsm",
-          "line": 77
+          "line": 85
         },
         "anchors": [
           "power_inductor"
@@ -7180,7 +7567,7 @@
         "text": "U5: TCPP02-M18",
         "at": {
           "file": "src/main.nsm",
-          "line": 62
+          "line": 70
         },
         "anchors": [
           "protector"
@@ -7193,7 +7580,7 @@
         "text": "Q1: BSC059N04LS6",
         "at": {
           "file": "src/main.nsm",
-          "line": 73
+          "line": 81
         },
         "anchors": [
           "q_high"
@@ -7206,7 +7593,7 @@
         "text": "Q2: BSC059N04LS6",
         "at": {
           "file": "src/main.nsm",
-          "line": 75
+          "line": 83
         },
         "anchors": [
           "q_low"
@@ -7219,7 +7606,7 @@
         "text": "Q3: BSC059N04LS6",
         "at": {
           "file": "src/main.nsm",
-          "line": 93
+          "line": 101
         },
         "anchors": [
           "q_port_a"
@@ -7232,7 +7619,7 @@
         "text": "Q4: BSC059N04LS6",
         "at": {
           "file": "src/main.nsm",
-          "line": 95
+          "line": 103
         },
         "anchors": [
           "q_port_b"
@@ -7245,7 +7632,7 @@
         "text": "C5",
         "at": {
           "file": "src/main.nsm",
-          "line": 191
+          "line": 199
         },
         "anchors": [
           "reset_100n"
@@ -7258,7 +7645,7 @@
         "text": "R4",
         "at": {
           "file": "src/main.nsm",
-          "line": 132
+          "line": 140
         },
         "anchors": [
           "scl_pullup"
@@ -7271,7 +7658,7 @@
         "text": "R3",
         "at": {
           "file": "src/main.nsm",
-          "line": 130
+          "line": 138
         },
         "anchors": [
           "sda_pullup"
@@ -7284,7 +7671,7 @@
         "text": "J3: Bus_PCI_Express_x1",
         "at": {
           "file": "src/main.nsm",
-          "line": 100
+          "line": 108
         },
         "anchors": [
           "slot"
@@ -7297,7 +7684,7 @@
         "text": "The slot's main DC input (A2 to A7): 24 V nominal, +20 %/-15 % (the design's architecture notes, section 3), ahead of the fuse.",
         "at": {
           "file": "src/main.nsm",
-          "line": 279
+          "line": 287
         },
         "anchors": [],
         "result": null
@@ -7308,7 +7695,7 @@
         "text": "J2: TC2030",
         "at": {
           "file": "src/main.nsm",
-          "line": 104
+          "line": 112
         },
         "anchors": [
           "swd"
@@ -7321,7 +7708,7 @@
         "text": "R9",
         "at": {
           "file": "src/main.nsm",
-          "line": 142
+          "line": 150
         },
         "anchors": [
           "tcpp_en_pulldown"
@@ -7334,7 +7721,7 @@
         "text": "R8",
         "at": {
           "file": "src/main.nsm",
-          "line": 140
+          "line": 148
         },
         "anchors": [
           "tcpp_en_series"
@@ -7347,7 +7734,7 @@
         "text": "J5: GND",
         "at": {
           "file": "src/main.nsm",
-          "line": 108
+          "line": 116
         },
         "anchors": [
           "tp_gnd"
@@ -7360,7 +7747,7 @@
         "text": "J6: RX",
         "at": {
           "file": "src/main.nsm",
-          "line": 110
+          "line": 118
         },
         "anchors": [
           "tp_rx"
@@ -7373,7 +7760,7 @@
         "text": "J1: TX",
         "at": {
           "file": "src/main.nsm",
-          "line": 106
+          "line": 114
         },
         "anchors": [
           "tp_tx"
@@ -7386,7 +7773,7 @@
         "text": "J4: USB_C_Receptacle_USB2.0_14P",
         "at": {
           "file": "src/main.nsm",
-          "line": 102
+          "line": 110
         },
         "anchors": [
           "usb"
@@ -7399,7 +7786,7 @@
         "text": "U6: USBLC6-2SC6",
         "at": {
           "file": "src/main.nsm",
-          "line": 68
+          "line": 76
         },
         "anchors": [
           "usb_esd"
@@ -7412,7 +7799,7 @@
         "text": "R6",
         "at": {
           "file": "src/main.nsm",
-          "line": 136
+          "line": 144
         },
         "anchors": [
           "usb_scl_pullup"
@@ -7425,7 +7812,7 @@
         "text": "R5",
         "at": {
           "file": "src/main.nsm",
-          "line": 134
+          "line": 142
         },
         "anchors": [
           "usb_sda_pullup"
@@ -7438,7 +7825,7 @@
         "text": "The slot's 5 V logic supply (A12, B12), from the backplane's buck.",
         "at": {
           "file": "src/main.nsm",
-          "line": 281
+          "line": 289
         },
         "anchors": [],
         "result": null
@@ -7449,7 +7836,7 @@
         "text": "The 3.3 V of the LP2985: the microcontroller, the comparator, the I2C pull-ups.",
         "at": {
           "file": "src/main.nsm",
-          "line": 283
+          "line": 291
         },
         "anchors": [],
         "result": null
@@ -7460,7 +7847,7 @@
         "text": "C2",
         "at": {
           "file": "src/main.nsm",
-          "line": 185
+          "line": 193
         },
         "anchors": [
           "v3v3_100n_a"
@@ -7473,7 +7860,7 @@
         "text": "C3",
         "at": {
           "file": "src/main.nsm",
-          "line": 187
+          "line": 195
         },
         "anchors": [
           "v3v3_100n_b"
@@ -7486,7 +7873,7 @@
         "text": "C4",
         "at": {
           "file": "src/main.nsm",
-          "line": 189
+          "line": 197
         },
         "anchors": [
           "v3v3_100n_c"
@@ -7499,7 +7886,7 @@
         "text": "C30",
         "at": {
           "file": "src/main.nsm",
-          "line": 251
+          "line": 259
         },
         "anchors": [
           "v3v3_100n_d"
@@ -7512,7 +7899,7 @@
         "text": "C12",
         "at": {
           "file": "src/main.nsm",
-          "line": 209
+          "line": 217
         },
         "anchors": [
           "v3v3_10u"
@@ -7525,7 +7912,7 @@
         "text": "C1",
         "at": {
           "file": "src/main.nsm",
-          "line": 179
+          "line": 187
         },
         "anchors": [
           "v3v3_4u7"
@@ -7538,7 +7925,7 @@
         "text": "C35",
         "at": {
           "file": "src/main.nsm",
-          "line": 261
+          "line": 269
         },
         "anchors": [
           "v5_100n"
@@ -7551,7 +7938,7 @@
         "text": "C34",
         "at": {
           "file": "src/main.nsm",
-          "line": 259
+          "line": 267
         },
         "anchors": [
           "v5_1u"
@@ -7564,7 +7951,7 @@
         "text": "C7",
         "at": {
           "file": "src/main.nsm",
-          "line": 195
+          "line": 203
         },
         "anchors": [
           "v5_4u7"
@@ -7577,7 +7964,7 @@
         "text": "The port's VBUS, on the receptacle.",
         "at": {
           "file": "src/main.nsm",
-          "line": 298
+          "line": 306
         },
         "anchors": [],
         "result": null
@@ -7588,7 +7975,7 @@
         "text": "C38",
         "at": {
           "file": "src/main.nsm",
-          "line": 267
+          "line": 275
         },
         "anchors": [
           "vbus_2u2"
@@ -7601,7 +7988,7 @@
         "text": "R20",
         "at": {
           "file": "src/main.nsm",
-          "line": 162
+          "line": 170
         },
         "anchors": [
           "vbus_divider_bottom"
@@ -7614,7 +8001,7 @@
         "text": "R19",
         "at": {
           "file": "src/main.nsm",
-          "line": 160
+          "line": 168
         },
         "anchors": [
           "vbus_divider_top"
@@ -7627,7 +8014,7 @@
         "text": "Behind the shunt R27, ahead of the MOSFET Q4.",
         "at": {
           "file": "src/main.nsm",
-          "line": 296
+          "line": 304
         },
         "anchors": [],
         "result": null
@@ -7638,7 +8025,7 @@
         "text": "C19",
         "at": {
           "file": "src/main.nsm",
-          "line": 225
+          "line": 233
         },
         "anchors": [
           "vbus_sense_10n"
@@ -7651,7 +8038,7 @@
         "text": "The two back-to-back MOSFETs' common source.",
         "at": {
           "file": "src/main.nsm",
-          "line": 294
+          "line": 302
         },
         "anchors": [],
         "result": null
@@ -7662,7 +8049,7 @@
         "text": "C28",
         "at": {
           "file": "src/main.nsm",
-          "line": 247
+          "line": 255
         },
         "anchors": [
           "vcc_100n"
@@ -7675,7 +8062,7 @@
         "text": "C23",
         "at": {
           "file": "src/main.nsm",
-          "line": 233
+          "line": 241
         },
         "anchors": [
           "vcc_10u"
@@ -7688,7 +8075,7 @@
         "text": "FB1: BLM18KG601SN1D",
         "at": {
           "file": "src/main.nsm",
-          "line": 83
+          "line": 91
         },
         "anchors": [
           "vcc_bead"
@@ -7701,7 +8088,7 @@
         "text": "Behind the fuse.",
         "at": {
           "file": "src/main.nsm",
-          "line": 285
+          "line": 293
         },
         "anchors": [],
         "result": null
@@ -7712,7 +8099,7 @@
         "text": "Behind the output shunt R28.",
         "at": {
           "file": "src/main.nsm",
-          "line": 292
+          "line": 300
         },
         "anchors": [],
         "result": null
@@ -7723,7 +8110,7 @@
         "text": "The converter's output, the USB-PD contract's voltage (the converter makes 0.8 V to 22 V; the blade is offered 5 V to 21 V by its firmware).",
         "at": {
           "file": "src/main.nsm",
-          "line": 290
+          "line": 298
         },
         "anchors": [],
         "result": null
@@ -7734,7 +8121,7 @@
         "text": "C32",
         "at": {
           "file": "src/main.nsm",
-          "line": 255
+          "line": 263
         },
         "anchors": [
           "vout_conv_10u_a"
@@ -7747,7 +8134,7 @@
         "text": "C33",
         "at": {
           "file": "src/main.nsm",
-          "line": 257
+          "line": 265
         },
         "anchors": [
           "vout_conv_10u_b"
@@ -7760,7 +8147,7 @@
         "text": "C36",
         "at": {
           "file": "src/main.nsm",
-          "line": 263
+          "line": 271
         },
         "anchors": [
           "vout_conv_10u_c"
@@ -7773,7 +8160,7 @@
         "text": "C37",
         "at": {
           "file": "src/main.nsm",
-          "line": 265
+          "line": 273
         },
         "anchors": [
           "vout_conv_10u_d"
@@ -7786,7 +8173,7 @@
         "text": "C39",
         "at": {
           "file": "src/main.nsm",
-          "line": 273
+          "line": 281
         },
         "anchors": [
           "vout_conv_220u"
@@ -7799,7 +8186,7 @@
         "text": "R18",
         "at": {
           "file": "src/main.nsm",
-          "line": 158
+          "line": 166
         },
         "anchors": [
           "vout_divider_bottom"
@@ -7812,7 +8199,7 @@
         "text": "R17",
         "at": {
           "file": "src/main.nsm",
-          "line": 156
+          "line": 164
         },
         "anchors": [
           "vout_divider_top"
@@ -7825,7 +8212,7 @@
         "text": "C18",
         "at": {
           "file": "src/main.nsm",
-          "line": 223
+          "line": 231
         },
         "anchors": [
           "vout_sense_1n"
@@ -7838,13 +8225,13 @@
         "text": ".port_trip_current == .protector.ocp_threshold / .port_shunt.resistance",
         "at": {
           "file": "src/main.nsm",
-          "line": 323
+          "line": 335
         },
         "anchors": [
           "protector",
           "port_shunt"
         ],
-        "result": "port_trip_current = 4.95A..6.494A"
+        "result": "port_trip_current = 4.9505A..6.49351A"
       },
       {
         "path": "",
@@ -7852,7 +8239,7 @@
         "text": ".q_port_a.gate_source_voltage == .protector.gate_drive",
         "at": {
           "file": "src/main.nsm",
-          "line": 317
+          "line": 329
         },
         "anchors": [
           "q_port_a",
@@ -7866,7 +8253,7 @@
         "text": ".q_port_b.gate_source_voltage == .protector.gate_drive",
         "at": {
           "file": "src/main.nsm",
-          "line": 318
+          "line": 330
         },
         "anchors": [
           "q_port_b",

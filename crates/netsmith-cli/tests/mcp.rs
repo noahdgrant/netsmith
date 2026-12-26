@@ -3,7 +3,7 @@
 //! example through it give what the command line's `--format json` gives, and the project's
 //! files, the guide and the skills are its resources and prompts.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1` (the MCP server's own
+//! (the MCP server's own
 //! commands inherit it), and the board is the `led` example's port.
 
 use std::fs;
@@ -19,7 +19,7 @@ use netsmith_testkit::TempDir;
 use netsmith_workspace::Workspace;
 use serde_json::{Value, json};
 
-const LED: &str = include_str!("../../netsmith-realize/tests/fixtures/ports/led.nsm");
+const LED: &str = include_str!("../../../examples/led.nsm");
 
 /// A project with the LED example as its board.
 fn led(label: &str) -> TempDir {
@@ -36,7 +36,6 @@ fn netsmith(cwd: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_netsmith"));
     command
         .current_dir(cwd)
-        .env("NETSMITH_RESET", "1")
         .env("KICAD_CLI", "/nonexistent/kicad-cli")
         .env("NETSMITH_KICAD_SYMBOLS", netsmith_testkit::sample_symbols())
         .env(
@@ -348,7 +347,7 @@ fn the_projects_files_and_the_guide_are_resources_and_the_skills_prompts() {
         "netsmith://project/netsmith.toml",
         "netsmith://project/src/main.nsm",
         "netsmith://guide/LANGUAGE.md",
-        "netsmith://guide/language/27-commands.md",
+        "netsmith://guide/language/07-commands.md",
     ] {
         assert!(uris.contains(&uri), "{uri} in {uris:?}");
     }

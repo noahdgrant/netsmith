@@ -51,6 +51,11 @@ fn block(kind: &str, needle: &str) -> String {
         .1
 }
 
+/// The guide's circuit, the part `Sensor` with its order table.
+fn sensor() -> String {
+    block("nsm-fragment", "part Sensor")
+}
+
 /// The `[[part]]` blocks of the guide's section that map `Sensor`.
 fn sensor_row(footprint_starts: &str) -> String {
     section()
@@ -120,7 +125,7 @@ fn project(dir: &Path, kicad_toml: &str) {
     .unwrap();
     fs::write(
         dir.join("src/main.nsm"),
-        block("nsm-fragment", "part Sensor"),
+        sensor(),
     )
     .unwrap();
     fs::write(dir.join("kicad.toml"), kicad_toml).unwrap();
@@ -319,7 +324,7 @@ fn a_gen_footprint_with_fewer_pads_than_the_part_has_pins_names_the_row_and_its_
     let row = sensor_row("gen:SOT23(pins=3)");
     let dir = TempDir::new("own-part-fewer");
     project(&dir, &row);
-    let source = block("nsm-fragment", "part Sensor").replace(
+    let source = sensor().replace(
         "        .gnd passive \"GND\" \"3\"\n",
         "        .gnd passive \"GND\" \"3\"\n        .nc passive \"NC\" \"4\"\n",
     );

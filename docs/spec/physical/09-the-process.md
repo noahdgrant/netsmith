@@ -404,19 +404,3 @@ Two pull requests build this page, in order.
 | An area under the floor | an area's clearance of 0.05 mm | `` the area's clearance is 0.05mm, under .process.min_clearance 0.1mm (JlcTwoLayer1oz) `` |
 | A layer the process does not have | `Layer::Inner1` on two layers | `` Node's process has 2 copper layers, so it has no Layer::Inner1 `` |
 | A stage on a board with no process | `board fab` | `` Node has no process, so it has no layout: add a member such as `.process: TwoLayer` (std::mfg::jlcpcb) `` |
-
-## 7. Changes from today
-
-| Today | In the reset | Why |
-|---|---|---|
-| About 80 members of std's `TwoLayer`, `FourLayer`... read by their spelling (`process_of`) | Built-in members of `Process` | Page 12: what the tools read is built in |
-| `.dielectric1` to `.dielectric9`, `.ply1` to `.ply4` | A group `.dielectrics` of `.layers - 1`, each a group `.plies` | Page 02: one way to say many of one thing |
-| `.kind &= "prepreg"`, `.finish &= "ENIG"`, `.finishes &= "HASL leaded, ..."` | `PlyKind`, `Finish`, `.finishes: {Finish}` | Page 01: a fixed set of words is an enum |
-| `.process.top.net &= "GND"`, `.process.inner1.net`, `.inner2.use &= "signal"` | An area of the board (§4.8) | ADR 0153 |
-| `.stackup.mask_colour: Color` (std's enum) | `MaskColour`, built in | No Rust reads a std enum |
-| `FICTIONAL_FABRICATORS = ["ACME"]` | `.fictional` | No Rust names a std definition |
-| `.max_temperature_rise: Temperature` | `TemperatureDifference` | Page 01 4.4: a rise is a difference |
-| `.fiducial_round_angle ?= 90`, `.min_round_track_angle &= 60..` | `Angle`, `90deg` | Question 3 |
-| The provider an unstated board gets is the first by name (`JlcFourLayerA...`) | The first std lists (page 13 4.4.3), with no letter in the name (`JlcFourLayer04161H7628`) | The order of std's listing is the language's, a name's spelling is not |
-| `.buried_vias &= "core"` | `.buried_vias &= true` | A yes or no is a `Bool` |
-| HDI found by a member named `hdi_order` | By the type, `HdiProcess` | Page 06 4.6.2: found by type |

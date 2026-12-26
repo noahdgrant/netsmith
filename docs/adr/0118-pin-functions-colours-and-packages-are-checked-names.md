@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # Pin functions, colours and packages are checked names, and a variant follows the import system
+
+Replaced by [page 03](../spec/03-enums.md) of the spec.
 
 The owner decided on 2026-11-13 (issue #627, epic #638, pull request #684) that values with a fixed set of answers are names the checker knows. A pin's function is a bare name checked against the part's pin table. An LED's colour is an enum in std. A package stays text but is checked against the part's tables. Each misspelling is an error at its line with "did you mean". Before, `.mcu.pa9.function &= "USART1_TX"` and `.color &= "RED"` were text, and a wrong package was found by the solver with no row, or by the exporter.
 

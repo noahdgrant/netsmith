@@ -1,0 +1,146 @@
+[SchematicBench.designators]
+"adc.amp" = "U1"
+"adc.c_filter" = "C1"
+"adc.r_bottom" = "R1"
+"adc.r_filter" = "R2"
+"adc.r_top" = "R3"
+"buck.c_boot" = "C2"
+"buck.c_in" = "C3"
+"buck.c_out" = "C4"
+"buck.c_vcc" = "C5"
+"buck.ic" = "U2"
+"buck.l" = "L1"
+"buck.r_bottom" = "R4"
+"buck.r_pg" = "R5"
+"buck.r_rt" = "R6"
+"buck.r_top" = "R7"
+"ldo.c_in" = "C6"
+"ldo.c_out" = "C7"
+"ldo.u" = "U3"
+"mcu.bulk" = "C8"
+"mcu.bypass" = "C9"
+"mcu.crystal" = "Y1"
+"mcu.mcu" = "U4"
+"modem.c_a" = "C10"
+"modem.c_b" = "C11"
+"modem.c_c" = "C12"
+"modem.cf_a" = "C13"
+"modem.cf_b" = "C14"
+"modem.cf_c" = "C15"
+"modem.cf_d" = "C16"
+"modem.cf_e" = "C17"
+"modem.control" = "J1"
+"modem.led" = "D1"
+"modem.r_cts" = "R8"
+"modem.r_led" = "R9"
+"modem.r_rts" = "R10"
+"modem.r_rx" = "R11"
+"modem.r_stat" = "R12"
+"modem.r_tx" = "R13"
+"modem.rc_a" = "R14"
+"modem.rc_b" = "R15"
+"modem.rc_c" = "R16"
+"modem.rc_d" = "R17"
+"modem.rc_e" = "R18"
+"modem.serial" = "J2"
+"obd.j" = "J3"
+"ten.j" = "J4"
+
+[SchematicBench.footprints]
+"adc.amp" = { footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", hash = "be9007de33ae5f5e" }
+"adc.c_filter" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"adc.r_bottom" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"adc.r_filter" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"adc.r_top" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck.c_boot" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"buck.c_in" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+"buck.c_out" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+"buck.c_vcc" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"buck.ic" = { footprint = "bench:Buck1V8", hash = "adb298740e9619f8" }
+"buck.l" = { footprint = "Inductor_SMD:L_1210_3225Metric", hash = "3125d5432e8cc029" }
+"buck.r_bottom" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck.r_pg" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"buck.r_rt" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"buck.r_top" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"ldo.c_in" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"ldo.c_out" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"ldo.u" = { footprint = "gen:DFN_body2.95-3.05x2.95-3.05mm_ep1.55x2.4mm_lead_length0.3-0.5mm_lead_width0.2-0.3mm_pins8_pitch0.65mm", hash = "6641e781aa79fedc" }
+"mcu.bulk" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+"mcu.bypass" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"mcu.crystal" = { footprint = "Crystal:Crystal_SMD_5032-2Pin_5.0x3.2mm", hash = "31306dbcd283da89" }
+"mcu.mcu" = { footprint = "bench:Mcu97", hash = "dba13e948bb4d1e4" }
+"modem.c_a" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+"modem.c_b" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.c_c" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.cf_a" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.cf_b" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.cf_c" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.cf_d" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.cf_e" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"modem.control" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical", hash = "510df150f59e6888" }
+"modem.led" = { footprint = "LED_SMD:LED_0603_1608Metric", hash = "2a500898dd78be5f" }
+"modem.r_cts" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"modem.r_led" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"modem.r_rts" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.r_rx" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"modem.r_stat" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.r_tx" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"modem.rc_a" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.rc_b" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.rc_c" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.rc_d" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.rc_e" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"modem.serial" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical", hash = "510df150f59e6888" }
+"obd.j" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical", hash = "f0ccd07b316a45e9" }
+"ten.j" = { footprint = "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical", hash = "f0ccd07b316a45e9" }
+
+[SchematicBench.picks]
+"adc.amp" = { manufacturer = "Invented", mpn = "DUAL-OPAMP-1" }
+"adc.c_filter" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"adc.r_bottom" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF3303T5E" }
+"adc.r_filter" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"adc.r_top" = { manufacturer = "Invented", mpn = "BENCH-RESISTOR-1M2" }
+"buck.c_boot" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"buck.c_in" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A106KP8NNNC" }
+"buck.c_out" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A226MQ8NRNC" }
+"buck.c_vcc" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A105KA5NQNC" }
+"buck.ic" = { manufacturer = "Invented", mpn = "BUCK1V8-1" }
+"buck.l" = { manufacturer = "MetalLions", mpn = "MTQH322512S4R7MBT" }
+"buck.r_bottom" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF3302TCE" }
+"buck.r_pg" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"buck.r_rt" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"buck.r_top" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+"ldo.c_in" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A105KA5NQNC" }
+"ldo.c_out" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A105KA5NQNC" }
+"ldo.u" = { manufacturer = "Invented", mpn = "LDO8-1" }
+"mcu.bulk" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A106KP8NNNC" }
+"mcu.bypass" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"mcu.crystal" = { manufacturer = "YXC Crystal Oscillators", mpn = "X50328MSB2GI" }
+"mcu.mcu" = { manufacturer = "Invented", mpn = "MCU97-1" }
+"modem.c_a" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A106KP8NNNC" }
+"modem.c_b" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"modem.c_c" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"modem.cf_a" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+"modem.cf_b" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+"modem.cf_c" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+"modem.cf_d" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+"modem.cf_e" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+"modem.control" = { manufacturer = "JXTCONN", mpn = "PH2.54-1X4P-H25" }
+"modem.led" = { manufacturer = "XINGLIGHT", mpn = "XL-1608UGC-04" }
+"modem.r_cts" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"modem.r_led" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"modem.r_rts" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1000TCE" }
+"modem.r_rx" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"modem.r_stat" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+"modem.r_tx" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF1002T5E" }
+"modem.rc_a" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+"modem.rc_b" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+"modem.rc_c" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4702TCE" }
+"modem.rc_d" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4702TCE" }
+"modem.rc_e" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF2202TCE" }
+"modem.serial" = { manufacturer = "JXTCONN", mpn = "PH2.54-1X4P-H25" }
+"obd.j" = { manufacturer = "Invented", mpn = "OBD10-1" }
+"ten.j" = { manufacturer = "Invented", mpn = "TEN10-1" }
+
+[SchematicBench.providers]
+process = "std::mfg::jlcpcb::JlcTwoLayer1oz"

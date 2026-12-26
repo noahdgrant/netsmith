@@ -84,6 +84,7 @@ fn precheck(parts: usize, headers: &str, size: (u32, u32), extra: &str) -> Prech
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     netsmith_placer::precheck(
         design,
@@ -105,6 +106,7 @@ fn place(parts: usize, headers: &str, size: (u32, u32), extra: &str) -> Result<n
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     netsmith_placer::board_from_design_placed(
         design,
@@ -521,6 +523,7 @@ fn precheck_of(parts: usize) -> (Precheck, std::time::Duration) {
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
+    let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     let options = place_options(design, None);
     let started = thread_cpu_time();

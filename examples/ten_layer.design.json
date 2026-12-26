@@ -4,10 +4,12 @@
     "parts": [
       {
         "refdes": "C1",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 10V",
         "package": "0402",
         "path": "input_cap",
         "pins": [
@@ -35,10 +37,12 @@
       },
       {
         "refdes": "C2",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "22u",
+        "value": "22uF 6.3V",
         "package": "0603",
         "path": "output_cap",
         "pins": [
@@ -68,11 +72,12 @@
         "refdes": "J1",
         "kind": "Header1x2",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
-        "package": null,
+        "package": "PinHeader_1x02_P2.54mm",
         "path": "power_in",
         "pins": [
           {
@@ -101,11 +106,12 @@
         "refdes": "J2",
         "kind": "Header1x2",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
-        "package": null,
+        "package": "PinHeader_1x02_P2.54mm",
         "path": "power_out",
         "pins": [
           {
@@ -132,8 +138,10 @@
       },
       {
         "refdes": "U1",
-        "kind": "LinearRegulator",
-        "provides": [],
+        "kind": "CatalogLdo",
+        "provides": [
+          "LdoIc"
+        ],
         "declared_kind": "ic",
         "value": "XC6206P332MR-G",
         "package": "SOT-23",
@@ -237,6 +245,7 @@
       "name": "TenLayer",
       "fabricator": "ACME",
       "source": "std/mfg/acme.nsm: chosen, not sourced; ACME is a fictional fabricator",
+      "fictional": true,
       "min_track": 0.09,
       "min_clearance": 0.1,
       "min_drill": 0.15,
@@ -377,12 +386,44 @@
       "net_currents": [
         {
           "net": "VIN",
+          "current": 0.050000000000050004,
+          "least_width": 0.006026516109926875,
+          "inner_least_width": 0.036099780843222296,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
+        }
+      ],
+      "branch_currents": [
+        {
+          "net": "3V3",
+          "path": "power_out.p1",
+          "pins": [
+            {
+              "refdes": "J2",
+              "pin": "1"
+            }
+          ],
           "current": 0.05,
+          "width": 0.09,
           "least_width": 0.006026516109918563,
           "inner_least_width": 0.03609978084317251,
-          "vias": 1,
-          "source": "rail `regulator.vin`: 0 mA to 50 mA",
-          "from": "sum"
+          "vias": 1
+        },
+        {
+          "net": "GND",
+          "path": "power_out.p2",
+          "pins": [
+            {
+              "refdes": "J2",
+              "pin": "2"
+            }
+          ],
+          "current": 0.05,
+          "width": 0.09,
+          "least_width": 0.006026516109918563,
+          "inner_least_width": 0.03609978084317251,
+          "vias": 1
         }
       ],
       "outline": null,
@@ -421,6 +462,36 @@
     },
     "interfaces": [
       {
+        "path": "ground1",
+        "type_name": "Plane",
+        "members": [
+          {
+            "name": "copper",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "ground5",
+        "type_name": "Plane",
+        "members": [
+          {
+            "name": "copper",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "ground8",
+        "type_name": "Plane",
+        "members": [
+          {
+            "name": "copper",
+            "net": "GND"
+          }
+        ]
+      },
+      {
         "path": "input",
         "type_name": "Rail",
         "members": [
@@ -444,6 +515,34 @@
           },
           {
             "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "power_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "VIN"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "power_out.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "3V3"
+          },
+          {
+            "name": "contacts[1]",
             "net": "GND"
           }
         ]
@@ -475,6 +574,16 @@
             "net": "GND"
           }
         ]
+      },
+      {
+        "path": "supply",
+        "type_name": "Plane",
+        "members": [
+          {
+            "name": "copper",
+            "net": "3V3"
+          }
+        ]
       }
     ],
     "notes": [
@@ -484,21 +593,23 @@
         "text": "The input rail is supplied from outside the board.",
         "at": {
           "file": "ten_layer.nsm",
-          "line": 27
+          "line": 26
         },
         "anchors": [],
         "result": null
       },
       {
-        "path": "output",
-        "kind": "doc",
-        "text": "What the outside world draws from the output.",
+        "path": "",
+        "kind": "relation",
+        "text": ".power_out.p2.current == -.power_out.p1.current",
         "at": {
           "file": "ten_layer.nsm",
-          "line": 29
+          "line": 51
         },
-        "anchors": [],
-        "result": null
+        "anchors": [
+          "power_out"
+        ],
+        "result": "power_out.p2.current = -50mA..0A"
       }
     ],
     "modules": []

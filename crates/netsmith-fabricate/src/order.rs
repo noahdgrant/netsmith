@@ -1104,8 +1104,23 @@ fn boards_and_processes(
     for (i, source) in target.files.iter().enumerate() {
         let text =
             fs::read_to_string(&source.path).map_err(|e| format!("{}: {e}\n", source.name))?;
-        let outcome = outcome_with(&source.name, &text, loader, catalogs, None)
-            .map_err(|problems| render_problems(&problems))?;
+        // Which boards a file builds is read with no lock: the lock of a file with no board in
+        // the order is not read at all, and the boards' picks do not change their names.
+        let unlocked =
+            netsmith_pipeline::Language::Reset(Box::new(netsmith_pipeline::reset::Settings {
+                unlocked: true,
+                ..Default::default()
+            }));
+        let outcome = netsmith_pipeline::outcome_in(
+            &unlocked,
+            &source.name,
+            &text,
+            loader,
+            catalogs,
+            None,
+            &|_| {},
+        )
+        .map_err(|problems| render_problems(&problems))?;
         let fictional = |b: &Built| {
             b.design
                 .process

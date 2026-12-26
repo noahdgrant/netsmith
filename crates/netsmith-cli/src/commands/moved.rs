@@ -77,6 +77,24 @@ const RETIRED: &[(&str, &str, &str)] = &[(
     "--route-budget UNITS, a count of the router's work and not seconds; without it the default budget applies",
 )];
 
+/// The commands that were removed with nothing in their place: the command's words and what
+/// is done now (`docs/MIGRATING.md`).
+const GONE: &[(&[&str], &str)] = &[(
+    &["project", "migrate-offers"],
+    "the language of the spec has no offers files: each catalog row names its order codes itself, and the examples' offers are folded into their rows (ADR 0156)",
+)];
+
+/// The error for a command line that runs a command of [`GONE`]; `None` for any other line.
+pub fn gone(args: &[String]) -> Option<String> {
+    let (words, now) = GONE.iter().find(|(words, _)| {
+        args.len() >= words.len() && args.iter().zip(words.iter()).all(|(a, w)| a == w)
+    })?;
+    Some(format!(
+        "error: `netsmith {}` was removed: {now}\n  (docs/MIGRATING.md says what to write now)\n",
+        words.join(" ")
+    ))
+}
+
 /// A flag, whether a value is in its old unit, the old spelling and the new one.
 type RetiredValue = (&'static str, fn(&str) -> bool, &'static str, &'static str);
 
@@ -253,6 +271,20 @@ mod tests {
 
     fn now(args: &str) -> String {
         line(args).unwrap_or_else(|| panic!("{args}: not moved")).1
+    }
+
+    #[test]
+    fn a_removed_command_says_what_is_done_now() {
+        let args: Vec<String> = ["project", "migrate-offers", "--check"]
+            .map(String::from)
+            .to_vec();
+        let message = super::gone(&args).expect("migrate-offers is gone");
+        assert!(message.starts_with("error: `netsmith project migrate-offers` was removed"));
+        assert!(message.contains("docs/MIGRATING.md"));
+        assert_eq!(
+            super::gone(&["project".to_string(), "lock".to_string()]),
+            None
+        );
     }
 
     #[test]

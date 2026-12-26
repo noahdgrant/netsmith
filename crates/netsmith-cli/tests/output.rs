@@ -12,36 +12,21 @@ fn examples() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
 
-/// A copy of the `two_buck` example, a project whose board has notes, with a guideline warning
-/// added: a `FeedbackDivider` on a rail of its own with no bound on its current, whose two
-/// resistors are therefore unconstrained in size (the example's own dividers are bounded by
-/// `Buck`, #702; on the 5 V rail the divider's current is a load that the supply's rating bounds,
-/// #746).
-/// Its lock is refreshed for the added resistors.
+/// A copy of the `two_buck` example, a project whose board has notes and guideline warnings: on
+/// the new road its capacitors' voltage margins (page 09 4.2.2). The old road's copy added a
+/// divider with no bound on its current for its `unconstrained pick` guideline, which the new road
+/// does not have.
 fn two_buck(label: &str) -> TempDir {
     let root = TempDir::new(label);
-    for file in ["netsmith.toml", "kicad.toml", "two_buck.lock.toml"] {
+    fs::create_dir_all(root.join("src")).unwrap();
+    for file in [
+        "netsmith.toml",
+        "kicad.toml",
+        "src/two_buck.lock.toml",
+        "src/two_buck.nsm",
+    ] {
         fs::copy(examples().join("two_buck").join(file), root.join(file)).unwrap();
     }
-    let source = fs::read_to_string(examples().join("two_buck/two_buck.nsm")).unwrap();
-    let source = source
-        .replacen(
-            "import std::parts::regulator::{Buck, BuckIc, LinearRegulator}",
-            "import std::parts::regulator::{Buck, BuckIc, FeedbackDivider, LinearRegulator}",
-            1,
-        )
-        .replacen(
-            "    .tp_gnd_b: TestPoint\n",
-            "    .tp_gnd_b: TestPoint\n    \
-             .sense: FeedbackDivider { .vref &= 0.8V +/- 1%; .vout &= 5V +/- 5% }\n    \
-             .sense_in: Rail { .pos.net &= \"SENSE\" }\n    \
-             .sense.top ~ .sense_in.pos\n    .sense.bottom ~ .sense_in.neg\n",
-            1,
-        );
-    assert!(source.contains(".sense.top"), "the example changed");
-    fs::write(root.join("two_buck.nsm"), source).unwrap();
-    let run = netsmith(&root, &["project", "lock", "--update"]);
-    assert!(run.status.success(), "{}", stderr(&run));
     root
 }
 
@@ -88,7 +73,7 @@ fn note_lines(text: &str) -> Vec<&str> {
 #[test]
 fn check_writes_nothing_and_prints_the_findings_only() {
     let root = two_buck("output-check");
-    let lock = fs::read(root.join("two_buck.lock.toml")).unwrap();
+    let lock = fs::read(root.join("src/two_buck.lock.toml")).unwrap();
     let run = netsmith(&root, &["board", "check"]);
     assert!(run.status.success(), "{}", stderr(&run));
     // No bill of materials, no `wrote`.
@@ -97,13 +82,17 @@ fn check_writes_nothing_and_prints_the_findings_only() {
         "{}",
         String::from_utf8_lossy(&run.stdout)
     );
-    assert!(stderr(&run).contains("warning: TwoBuck: unconstrained pick guideline"));
+    assert!(
+        stderr(&run).contains("warning: TwoBuck: voltage_margin guideline"),
+        "{}",
+        stderr(&run)
+    );
     assert!(!root.join("out").exists());
-    assert_eq!(fs::read(root.join("two_buck.lock.toml")).unwrap(), lock);
+    assert_eq!(fs::read(root.join("src/two_buck.lock.toml")).unwrap(), lock);
     // A check with no lock beside it writes none either.
-    fs::remove_file(root.join("two_buck.lock.toml")).unwrap();
+    fs::remove_file(root.join("src/two_buck.lock.toml")).unwrap();
     assert!(netsmith(&root, &["board", "check"]).status.success());
-    assert!(!root.join("two_buck.lock.toml").exists());
+    assert!(!root.join("src/two_buck.lock.toml").exists());
 }
 
 #[test]
@@ -145,7 +134,8 @@ fn notes_summary_counts_the_notes_by_cause_and_none_leaves_them_out() {
     assert_eq!(lines.len(), 1, "{summary}");
     assert!(
         lines[0].starts_with(&format!("note: TwoBuck: {listed} notes: "))
-            && lines[0].contains("not_stated")
+            // The new road's causes of a note (`track`, `other`).
+            && lines[0].contains("track")
             && lines[0].ends_with("(`--notes all` lists them)"),
         "{summary}"
     );
@@ -181,7 +171,7 @@ fn json_lists_the_notes_with_their_cause_or_counts_them() {
         .find(|f| f["severity"] == "warning")
         .unwrap();
     assert_eq!(warning["code"], "guideline");
-    assert_eq!(warning["path"], "sense.rtop");
+    assert_eq!(warning["path"], "buck_5v.stage.output_cap[0]", "{warning}");
     // `summary` keeps the counts and leaves the notes out of the findings.
     let doc = json(&netsmith(
         &root,
@@ -248,8 +238,8 @@ fn compare_as_json_says_match_and_the_pairs() {
         &root,
         &[
             "board", "compare",
-            "two_buck.nsm",
-            "two_buck.nsm",
+            "src/two_buck.nsm",
+            "src/two_buck.nsm",
             "--format",
             "json",
         ],
@@ -259,7 +249,7 @@ fn compare_as_json_says_match_and_the_pairs() {
     assert_eq!(doc["command"], "compare");
     assert_eq!(doc["verdict"], "match");
     assert!(!doc["components"].as_array().unwrap().is_empty());
-    assert_eq!(doc["a"]["path"], "two_buck.nsm");
+    assert_eq!(doc["a"]["path"], "src/two_buck.nsm");
 }
 
 /// `fab` writes the member path of each part on its footprint as a hidden property

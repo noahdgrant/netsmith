@@ -2,7 +2,7 @@
 //! its layer replaces the pour (issue #1314), and `board drc` and `fab-notes.txt` say so in a
 //! note; a board with no such zone has no note.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board is the
+//! The board is the
 //! example's port, with its lock. The physical and layout files are the example's, in the old form
 //! the reset road's bridge reads (switch plan C1).
 
@@ -14,7 +14,7 @@ use netsmith_testkit::TempDir;
 fn project(name: &str) -> TempDir {
     let dir = TempDir::new(name);
     for (file, text) in [
-        ("main.nsm", include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.nsm")),
+        ("main.nsm", include_str!("../../../examples/outline_and_pours.nsm")),
         (
             "main.physical.nsm",
             include_str!("../../../examples/outline_and_pours.physical.nsm"),
@@ -25,7 +25,7 @@ fn project(name: &str) -> TempDir {
         ),
         (
             "main.lock.toml",
-            include_str!("../../netsmith-realize/tests/fixtures/ports/outline_and_pours.lock.toml"),
+            include_str!("../../../examples/outline_and_pours.lock.toml"),
         ),
     ] {
         fs::write(dir.join(file), text).unwrap();
@@ -62,7 +62,6 @@ fn netsmith(dir: &Path, args: &[&str]) -> std::process::Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap()
 }

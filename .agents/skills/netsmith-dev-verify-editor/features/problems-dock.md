@@ -26,6 +26,8 @@ A finished build, fab, order or route is a toast with the result and its cause w
 
 ## Round 9: the place, the order, the marks
 
+The recipes `problems-leftovers` and `warning-marks` and the fixture `warn_bench` were deleted: on the new road a guideline's warning has no place in the source yet (issue 1922).
+
 `drive problems-leftovers` and `drive warning-marks` (fixture `warn_bench`: a board whose rail is drawn thinner than IPC-2221 allows, two guideline warnings and no error).
 
 - **The place of a row is a button** (`[data-testid=problem-place]`, `Open src/main.nsm:12 in the source`): a click or Enter opens the source on that line (`revealPlace` in `feedback/derive.ts`; the row's own click still picks the part, net or finding and zooms the PCB). A row with a place has it as the next Tab stop after the row; arrows move between rows from the button too. `locationOf` (`feedback/problems.ts`) is the server's `at`, else the `file.nsm:12` a PCB finding's message names. A row with neither has no button.

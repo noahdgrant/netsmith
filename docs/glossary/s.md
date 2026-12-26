@@ -4,10 +4,6 @@
 A small part that the editor's schematic draws beside the pin of a main part (an IC, a connector) that it serves: a decoupling capacitor, a pull-up, a bootstrap capacitor, a divider. It is wired to that pin always, and its rail pins have a stub and a power symbol of their own (see _Power symbol_). The main part and its satellites are one block.
 _Avoid_: Passive (a satellite may be a transistor), helper
 
-**Scenario**:
-A board's statement of a state of its supplies, some taken away and a backup left, in which the solver follows the current that flows backwards through the parts between rails: `scenario backup { remove .usb; source .cell; sense .usb_det }` (issue #1258). A note lists which regulators each source reaches (forwards, or backwards through a body diode) and the loads it powers, and where each sense net settles; a load outside its supply range or a sense net between its reader's levels is an error. What a part does backwards is its `.reverse`.
-_Avoid_: Power mode, use case, fault case
-
 **Scene**:
 The one three-dimensional description of a board that the Rust side builds and writes as glTF binary (`.glb`): the board, the copper and the part bodies, each node with stable ids in its `extras` (part path, designator, net, finding code, _Height provenance_). The 3D view displays it, netsmith's own rasterizer draws PNG renders of it (ADR 0105), and it is written as a _STEP file_ for CAD (ADR 0107).
 _Avoid_: Model, mesh (a mesh is one piece of it), 3D export
@@ -35,17 +31,17 @@ _Avoid_: Stack height (that is the _Mated height_), seating plane, insertion dep
 **Seed**:
 A whole number in the layout file (`seed = 3` in a board's table) that picks which arrangement the placer finds: the same seed always gives the same board, another seed another one (ADR 0033). When it does not place the board, the placer tries the seeds after it, up to `place_seeds` in `netsmith.toml` (8 by default), and `fab` says the seed that places it, which `netsmith layout seed N` keeps in the file (no stage writes it); a seed the file states that no longer places the board is stale, and is told as a stale pick lock is (#458). `--place-seeds` sets how many for one run, and a _Place budget_ may end the search before the last.
 
-**Sequence**:
-A board's statement of the order in which its rails come up and its enable pins go high at power-up, with the least delay between two events: `sequence { .core.vout; then 2ms; .io.vout; after .radio.en }` (issue #1267). The solver gives each event a window from power-on, from a regulator's `.enable_delay` and `.soft_start_time` and an RC on an enable pin, and refuses an order whose margin is negative, naming the two events.
-_Avoid_: Power sequencing (the general practice; the statement is a sequence), timing constraint
+**Set**:
+A value that is several things of one type: `{.uart0, .twim0}`, a group (its members), a question's answer (`parts_on(.a, Capacitor)`), or a set of enum variants, `SimClass::{B, C}` of the type `{SimClass}` (spec pages 03 and 10). **Aggregates** and `for` run over a set, and `x in S` tests membership.
+_Avoid_: List (`[Pin]`, which a group with a member count replaced), array, collection
+
+**Severity**:
+How a **check** that fails is reported: `error` stops the build, `warning` is reported (and an error with `--strict` or `guidelines = "error"`), and `note` is said and changes nothing (spec page 09).
+_Avoid_: Level (a _Logic level_ is a voltage), priority
 
 **Shared bus**:
 A bus whose members have a pin on more than two main parts of a module, or on two and go on to another module: an I2C bus with several devices, an SPI bus with a clock and data lines that every device has. One thick line with a spine at each part and a branch from each spine to the line, and the members' entries as for any bus (ADR 0067). It needs three members between two places and two among three or more.
 _Avoid_: Multidrop bus, tap, bus with taps, daisy chain
-
-**Shared resource**:
-`shared UARTS limit 2 { UARTE0 UARTE1 UARTE2 .p10 }` in a part: the hardware that at most `limit` of its members use at a time (one without `limit`; a limit is at least 1 and fewer than the members). A member is a peripheral, a function (in use when chosen on a pin) or a pin (in use when its function is chosen or the board connects it). Using more members than allowed is an error that names the part, the resource, every use and its line; it is judged for each instance of the part, before the solve, from the functions the board chose (ADR 0071). In a board or a module, the same statement is a load group.
-_Avoid_: Conflict set, exclusive set, group, resource (alone)
 
 **Shove**:
 What the editor's track tool does while a track is drawn, and the via tool and a drag of a track's end or a via too (issues #726 and #1009, `netsmith_router::shove`): the unlocked tracks (straight or arcs) and vias of the routes file that keep a space of the design rules check from the new track only if they move are moved aside, each as little as clears, in the same edit as the track. A track moves sideways at right angles to itself (an end that meets another track of its net slides along that track, so the corner keeps its angle and the track its width; an end on a pad stays, and the track turns about it; an arc moves whole; the end of a track on the body of a moved track, a tee, rides it), the shapes that meet a moved end follow, and a piece pushed into another pushes that one in turn, at most 12 pieces and 2 mm each. A locked shape, any shape of a locked net, a pad, a keepout, a zone and the board edge never move: where a piece cannot move far enough, the track goes round it by the _Walkaround_ and the view says which shape stopped the shove. The router's own copper is not shoved: an edit of the routes file throws it away, and the view previews the router's crossed nets routed again round the track. The edit has the drawn track and the moved shapes, of several nets, one check of the design rules and one step of undo.
@@ -89,6 +85,10 @@ _Avoid_: Clearance (the process's copper rule), keepout (a drawn area with rules
 **Source (at DC)**:
 A rail that holds its nets over the range of its voltage in the analysis: a `Rail` that the board declares itself, or the rail that a part gives with `dc source` (a connector's supply, ADR 0076, amendment 5). Its `pos` net is held over the range the design states for `.voltage` and its `neg` net at zero; the network on either side of it is an island.
 _Avoid_: Supply part, power source part (a source is a rail, and the part that gives it states `dc source` for it)
+
+**Spec**:
+`docs/spec/`: the language, one page per construct, each with what it means, its syntax, a tested example and its rules with the message of each; the language's one document (ADR 0156). The pages under `docs/spec/physical/` are the physical side, drafts except what is built. The guide teaches how to use netsmith and std, and points to the spec for the language.
+_Avoid_: Reset language, new language (there is one language), guide (for the language's definition)
 
 **Spine**:
 How the editor's schematic draws the power path through a regulator: one row from left to right, found from the netlist, the pin kinds and the rails, never from what a part is called, and only where the rails are known. From the left: the chains of series parts of the module whose far end goes on to another module (a fuse and a diode, with a TVS diode on the node they end in), the input chain (a ferrite bead, from where the power comes in to the IC's input pins), the IC with its input on the left and its switching pin on the right, the output chain (the inductor) and the output node. A **series part** is a two-terminal part whose two pins are on two different nets, neither a ground, that is not across two pins of the IC (that is a _Pair satellite_); each stands on the row, turned along it, and a chain goes on through a net only while one more series part is there and no main part has a pin on it. The capacitors to ground hang from the node they serve, the smallest nearest the IC, each with a stub and a ground symbol of its own (side by side they share one wire and one symbol, see _Power symbol_); the feedback divider hangs from the output node with the feedback pin wired to its middle; a rail on the row is wired along it and has one symbol, at its outer end. The pair satellites of the IC (a bootstrap capacitor) stand beside its two pins and the row never crosses them. The metrics `spine_bends` (the bends along the longest series chain) and `detached_chain` (chains that are neither on the IC's row nor wired to it) have target 0.
@@ -159,7 +159,7 @@ What a source rail that states its own `.current` gives at most, the magnitude o
 _Avoid_: Current limit (a part's own relation), Load rating
 
 **Supply channel**:
-Where a project buys a part and how the stock and price are read: `jlcpcb-assembly` (the stock JLCPCB holds for its assembly), `lcsc-retail`, `digikey-retail` and `mouser-retail` (ADR 0047, ADR 0143). Each reads the **offers** file of one **supplier** (`jlcpcb-assembly` only the `lcsc` offers that have a class) and has its own rule for choosing among the rows that fit a _Generic part_: JLCPCB's Basic, Preferred, Extended for `jlcpcb-assembly`, stock and then price for a retail one. The `channels` of the `[supply]` table of `netsmith.toml` list them in order (default `jlcpcb-assembly`, then `lcsc-retail`) and the first with an offer for a part buys it. A part may name its own in `[supply.parts]` (`[supply.parts.Board]` with `"ldo.regulator" = "digikey-retail"`, keyed as the pick lock is): that channel alone buys it. It is independent of `.assembly`, which says who places the part. The outputs name it: the editor's bill of materials shows each line's channel and sku, `fab-notes.txt` and `order.txt` list the consigned and hand-soldered parts by the channel that buys them, and an order prices each line from that channel's price ladder; `bom.csv` holds an LCSC number only, as JLCPCB reads it. Not a pin's **channel** of a class.
+Where a project buys a part and how the stock and price are read: `jlcpcb-assembly` (the stock JLCPCB holds for its assembly), `lcsc-retail`, `digikey-retail` and `mouser-retail` (ADR 0047, ADR 0143). Each reads the **offers** file of one **supplier** (`jlcpcb-assembly` only the `lcsc` offers that have a class) and has its own rule for choosing among the rows that fit: JLCPCB's Basic, Preferred, Extended for `jlcpcb-assembly`, stock and then price for a retail one. The `channels` of the `[supply]` table of `netsmith.toml` list them in order (default `jlcpcb-assembly`, then `lcsc-retail`) and the first with an offer for a part buys it. A part may name its own in `[supply.parts]` (`[supply.parts.Board]` with `"ldo.regulator" = "digikey-retail"`, keyed as the pick lock is): that channel alone buys it. It is independent of `.assembly`, which says who places the part. The outputs name it: the editor's bill of materials shows each line's channel and sku, `fab-notes.txt` and `order.txt` list the consigned and hand-soldered parts by the channel that buys them, and an order prices each line from that channel's price ladder; `bom.csv` holds an LCSC number only, as JLCPCB reads it. Not a pin's **channel** of a class.
 _Avoid_: Source of supply, route (for a channel), store
 
 **Supply peak**:
@@ -171,8 +171,8 @@ A source of price and stock for a part number, behind one trait: given a part's 
 _Avoid_: Supplier feed, price list (a file provider reads one)
 
 **Supply row**:
-One row of an input level stated by the supply, as a datasheet prints its thresholds: `.vih &= 0.65 * .vcc.voltage at 1.1V..1.95V, 2.0V at 3.0V..3.6V` is two rows, each the level and, after `at`, the supply it holds at (issue #1305). The supply is the level's reference rail; the solver writes the level from the rows its range reaches, judged against the worse where it reaches two, and gives it no value at a supply no row holds at, unless the part says the level is `interpolated` between rows (issue #1307). Only `vih` and `vil` take rows.
-_Avoid_: Supply table entry, threshold band, voltage bin
+One point of an input level stated over its supply, as a datasheet prints its thresholds: a curve of the level over the supply's voltage, `steps { ... }` or `linear { ... }` (spec page 11), read at the reference rail's voltage. A level at a supply the curve does not reach is not given.
+_Avoid_: Supply table entry, threshold band, voltage bin, `at ... interpolated` (the old spelling)
 
 **Support section**:
 The `support { ... }` section of a part: the parts and connections its datasheet's application circuit puts around it (a bootstrap capacitor, the resistor on `RT`), which come with the part wherever it is placed, at the path below it (`reg.ic.boost`, ADR 0115). It is how a part that provides a generic carries what not every provider needs.
@@ -185,10 +185,6 @@ _Avoid_: Replace, substitute, alternative part (an alternative is one of the row
 **Swing**:
 The range of voltage a `Logic` line can have, `.swing` of the `Logic` or of the `Levels` of a bus interface (ADR 0081), relative to the line's ground (the `neg` of its `.reference` rail) and read as written, so `-0.3V..1.8V` goes 0.3 V below the ground. A part states it when its outputs swing to a supply that has no pad. The absolute-maximum check holds a receiver's limits against it; a line that states none swings from its ground to the top of its reference rail.
 _Avoid_: Output range, internal rail (a rail has pads)
-
-**Synthesized provider**:
-The second provider of a standard generic whose catalog is `resistor`, `capacitor`, `inductor` or `led`: the generic parts of an E-series (ADR 0047), offered after the rows of the generic's own catalog (an LED has no series: its generic parts differ only in the package, and the design supplies the color and the forward voltage). It is Rust, not a definition, because the language has no way to say how a value is generated (ADR 0068 open question 10), and there is one for each of the four catalogs `resistor`, `capacitor`, `inductor` and `led`, described by one table of the solver (`standard.rs`: the columns it fills, the value columns of ADR 0065, and the columns a file of rows may leave out, which are the ones it leaves empty). A part or provider that a project writes gets the synthesized parts and the omittable columns when it lists one of the four catalogs, and none otherwise, whatever it provides (ADR 0068 section 14, item 8).
-_Avoid_: Series provider, virtual provider
 
 **System**:
 Several boards and the joins between their ports, written `system Demo { .main: MainBoard  .io: IoBoard  .main.output ~ .io.input }`. A system holds only boards and says which ports meet, or which connectors are mated; it names no nets. Each board is still made and ordered on its own.

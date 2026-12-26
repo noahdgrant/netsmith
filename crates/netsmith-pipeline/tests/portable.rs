@@ -9,7 +9,7 @@ use std::path::Path;
 
 use netsmith_check::Loader;
 use netsmith_core::StepModel;
-use netsmith_pipeline::{Libraries, build_with};
+use netsmith_pipeline::{Libraries, legacy::build_with};
 use netsmith_solve::Catalogs;
 use netsmith_testkit::{TempDir, assert_self_contained};
 
@@ -265,7 +265,7 @@ fn a_board_built_with_the_installed_kicad_libraries_is_self_contained_too() {
     let libraries = Libraries::standard();
     let built = build_with(
         "led.nsm",
-        include_str!("../../../examples/led.nsm"),
+        include_str!("fixtures/old-examples/led.nsm"),
         &Loader::std(),
         &Catalogs::jlcpcb(),
         &libraries,

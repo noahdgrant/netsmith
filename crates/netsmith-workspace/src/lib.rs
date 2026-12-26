@@ -113,8 +113,8 @@ pub struct Workspace {
     /// The fab package the page sent to the Gerber view last (issue #1107), kept so that another
     /// view of it is drawn without sending it again.
     gerber: Mutex<Option<netsmith_fab::viewer::Package>>,
-    /// The road the workspace reads its source by (#1781): the process's
-    /// ([`netsmith_pipeline::Language::chosen`], `NETSMITH_RESET=1`) when it is opened, or the
+    /// The road the workspace reads its source by (#1781): the default
+    /// ([`netsmith_pipeline::Language::default`]) when it is opened, or the
     /// one [`Workspace::with_language`] gives.
     language: netsmith_pipeline::Language,
 }
@@ -344,7 +344,7 @@ impl Workspace {
             analysis_cancel: Mutex::new(None),
             inherited: None,
             gerber: Mutex::new(None),
-            language: netsmith_pipeline::Language::chosen(),
+            language: netsmith_pipeline::Language::default(),
         })
     }
 

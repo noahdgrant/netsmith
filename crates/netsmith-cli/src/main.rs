@@ -23,6 +23,10 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
+    if let Some(gone) = commands::moved::gone(&args) {
+        eprint!("{gone}");
+        return ExitCode::from(2);
+    }
     if let Some(moved) = commands::moved::moved(&args) {
         eprint!("{}", moved.message());
         return ExitCode::from(2);

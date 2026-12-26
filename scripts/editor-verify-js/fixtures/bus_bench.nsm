@@ -3,7 +3,7 @@
 //! a flash chip on an SPI, among the board's own parts. Each module is drawn on its own, so the UART
 //! leaves each as one bundle flag (the processor's leads to two modules); the SPI
 //! runs between two parts of the board's own drawing, as a bus with a trunk. Nothing here is a real board: the
-//! parts only state their pins. `bus_bench.kicad.toml` and `bus_bench.libs/` beside this file (the
+//! parts only state their pins and an invented order code. `bus_bench.kicad.toml` and `bus_bench.libs/` beside this file (the
 //! launcher copies them into the scratch project) give each part an invented symbol and a generated
 //! footprint with a pad for each pin, so the PCB view places the board.
 
@@ -31,6 +31,9 @@ part Cpu {
         .spi.miso passive "SPI_MISO" "9"
         .spi.cs passive "SPI_CS" "10"
     }
+    order (.mpn, .package) {
+        "CPU-1" "MSOP-10" source "invented for netsmith's editor recipes; not a real part"
+    }
 }
 
 /// A flash chip on an SPI bus.
@@ -46,6 +49,9 @@ part Flash {
         .spi.miso passive "SO" "5"
         .spi.cs passive "CS" "6"
     }
+    order (.mpn, .package) {
+        "FLASH-1" "SOT-23-6" source "invented for netsmith's editor recipes; not a real part"
+    }
 }
 
 /// A radio modem on a UART. Its `tx` is the processor's `rx`.
@@ -60,6 +66,9 @@ part Radio {
         .uart.rx passive "RXD" "4"
         .uart.rts passive "RTS" "5"
         .uart.cts passive "CTS" "6"
+    }
+    order (.mpn, .package) {
+        "RADIO-1" "SOT-23-6" source "invented for netsmith's editor recipes; not a real part"
     }
 }
 
@@ -113,7 +122,7 @@ module Link {
 /// A header that listens on the serial port, for a logic analyser.
 module Probe {
     .tap: Uart
-    .header: Header1x4 { .package &= "2.54mm" }
+    .header: Header1x4
     .tap.tx ~ .header.p1
     .tap.rx ~ .header.p2
     .tap.rts ~ .header.p3
@@ -147,6 +156,8 @@ board BusBench {
     .rail ~ .aux.vdd
     .rail ~ .nvm.vcc
     .aux.spi ~ .nvm.spi
+    // A bus's chip select is its own end's (`own`): the processor's select joins the flash's.
+    .aux.spi.cs ~ .nvm.spi.cs
     .aux.spi.sclk.net &= "FLASH_SCLK"
     .aux.spi.mosi.net &= "FLASH_MOSI"
     .aux.spi.miso.net &= "FLASH_MISO"

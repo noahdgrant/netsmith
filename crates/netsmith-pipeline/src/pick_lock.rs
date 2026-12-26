@@ -28,7 +28,7 @@ use netsmith_solve::{
     PickLock, Solution,
 };
 
-use crate::{Libraries, outcome_with, render_problems};
+use crate::{Libraries, render_problems};
 
 /// The version of the file's format. Version 2 (ADR 0143) records each part's `manufacturer`
 /// and `mpn`, its identity, and the `sku` of its offer for each supply channel
@@ -191,9 +191,32 @@ pub fn read(file: &Path) -> Result<Option<PickLock>, String> {
 /// With `applies` false (the project's `lock` key leaves this source out) the file is not read:
 /// no catalogs, and a [`Use`] that [`settle`] does nothing with.
 ///
-/// On the reset road nothing is held: the road reads the lock beside the source itself. It is
-/// read here once, so a lock of the old format stops the command with how to convert it.
+/// Nothing is held: the road reads the lock beside the source itself. It is read here once, so
+/// a lock of the old format stops the command with how to convert it. The old road's reader is
+/// [`old_open`].
 pub fn open(
+    source: &Path,
+    _catalogs: &Catalogs,
+    locked: bool,
+    applies: bool,
+) -> Result<(Option<Catalogs>, Use), String> {
+    crate::picks::refuse(source)?;
+    let file = lock_path(source);
+    if applies {
+        crate::reset::read_lock_beside(source).map_err(|e| format!("error: {e}"))?;
+    }
+    Ok((
+        None,
+        Use {
+            file,
+            locked,
+            off: !applies,
+        },
+    ))
+}
+
+/// [`open`] on the old road, for the old road's own tests until it is deleted.
+pub fn old_open(
     source: &Path,
     catalogs: &Catalogs,
     locked: bool,
@@ -201,19 +224,6 @@ pub fn open(
 ) -> Result<(Option<Catalogs>, Use), String> {
     crate::picks::refuse(source)?;
     let file = lock_path(source);
-    if crate::reset::chosen().is_some() {
-        if applies {
-            crate::reset::read_lock_beside(source).map_err(|e| format!("error: {e}"))?;
-        }
-        return Ok((
-            None,
-            Use {
-                file,
-                locked,
-                off: !applies,
-            },
-        ));
-    }
     if !applies {
         return Ok((
             None,
@@ -1165,21 +1175,33 @@ pub fn refresh_with(
     numbering: Numbering,
     libraries: Option<&Libraries>,
 ) -> Result<Refresh, String> {
-    if let Some(settings) = crate::reset::chosen() {
-        return crate::reset::lock::refresh(
-            &crate::reset::lock::Source {
-                path: source,
-                name,
-                text,
-                loader,
-                catalogs,
-            },
-            parts,
-            numbering,
-            libraries,
-            &settings,
-        );
-    }
+    crate::reset::lock::refresh(
+        &crate::reset::lock::Source {
+            path: source,
+            name,
+            text,
+            loader,
+            catalogs,
+        },
+        parts,
+        numbering,
+        libraries,
+        &crate::reset::Settings::default(),
+    )
+}
+
+/// [`refresh_with`] on the old road, for the old road's own tests until it is deleted.
+#[allow(clippy::too_many_arguments)]
+pub fn old_refresh_with(
+    source: &Path,
+    name: &str,
+    text: &str,
+    loader: &Loader,
+    catalogs: &Catalogs,
+    parts: &Parts,
+    numbering: Numbering,
+    libraries: Option<&Libraries>,
+) -> Result<Refresh, String> {
     crate::picks::refuse(source)?;
     let file = lock_path(source);
     let old = read(&file)?;
@@ -1229,7 +1251,7 @@ pub fn refresh_with(
                 held.set_providers(unit, providers.to_vec());
             }
             let held = catalogs.clone().with_pick_lock(held);
-            match outcome_with(name, text, loader, &held, None) {
+            match crate::legacy::outcome_with(name, text, loader, &held, None) {
                 Ok(outcome) => {
                     if !moved.is_empty() {
                         reported = report_old(name, text, loader, catalogs, old);
@@ -1239,7 +1261,7 @@ pub fn refresh_with(
                 // A row moved to the built-in one that no longer passes takes a new pick.
                 Err(_) if *parts == Parts::All && !has_hold => {
                     reported = report_old(name, text, loader, catalogs, old);
-                    outcome_with(name, text, loader, catalogs, None)
+                    crate::legacy::outcome_with(name, text, loader, catalogs, None)
                         .map_err(|problems| render_problems(&problems))?
                 }
                 Err(problems) => {
@@ -1257,7 +1279,7 @@ pub fn refresh_with(
             }
         }
         _ => {
-            let outcome = outcome_with(name, text, loader, catalogs, None)
+            let outcome = crate::legacy::outcome_with(name, text, loader, catalogs, None)
                 .map_err(|problems| render_problems(&problems))?;
             if let Some(old) = &old {
                 reported = report_old(name, text, loader, catalogs, old);
@@ -1397,7 +1419,7 @@ fn report_old(
     let mut old = old.clone();
     old.designators = catalogs.designators().clone();
     let held = catalogs.clone().with_pick_lock(old);
-    match outcome_with(name, text, loader, &held, None) {
+    match crate::legacy::outcome_with(name, text, loader, &held, None) {
         Ok(_) => String::new(),
         Err(problems) => render_problems(&problems),
     }
@@ -1667,15 +1689,11 @@ pub fn settle_built(
     }
 }
 
-/// Whether the lock beside `source` can be read on the road the process chose: on the reset
-/// road the new lock, an old one refused with how to convert it; else the old lock.
+/// Whether the lock beside `source` can be read: an old one is refused with how to convert it.
 pub fn readable(source: &Path) -> Result<(), String> {
-    if crate::reset::chosen().is_some() {
-        return crate::reset::read_lock_beside(source)
-            .map(drop)
-            .map_err(|e| format!("error: {e}"));
-    }
-    read(&lock_path(source)).map(drop)
+    crate::reset::read_lock_beside(source)
+        .map(drop)
+        .map_err(|e| format!("error: {e}"))
 }
 
 #[cfg(test)]

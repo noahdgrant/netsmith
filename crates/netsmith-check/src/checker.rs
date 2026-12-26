@@ -264,7 +264,7 @@ pub(crate) struct PinInput {
 
 /// The names that are in scope in every file without an `import` (ADR 0054): the enums that
 /// the built-in members of every part have the type of. It is a file of the standard library.
-const PRELUDE: &str = include_str!("../../../std/prelude.nsm");
+const PRELUDE: &str = include_str!("../../../std-old/prelude.nsm");
 /// Its module name, as `import` would write it.
 pub const PRELUDE_MODULE: &str = "std::prelude";
 

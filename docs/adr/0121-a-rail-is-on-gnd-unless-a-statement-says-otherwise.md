@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A rail is on GND unless a statement says otherwise
+
+Replaced by [page 05](../spec/05-connections.md) of the spec.
 
 The owner decided on 2026-11-13 (issue #624, epic #638) that std gives `Rail` the default `.neg.net ?= "GND"`: a board states ground once, by not stating it, and an isolated or analog ground overrides it on that rail (`.analog: Rail { .neg.net &= "AGND" }`). There is no new board member. This ADR records how that squares with ADR 0005 and ADR 0051. It meets two tests of the README: a newcomer would not expect a net name outside a board, and it rejects an obvious alternative.
 

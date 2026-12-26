@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded by ADR-0156
 ---
 
 # A catalog column is marked optional in the catalog statement
+
+Replaced by [page 08](../spec/08-catalogs.md) of the spec.
 
 The owner chose a marker in the `catalog` statement; its exact place, what it refuses and the fate of the standard kinds' rule were settled by an agent, each with the alternatives it rejected. Accepted as built by the owner, 2026-11-11. The text before the cut is `git show 8a15457:docs/adr/0078-a-catalog-column-is-marked-optional-in-the-catalog-statement.md`. Meets the first test (the word is syntax in the parts that projects write) and the third (a Rust list was the alternative). The user's view is `docs/LANGUAGE.md` ("An optional column"); the compatibility rule is the doc comment of `is_optional` in `crates/netsmith-solve/src/table.rs`.
 

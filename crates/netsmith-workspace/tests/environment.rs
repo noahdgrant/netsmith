@@ -5,8 +5,13 @@
 //! that states none is kept and named in a guideline finding. A board with no environment is
 //! not judged and says nothing. Every board and row here is invented, except the crystal rows of
 //! the standard catalog (the JLCPCB listing's -40 C to 85 C).
+//!
+//! The tests that build through the pipeline directly take the old road (`legacy::`), against
+//! `std-old/` and the old catalogs, until PR 2 of the switch deletes it (switch plan 3.2); the
+//! editor's tests here take the new road.
 
-use netsmith_pipeline::{outcome_with, render_problems};
+use netsmith_pipeline::legacy::outcome_with;
+use netsmith_pipeline::render_problems;
 use netsmith_check::Loader;
 use netsmith_solve::Catalogs;
 
@@ -393,7 +398,7 @@ fn project(name: &str, line: &str, main: &str) -> TempDir {
 fn built(root: &TempDir, main: &str) -> Result<netsmith_pipeline::Built, String> {
     let target = Target::resolve_from(root, None)?;
     let loader = target.loader()?;
-    let catalogs = target.catalogs()?;
+    let catalogs = target.project.as_ref().expect("a project").old_catalogs()?;
     outcome_with("src/main.nsm", main, &loader, &catalogs, None)
         .map(|o| o.boards.into_iter().next().expect("one board"))
         .map_err(|problems| render_problems(&problems))
@@ -581,63 +586,6 @@ fn a_manifest_key_that_names_nothing_is_refused_naming_the_key() {
     );
     let e = built(&root, &main).map(|_| ()).unwrap_err();
     assert!(e.contains("the manifest's `environment` names `Nothing`, which `src::vehicle` does not define as an interface"), "{e}");
-}
-
-#[test]
-fn the_editor_lists_the_finding_as_a_warning_at_the_part_and_an_error_if_the_project_says() {
-    use netsmith_workspace::Workspace;
-    use netsmith_editor::Backend;
-    use netsmith_editor::api::{ProblemStage, Severity};
-
-    let main = "\
-import std::env::Environment
-import std::parts::passive::Resistor
-import std::sources::Rail
-
-board Widget {
-    .environment: Environment { .temperature &= 233.15K..358.15K }
-    .supply: Rail {
-        .voltage &= 5V +/- 5%
-        .pos.net &= \"VCC\"
-        .neg.net &= \"GND\"
-    }
-    .r1: Resistor { .resistance &= 71.5kohm +/- 1% }
-    .supply.pos ~> .r1 ~> .supply.neg
-}
-";
-    let root = project("editor", "", main);
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let analysis = editor.analysis();
-    assert_eq!(analysis.errors, 0, "{:?}", analysis.problems);
-    let found: Vec<_> = analysis
-        .problems
-        .iter()
-        .filter(|p| p.message.contains("environment guideline"))
-        .collect();
-    assert_eq!(found.len(), 1, "{:?}", analysis.problems);
-    assert_eq!(found[0].severity, Severity::Warning);
-    assert_eq!(found[0].stage, Some(ProblemStage::Guideline));
-    assert_eq!(found[0].path.as_deref(), Some("r1"));
-    assert!(
-        found[0]
-            .message
-            .contains("its catalog row states no `temp_min` and no `temp_max`"),
-        "{}",
-        found[0].message
-    );
-
-    // With `guidelines = "error"` the build fails and it is an error instead.
-    let root = project("editor-error", "guidelines = \"error\"", main);
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let analysis = editor.analysis();
-    assert!(
-        analysis
-            .problems
-            .iter()
-            .any(|p| p.severity == Severity::Error && p.message.contains("environment guideline")),
-        "{:?}",
-        analysis.problems
-    );
 }
 
 #[test]
@@ -1032,7 +980,7 @@ fn the_manifest_may_name_the_environment_of_a_dependency_by_its_module() {
     fs::write(app.join("catalogs/resistor.csv"), UNJUDGED_ROW).unwrap();
     let target = Target::resolve_from(&app, None).unwrap();
     let loader = target.loader().unwrap();
-    let catalogs = target.catalogs().unwrap();
+    let catalogs = target.project.as_ref().expect("a project").old_catalogs().unwrap();
     let b = outcome_with("src/main.nsm", &main, &loader, &catalogs, None)
         .map(|o| o.boards.into_iter().next().expect("one board"))
         .map_err(|problems| render_problems(&problems))

@@ -1,5 +1,4 @@
-// The swap on the reset road (switch plan E, #1864): the port of led in the reset language, with its lock, read with
-// NETSMITH_RESET=1. The resistor's pick is 330 ohm; Swap lists the three rows nearest it that the board's filters also
+// The swap to a nearby row (switch plan E, issue 1864): the LED example, with its lock. The resistor's pick is 330 ohm; Swap lists the three rows nearest it that the board's filters also
 // leave, each solved again in its place with every other choice kept, and the line of the lock each would write. Use this
 // holds the row in the pick lock and leaves the source alone; the page takes the new analysis, and the line has the new
 // part. At the end the lock is put back. The old road's swap, which writes a value into the source, is `bom-swap`.

@@ -3,7 +3,7 @@
 //! nothing, a plan file followed, and a pad with no site in reach listed with exit 1. The group
 //! fanout of a BGA is in `netsmith-fabricate`'s `tests/fanout.rs`.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! The board
 //! is the example's port, with its lock.
 
 use std::fs;
@@ -13,7 +13,7 @@ use std::process::{Command, Output};
 use netsmith_testkit::TempDir;
 
 /// The ports of the examples to the reset language.
-const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
+const PORTS: &str = "examples";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -27,7 +27,6 @@ fn fanout(dir: &Path, args: &[&str]) -> Output {
         .args(&all)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()

@@ -22,7 +22,6 @@ use netsmith_pipeline::{Libraries, build_with};
 use netsmith_core::PinKind;
 use netsmith_kicad::{Search};
 use netsmith_pcb::{Footprint, PadKind, PadShape};
-use netsmith_solve::Catalogs;
 
 fn project() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/power_manifold_charger")
@@ -140,20 +139,22 @@ board PartsFixture {
 }
 "#;
 
-/// The project's own catalog files alone, with no standard row: a generic's pick can only
-/// come from a row of the project.
+/// A generic of each standard kind the project adds rows for, narrowed to one of the project's
+/// rows. The old road read the project's catalog files alone; the reset road reads std's rows
+/// with the project's, so the three that a std row fits as well (4.7 uF and 1 uF in 0603, X5R in
+/// std; 2.2 uF in 1206, 100 V in std) state what only the project's row is.
 const GENERICS: &str = r#"
 import std::parts::diode::Tvs
 import std::parts::passive::{Capacitor, Dielectric, FerriteBead, Fuse, Inductor, Resistor}
 import std::sources::Rail
 
 board GenericRows {
-    .c_fh: Capacitor { .capacitance &= 4.7uF +/- 10%; .package &= "0603" }
+    .c_fh: Capacitor { .capacitance &= 4.7uF +/- 10%; .package &= "0603"; .dielectric &= Dielectric::X7R }
     .c_x7r_0805: Capacitor { .capacitance &= 10uF +/- 10%; .package &= "0805"; .max_voltage >= 16V; .dielectric &= Dielectric::X7R }
     .c_x5r_0805: Capacitor { .capacitance &= 10uF +/- 10%; .package &= "0805"; .max_voltage >= 16V; .dielectric &= Dielectric::X5R }
     .c_cog: Capacitor { .capacitance &= 330pF +/- 5%; .package &= "0402" }
-    .c_1u: Capacitor { .capacitance &= 1uF +/- 10%; .package &= "0603" }
-    .c_2u2: Capacitor { .capacitance &= 2.2uF +/- 10%; .package &= "1206" }
+    .c_1u: Capacitor { .capacitance &= 1uF +/- 10%; .package &= "0603"; .dielectric &= Dielectric::X7R }
+    .c_2u2: Capacitor { .capacitance &= 2.2uF +/- 10%; .package &= "1206"; .max_voltage <= 50V }
     .c_10u: Capacitor { .capacitance &= 10uF +/- 10%; .package &= "1206" }
     .c_polymer: Capacitor { .capacitance &= 220uF +/- 20%; .package &= "SMD,D8xL9mm" }
     .c_elec: Capacitor { .capacitance &= 100uF +/- 20%; .package &= "SMD,D6.3xL7.7mm" }
@@ -183,12 +184,20 @@ fn target() -> Target {
     Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"))
 }
 
+/// The project's loader, with the fixture `name` as a file of the project's `src/`: the reset
+/// road reads the rows of the project's `catalogs/` beside the folder of the file.
+fn loader(name: &str) -> netsmith_check::Loader {
+    let mut loader = target().loader().unwrap();
+    loader.attach_path(name, &project().join("src").join(name));
+    loader
+}
+
 fn built() -> netsmith_pipeline::Built {
     let target = target();
     build_with(
         "parts.nsm",
         FIXTURE,
-        &target.loader().unwrap(),
+        &loader("parts.nsm"),
         &target.catalogs().unwrap(),
         &libraries(),
     )
@@ -196,33 +205,13 @@ fn built() -> netsmith_pipeline::Built {
     .remove(0)
 }
 
-/// The project's catalog files and nothing else.
-fn project_catalogs() -> Catalogs {
-    let project = target().project.expect("the folder is a project");
-    let mut catalogs = Catalogs::empty();
-    for file in project.catalog_files().unwrap_or_else(|e| panic!("{e}")) {
-        let text = fs::read_to_string(&file.path).unwrap();
-        catalogs
-            .add_file(&file.name, &file.file, &text)
-            .unwrap_or_else(|e| panic!("{e}"));
-    }
-    // And its offers, which hold the parts' numbers (ADR 0143).
-    for file in project.offer_files().unwrap_or_else(|e| panic!("{e}")) {
-        let text = fs::read_to_string(&file.path).unwrap();
-        catalogs
-            .add_offers_file(&file.supplier, &file.file, &text)
-            .unwrap_or_else(|e| panic!("{e}"));
-    }
-    catalogs
-}
-
 fn built_generics() -> netsmith_pipeline::Built {
     let target = target();
     build_with(
         "generics.nsm",
         GENERICS,
-        &target.loader().unwrap(),
-        &project_catalogs(),
+        &loader("generics.nsm"),
+        &target.catalogs().unwrap(),
         &libraries(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -428,7 +417,8 @@ fn the_fixture_builds_with_no_kicad() {
         "Antc1608Ntc",
         "ProgrammingPads6",
         "TestPoint",
-        "Tvs",
+        // The reset road's kind of a `Tvs` is std's provider.
+        "CatalogTvs",
     ] {
         part_of(&built, kind);
     }
@@ -444,7 +434,8 @@ fn every_catalog_row_of_the_parts_is_offered_and_sourced() {
         ("Usblc62sc6", "C2687116"),
         ("Tlv7022", "C2862588"),
         ("Antc1608Ntc", "C52155402"),
-        ("Tvs", "C1974707"),
+        // The reset road's kind of a `Tvs` is std's provider.
+        ("CatalogTvs", "C1974707"),
     ] {
         let sourced = built
             .sourcing

@@ -1,4 +1,4 @@
-//! std-next's processes (`std-next/mfg/`, step 10 of the new std): each checks clean on a board
+//! std's processes (`std/mfg/`, step 10 of the new std): each checks clean on a board
 //! of its own, the seam (`netsmith_pipeline::reset::process`) builds it into a
 //! `netsmith_core::Process`, and that process is the one the old road builds from today's std
 //! (`std/mfg/`) for the same process, field by field. A board that says nothing gets the
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use netsmith_check::Loader;
 use netsmith_core::Process;
 use netsmith_elaborate::model::InstId;
-use netsmith_pipeline::outcome_with;
+use netsmith_pipeline::legacy::outcome_with;
 use netsmith_pipeline::reset::{self, process};
 use netsmith_resolve::{Preferences, Project, resolve};
 use netsmith_semantics::{Checked, ModulePath, Severity, check};
@@ -23,16 +23,16 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// A process of std-next: its module (`jlcpcb`), its type and the type it provides.
+/// A process of std: its module (`jlcpcb`), its type and the type it provides.
 struct Offer {
     module: String,
     name: String,
 }
 
-/// Every interface of `std-next/mfg/<module>.nsm` that provides a process, in the file's order.
+/// Every interface of `std/mfg/<module>.nsm` that provides a process, in the file's order.
 fn offers(module: &str) -> Vec<Offer> {
-    let path = root().join(format!("std-next/mfg/{module}.nsm"));
-    let text = std::fs::read_to_string(&path).expect("std-next's mfg reads");
+    let path = root().join(format!("std/mfg/{module}.nsm"));
+    let text = std::fs::read_to_string(&path).expect("std's mfg reads");
     text.lines()
         .filter_map(|l| {
             let rest = l.strip_prefix("interface ")?;
@@ -48,7 +48,7 @@ fn offers(module: &str) -> Vec<Offer> {
         .collect()
 }
 
-/// The source of a file of boards `P0`, `P1`... beside std-next, board `i` with `bodies[i]`.
+/// The source of a file of boards `P0`, `P1`... beside std, board `i` with `bodies[i]`.
 fn boards(bodies: &[String]) -> String {
     let mut text = String::new();
     for (i, body) in bodies.iter().enumerate() {
@@ -57,7 +57,7 @@ fn boards(bodies: &[String]) -> String {
     text
 }
 
-/// The file `text` checked on the reset road beside std-next, as `mfg_test/boards.nsm`.
+/// The file `text` checked on the reset road beside std, as `mfg_test/boards.nsm`.
 fn checked(text: &str) -> (Checked, ModulePath) {
     let dir = netsmith_testkit::TempDir::new("reset-mfg");
     let folder = dir.path().join("mfg_test");
@@ -173,7 +173,7 @@ fn old_processes(offers: &[Offer], layers: &[u32]) -> Vec<Process> {
 /// The fields of two processes that differ, as JSON, after what the roads write differently by
 /// design: the name (today's letters), `fictional` (the old road's list, `is_fictional()`
 /// compared instead), and a thickness the old process leaves a range: today's `TwoLayer` offers
-/// 0.4 to 2 mm and makes none until the board chooses, where std-next's makes 1.6 mm unless the
+/// 0.4 to 2 mm and makes none until the board chooses, where std's makes 1.6 mm unless the
 /// board says (P9 2), a thickness inside that range.
 fn differ(mine: &Process, theirs: &Process) -> Vec<String> {
     assert_eq!(mine.is_fictional(), theirs.is_fictional(), "{}", mine.name);

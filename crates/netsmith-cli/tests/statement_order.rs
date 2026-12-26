@@ -1,8 +1,7 @@
 //! Statement order never matters (docs/DESIGN-RULES.md), designators included (issue #634): an
 //! example with its statements reversed in every block builds and fabs to the same bytes: the
 //! design file (but for the source line of each note), the schematic, the board with its nets,
-//! the bill of materials and the placement file. On the reset road (switch plan, track H), with
-//! `NETSMITH_RESET=1` and `--reset` on each run: the example is the `status_indicator` port, and
+//! the bill of materials and the placement file. The example is the `status_indicator` port, and
 //! an unnamed net is called after its part pin whose path sorts first (05 4.5.4, #1869), so
 //! reversing the statements moves no net name.
 
@@ -19,9 +18,9 @@ use netsmith_testkit::TempDir;
 /// of the board's statements and of the module's would show in the designators if it counted.
 /// `examples/status_indicator.nsm`, ported, and its lock.
 const EXAMPLE: &str =
-    include_str!("../../netsmith-realize/tests/fixtures/ports/status_indicator.nsm");
+    include_str!("../../../examples/status_indicator.nsm");
 const LOCK: &str =
-    include_str!("../../netsmith-realize/tests/fixtures/ports/status_indicator.lock.toml");
+    include_str!("../../../examples/status_indicator.lock.toml");
 
 /// The source with the statements of every `{ ... }` block at the top level (a module, a board)
 /// in reverse order. A statement is a line at the block's first indent and the lines after it
@@ -86,7 +85,6 @@ fn netsmith(cwd: &Path, args: &[&str]) {
         .args(args)
         .current_dir(cwd)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .output()
         .unwrap();
     assert!(
@@ -105,7 +103,7 @@ fn outputs(label: &str, source: &str) -> (TempDir, BTreeMap<PathBuf, Vec<u8>>) {
     netsmith(
         &dir,
         &[
-            "board", "build", "--reset",
+            "board", "build",
             "status_indicator.nsm",
             "--out",
             "build",
@@ -117,7 +115,7 @@ fn outputs(label: &str, source: &str) -> (TempDir, BTreeMap<PathBuf, Vec<u8>>) {
     netsmith(
         &dir,
         &[
-            "board", "fab", "--reset",
+            "board", "fab",
             "status_indicator.nsm",
             "--out",
             "fab",

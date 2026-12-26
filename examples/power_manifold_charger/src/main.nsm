@@ -1,7 +1,27 @@
-//! The Power Manifold charger module: the circuit of the open design (CERN-OHL-P-2.0; see
-//! `README.md` and `LICENSE`), written in netsmith. The circuit only: the outline and the places
-//! of the edge connector, the receptacle and the programming pads are for the physical file, a
-//! later item.
+//! `examples/power_manifold_charger/src/main.nsm`, ported: the Power Manifold charger module,
+//! the circuit of the open design (CERN-OHL-P-2.0; see the example's `README.md` and `LICENSE`).
+//! The project folder is a folder of fixtures: its parts are `src/`, beside this file, each with
+//! its catalog row moved into its order table, and its rows of std's families are
+//! `catalogs/`, in the reset language's columns. The circuit only: the example's physical file
+//! (`main.physical.nsm`: the outline and the places of the edge connector, the receptacle and
+//! the programming pads) waits for the physical file in the new language.
+//!
+//! Where the port differs from the example:
+//!
+//! - **The board's `defaults` block** is cut (04 4.1.4: `?=` is the only default): each
+//!   capacitor and resistor that states no package defaults its own to 0402.
+//! - **The pours of the process** (`.top.net`, `.bottom.net`, `.inner1.net`, `.inner2.net`)
+//!   wait for the areas (P9 4.8, std-next/GAPS.md, step 10): the port states the process's
+//!   build-up only, and a process of four layers has no layout on the reset road yet.
+//! - **The programming pads** are the port's `Tc2030Connect` (`src/tc2030_connect.nsm`): std's
+//!   `ProgrammingPads6` fixes its package to `TC2030-NL`; the example's is `TC2030-NL-connect`.
+//! - **The converter's power ground and the receptacle's ground** are joined to the board's:
+//!   the example's are on nets that `Rail`'s default names `GND`, which today's language made
+//!   one net, and two nets of one name are an error (05 4.5).
+//! - **The TPS55288's quiescent current** is not added to what its input draws:
+//!   `switching_regulator` has no `quiescent:` operand (std-next/GAPS.md, step 6).
+//!
+//! The example's own doc follows.
 //!
 //! A USB-C Power Delivery "charger blade" for the Power Manifold backplane (a PCIe x1 card-edge
 //! connector, J3): an STM32G071 (U1) runs ST's USB-PD stack over a TPS55288 buck-boost
@@ -18,7 +38,6 @@
 //! board states no request that the pin optimizer (ADR 0101) could move.
 
 import std::mfg::jlcpcb::FourLayer
-import std::parts::connector::ProgrammingPads6
 import std::parts::diode::Tvs
 import std::parts::mechanical::TestPoint
 import std::parts::passive::{Capacitor, Color, FerriteBead, Fuse, Inductor, Led, Resistor}
@@ -30,27 +49,16 @@ import src::gt_usb_7004::GtUsb7004
 import src::lp2985::Lp2985
 import src::pcie_x1_edge_fingers::PcieX1EdgeFingers
 import src::stm32g071c8::Stm32G071C8
+import src::tc2030_connect::Tc2030Connect
 import src::tcpp02_m18::Tcpp02M18
 import src::tlv7022::Tlv7022
 import src::tps55288::Tps55288
 import src::usblc6_2sc6::Usblc62sc6
 
 board PowerManifoldCharger {
-    defaults {
-        Capacitor.package ?= "0402"
-        Resistor.package ?= "0402"
-        TestPoint.package ?= "D1.5mm"
-    }
-
-    .process: FourLayer {
-        .stackup.thickness &= 1.6mm
-        // The pours of the design: ground on both outer layers and the first inner layer (its
-        // L2 is a solid, unbroken ground plane), the 5 V on the second inner layer.
-        .top.net &= "GND"
-        .bottom.net &= "GND"
-        .inner1.net &= "GND"
-        .inner2.net &= "+5V"
-    }
+    // The pours of the design wait for the areas (P9 4.8): ground on both outer layers and the
+    // first inner layer (its L2 is a solid, unbroken ground plane), the 5 V on the second.
+    .process: FourLayer { .stackup.thickness &= 1.6mm }
 
     // ---- The chips ----
 
@@ -101,7 +109,7 @@ board PowerManifoldCharger {
     /// J4: USB_C_Receptacle_USB2.0_14P
     .usb: GtUsb7004
     /// J2: TC2030
-    .swd: ProgrammingPads6 { .package &= "TC2030-NL-connect" }
+    .swd: Tc2030Connect
     /// J1: TX
     .tp_tx: TestPoint
     /// J5: GND
@@ -123,55 +131,55 @@ board PowerManifoldCharger {
     // ---- The resistors ----
 
     /// R1
-    .en_pulldown: Resistor { .resistance &= 100kohm +/- 1% }
+    .en_pulldown: Resistor { .resistance &= 100kohm +/- 1%; .package ?= "0402" }
     /// R2
-    .ovp_ref_pulldown: Resistor { .resistance &= 100kohm +/- 1% }
+    .ovp_ref_pulldown: Resistor { .resistance &= 100kohm +/- 1%; .package ?= "0402" }
     /// R3
-    .sda_pullup: Resistor { .resistance &= 4.7kohm +/- 1% }
+    .sda_pullup: Resistor { .resistance &= 4.7kohm +/- 1%; .package ?= "0402" }
     /// R4
-    .scl_pullup: Resistor { .resistance &= 4.7kohm +/- 1% }
+    .scl_pullup: Resistor { .resistance &= 4.7kohm +/- 1%; .package ?= "0402" }
     /// R5
-    .usb_sda_pullup: Resistor { .resistance &= 4.7kohm +/- 1% }
+    .usb_sda_pullup: Resistor { .resistance &= 4.7kohm +/- 1%; .package ?= "0402" }
     /// R6
-    .usb_scl_pullup: Resistor { .resistance &= 4.7kohm +/- 1% }
+    .usb_scl_pullup: Resistor { .resistance &= 4.7kohm +/- 1%; .package ?= "0402" }
     /// R7
-    .led_resistor: Resistor { .resistance &= 1kohm +/- 1% }
+    .led_resistor: Resistor { .resistance &= 1kohm +/- 1%; .package ?= "0402" }
     /// R8
-    .tcpp_en_series: Resistor { .resistance &= 4.7kohm +/- 1% }
+    .tcpp_en_series: Resistor { .resistance &= 4.7kohm +/- 1%; .package ?= "0402" }
     /// R9
-    .tcpp_en_pulldown: Resistor { .resistance &= 100kohm +/- 1% }
+    .tcpp_en_pulldown: Resistor { .resistance &= 100kohm +/- 1%; .package ?= "0402" }
     /// R10
-    .fault_pullup: Resistor { .resistance &= 100kohm +/- 1% }
+    .fault_pullup: Resistor { .resistance &= 100kohm +/- 1%; .package ?= "0402" }
     /// R11
-    .fsw_resistor: Resistor { .resistance &= 49.9kohm +/- 1% }
+    .fsw_resistor: Resistor { .resistance &= 49.9kohm +/- 1%; .package ?= "0402" }
     /// R12
-    .ntc_converter_pullup: Resistor { .resistance &= 10kohm +/- 1% }
+    .ntc_converter_pullup: Resistor { .resistance &= 10kohm +/- 1%; .package ?= "0402" }
     /// R13
-    .flag_pullup: Resistor { .resistance &= 47kohm +/- 1% }
+    .flag_pullup: Resistor { .resistance &= 47kohm +/- 1%; .package ?= "0402" }
     /// R14
-    .gate_high_resistor: Resistor { .resistance &= 1ohm +/- 1% }
+    .gate_high_resistor: Resistor { .resistance &= 1ohm +/- 1%; .package ?= "0402" }
     /// R16
-    .ntc_plug_pullup: Resistor { .resistance &= 10kohm +/- 1% }
+    .ntc_plug_pullup: Resistor { .resistance &= 10kohm +/- 1%; .package ?= "0402" }
     /// R17
-    .vout_divider_top: Resistor { .resistance &= 100kohm +/- 1% }
+    .vout_divider_top: Resistor { .resistance &= 100kohm +/- 1%; .package ?= "0402" }
     /// R18
-    .vout_divider_bottom: Resistor { .resistance &= 10kohm +/- 1% }
+    .vout_divider_bottom: Resistor { .resistance &= 10kohm +/- 1%; .package ?= "0402" }
     /// R19
-    .vbus_divider_top: Resistor { .resistance &= 100kohm +/- 1% }
+    .vbus_divider_top: Resistor { .resistance &= 100kohm +/- 1%; .package ?= "0402" }
     /// R20
-    .vbus_divider_bottom: Resistor { .resistance &= 10kohm +/- 1% }
+    .vbus_divider_bottom: Resistor { .resistance &= 10kohm +/- 1%; .package ?= "0402" }
     /// R21
-    .gate_low_resistor: Resistor { .resistance &= 1ohm +/- 1% }
+    .gate_low_resistor: Resistor { .resistance &= 1ohm +/- 1%; .package ?= "0402" }
     /// R22
-    .mode_resistor: Resistor { .resistance &= 75kohm +/- 1% }
+    .mode_resistor: Resistor { .resistance &= 75kohm +/- 1%; .package ?= "0402" }
     /// R23
-    .ilim_resistor: Resistor { .resistance &= 45.3kohm +/- 1% }
+    .ilim_resistor: Resistor { .resistance &= 45.3kohm +/- 1%; .package ?= "0402" }
     /// R24
-    .comp_resistor: Resistor { .resistance &= 56.2kohm +/- 1% }
+    .comp_resistor: Resistor { .resistance &= 56.2kohm +/- 1%; .package ?= "0402" }
     /// R25
-    .ovp_ceil_top: Resistor { .resistance &= 57.6kohm +/- 1% }
+    .ovp_ceil_top: Resistor { .resistance &= 57.6kohm +/- 1%; .package ?= "0402" }
     /// R26
-    .ovp_ceil_bottom: Resistor { .resistance &= 100kohm +/- 1% }
+    .ovp_ceil_bottom: Resistor { .resistance &= 100kohm +/- 1%; .package ?= "0402" }
 
     // ---- The capacitors ----
 
@@ -182,13 +190,13 @@ board PowerManifoldCharger {
         .mpn &= "0603B475K100NT"
     }
     /// C2
-    .v3v3_100n_a: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .v3v3_100n_a: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C3
-    .v3v3_100n_b: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .v3v3_100n_b: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C4
-    .v3v3_100n_c: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .v3v3_100n_c: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C5
-    .reset_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .reset_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C6
     .emi_vin_100u: Capacitor { .capacitance &= 100uF +/- 20%; .package &= "SMD,D6.3xL7.7mm" }
     /// C7
@@ -202,15 +210,15 @@ board PowerManifoldCharger {
     /// C9
     .emi_vin_10u_b: Capacitor { .capacitance &= 10uF +/- 10%; .package &= "1206" }
     /// C10
-    .emi_vin_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .emi_vin_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C11
-    .ldo_bypass: Capacitor { .capacitance &= 10nF +/- 10% }
+    .ldo_bypass: Capacitor { .capacitance &= 10nF +/- 10%; .package ?= "0402" }
     /// C12
     .v3v3_10u: Capacitor { .capacitance &= 10uF +/- 10%; .package &= "0805" }
     /// C13
-    .dither_10n: Capacitor { .capacitance &= 10nF +/- 10% }
+    .dither_10n: Capacitor { .capacitance &= 10nF +/- 10%; .package ?= "0402" }
     /// C14
-    .ntc_converter_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .ntc_converter_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C15
     .emi_vin_1u: Capacitor {
         .capacitance &= 1uF +/- 10%
@@ -218,17 +226,17 @@ board PowerManifoldCharger {
         .mpn &= "CL10B105KB8NQNC"
     }
     /// C16
-    .ntc_plug_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .ntc_plug_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C18
-    .vout_sense_1n: Capacitor { .capacitance &= 1nF +/- 10% }
+    .vout_sense_1n: Capacitor { .capacitance &= 1nF +/- 10%; .package ?= "0402" }
     /// C19
-    .vbus_sense_10n: Capacitor { .capacitance &= 10nF +/- 10% }
+    .vbus_sense_10n: Capacitor { .capacitance &= 10nF +/- 10%; .package ?= "0402" }
     /// C20
-    .boot1_cap: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .boot1_cap: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C21
-    .boot2_cap: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .boot2_cap: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C22
-    .cc1_330p: Capacitor { .capacitance &= 330pF +/- 10% }
+    .cc1_330p: Capacitor { .capacitance &= 330pF +/- 10%; .package ?= "0402" }
     /// C23
     .vcc_10u: Capacitor {
         .capacitance &= 10uF +/- 10%
@@ -236,21 +244,21 @@ board PowerManifoldCharger {
         .mpn &= "CL21A106KOQNNNE"
     }
     /// C24
-    .cc2_330p: Capacitor { .capacitance &= 330pF +/- 10% }
+    .cc2_330p: Capacitor { .capacitance &= 330pF +/- 10%; .package ?= "0402" }
     /// C25
-    .comp_cap_series: Capacitor { .capacitance &= 4.7nF +/- 10% }
+    .comp_cap_series: Capacitor { .capacitance &= 4.7nF +/- 10%; .package ?= "0402" }
     /// C26
-    .iana_100n: Capacitor { .capacitance &= 100nF +/- 10% }
+    .iana_100n: Capacitor { .capacitance &= 100nF +/- 10%; .package ?= "0402" }
     /// C27
-    .cbias_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .cbias_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C28
-    .vcc_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .vcc_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C29
-    .comp_cap: Capacitor { .capacitance &= 100pF +/- 10% }
+    .comp_cap: Capacitor { .capacitance &= 100pF +/- 10%; .package ?= "0402" }
     /// C30
-    .v3v3_100n_d: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .v3v3_100n_d: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C31
-    .gate_47p: Capacitor { .capacitance &= 47pF +/- 10% }
+    .gate_47p: Capacitor { .capacitance &= 47pF +/- 10%; .package ?= "0402" }
     /// C32
     .vout_conv_10u_a: Capacitor { .capacitance &= 10uF +/- 10%; .package &= "1206" }
     /// C33
@@ -258,7 +266,7 @@ board PowerManifoldCharger {
     /// C34
     .v5_1u: Capacitor { .capacitance &= 1uF +/- 10%; .package &= "0603"; .mpn &= "CL10B105KB8NQNC" }
     /// C35
-    .v5_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC" }
+    .v5_100n: Capacitor { .capacitance &= 100nF +/- 10%; .mpn &= "CL05B104KB54PNC"; .package ?= "0402" }
     /// C36
     .vout_conv_10u_c: Capacitor { .capacitance &= 10uF +/- 10%; .package &= "1206" }
     /// C37
@@ -304,6 +312,10 @@ board PowerManifoldCharger {
     .vout.neg ~ .v5.neg
     .vbus_src.neg ~ .v5.neg
     .vbus_f.neg ~ .v5.neg
+    // Two nets of one name are an error (05 4.5), not one net: the converter's power ground and
+    // the receptacle's, which `Rail` names `GND` too, join the board's ground.
+    .emi_vin.neg ~ .v5.neg
+    .vbus.neg ~ .v5.neg
 
     // Series parts between rails: the fuse F1, the input inductor L1, the output shunt R28 and the
     // port shunt R27.

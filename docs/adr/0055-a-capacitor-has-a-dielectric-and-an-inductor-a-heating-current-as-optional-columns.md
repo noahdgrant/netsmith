@@ -1,8 +1,10 @@
 ---
-status: proposed
+status: superseded by ADR-0156
 ---
 
 # A capacitor has a dielectric and an inductor a heating current, as optional columns
+
+Replaced by [page 08](../spec/08-catalogs.md) of the spec.
 
 Status notes: Written overnight on 2026-11-05 by an agent that was told to pick an option and go on. The type of `.dielectric`, the variants and the filling of the column are the owner's to accept or change.
 

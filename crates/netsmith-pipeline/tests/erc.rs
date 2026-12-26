@@ -4,7 +4,7 @@
 //! symbol libraries.
 
 
-use netsmith_pipeline::{Libraries, build_with};
+use netsmith_pipeline::{Libraries, legacy::build_with};
 use netsmith_check::Loader;
 use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
@@ -13,7 +13,10 @@ use crate::common;
 use crate::common::erc::{erc, erc_built, erc_sheets, with_the_machines_libraries};
 
 fn example(name: &str) -> (String, String) {
-    let path = format!("{}/../../examples/{name}.nsm", env!("CARGO_MANIFEST_DIR"));
+    let path = format!(
+        "{}/tests/fixtures/old-examples/{name}.nsm",
+        env!("CARGO_MANIFEST_DIR")
+    );
     let text = std::fs::read_to_string(&path).unwrap();
     (path, text)
 }

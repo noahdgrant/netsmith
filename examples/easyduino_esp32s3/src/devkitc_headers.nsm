@@ -1,3 +1,9 @@
+//! `examples/easyduino_esp32s3/src/devkitc_headers.nsm`, ported: it states that it is soldered
+//! by hand (`.assembly ?= AssemblyMode::Hand`, as std's headers do), which today's took from
+//! having no catalog, narrows the built-in `.package` (12) where today's declared it, and has
+//! an order row with an invented number (`DEVKITC-HEADERS-1`), since a part needs one
+//! (12-no-mpn). The example's own doc follows.
+//!
 //! The two 22-pin headers of Espressif's ESP32-S3-DevKitC-1, as the one part, 44 pads, that the
 //! Easyduino ESP32-S3 board's footprint `Espressif:ESP32-S3-DevKitC` (its U2) is. Soldered by
 //! hand: the board's bill of materials has no LCSC number for it, and the part has no catalog
@@ -18,6 +24,8 @@ import std::parts::connector::Connector
 
 /// The two 22-pin headers of the ESP32-S3-DevKitC-1: 40 pins on 44 pads.
 part Esp32S3DevKitCHeaders provides Connector {
+    .assembly ?= AssemblyMode::Hand
+
     pins "2x22,P=2.54mm" {
         //  pin        kind     name      pads
         .v3v3   passive "3V3"    "1" "2"
@@ -63,6 +71,11 @@ part Esp32S3DevKitCHeaders provides Connector {
     }
 
     /// The only package: the footprint with the two rows.
-    .package: Package
     .package &= "2x22,P=2.54mm"
+
+    // A part needs a number (12-no-mpn), and today's had none: the port invents one, as
+    // enclosure_sensor's did for its parts with no number.
+    order (.mpn, .manufacturer, .package) {
+        "DEVKITC-HEADERS-1" "Invented" "2x22,P=2.54mm" source "invented for this port; not a real part (the example's headers have no number)"
+    }
 }

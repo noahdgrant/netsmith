@@ -1,20 +1,19 @@
-//! Price and stock from a provider, and generic resistors resolved to rows (ADR 0047), from
-//! the `[supply]` table to the bill of materials, `fab` and `catalog age`. Every part, number
-//! and file here is invented; no test reaches a supplier.
+//! Price and stock from a provider, from the `[supply]` table to the bill of materials. Every
+//! part, number and file here is invented; no test reaches a supplier.
+//!
+//! The generic resistors of ADR 0047 (`series`) and price and stock in a catalog's rows are not
+//! in the new language (spec pages 08 and 13); their tests went with them (switch plan 3,
+//! "Shipped without in 0.13.0").
 
 use netsmith_testkit::TempDir;
 use std::fs;
 use std::path::Path;
 
-use netsmith_pipeline::Libraries;
-use netsmith_workspace::Workspace;
-use netsmith_fabricate::fab::{FabOptions, fab_with_options};
-use netsmith_fabricate::project::{Manifest, Project, Target};
-use netsmith_fabricate::refresh::Network;
-use netsmith_check::Loader;
 use netsmith_editor::Backend;
 use netsmith_editor::api::Bom;
-use netsmith_fab::KicadCliExe;
+use netsmith_fabricate::project::{Manifest, Project, Target};
+use netsmith_fabricate::refresh::Network;
+use netsmith_workspace::Workspace;
 
 /// 2026-11-02 12:00 UTC.
 const NOW: u64 = 1_793_620_800;
@@ -23,9 +22,10 @@ const DAY: u64 = 86_400;
 /// A resistor in series with an LED on 5 V: the resistor must be between 230 and 470 ohm.
 const LED: &str = include_str!("../../../examples/led.nsm");
 
-/// An invented resistor only this project has.
-const OWN_CATALOG: &str = "lcsc,mpn,resistance,max_power,package,library,source\n\
-     C9999999,ZZR-316,316ohm +/- 1%,250mW,0402,Extended,https://example.invalid/zzr\n";
+/// An invented resistor only this project has, in page 08's format (the members of
+/// `CatalogResistor`'s order header, then `source` and the LCSC columns).
+const OWN_CATALOG: &str = "mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class\n\
+     ZZR-316,Acme,316ohm +/- 1%,250mW,0402,,-55degC,155degC,0.4mm,https://example.invalid/zzr,C9999999,extended\n";
 
 /// Invented prices: 42 pieces at JLCPCB for assembly, 9000 at retail.
 const QUOTES: &str = "lcsc,mpn,channel,stock,price_breaks,currency,date\n\
@@ -54,15 +54,15 @@ fn open(s: &Setup) -> (TempDir, Workspace) {
     fs::write(root.join("netsmith.toml"), manifest).unwrap();
     if let Some(catalog) = s.catalog {
         fs::create_dir_all(root.join("catalogs")).unwrap();
-        netsmith_solve::migrate::write_to(&root, "catalogs/resistor.csv", catalog).unwrap();
+        fs::write(root.join("catalogs/resistor.csv"), catalog).unwrap();
     }
     if let Some(quotes) = s.quotes {
         fs::create_dir_all(root.join("supply")).unwrap();
         fs::write(root.join("supply/quotes.csv"), quotes).unwrap();
     }
     let source = LED.replace(
-        ".r1: Resistor {}",
-        &format!(".r1: Resistor {{ .resistance &= {} }}", s.resistance),
+        ".r1: Resistor\n",
+        &format!(".r1: Resistor {{ .resistance &= {} }}\n", s.resistance),
     );
     fs::write(root.join("src/main.nsm"), source).unwrap();
     let editor = open_at(&root, NOW);
@@ -86,6 +86,10 @@ fn bom_of(editor: &Workspace) -> Bom {
     editor.bom(&analysis.boards[0].name).unwrap()
 }
 
+/// The kind of the resistor's line: on the new road a line names the provider part the row is
+/// of, not the generic part the source asked for.
+const RESISTOR: &str = "CatalogResistor";
+
 const FILE_PROVIDER: &str = "provider = \"file\"\nfile = \"supply/quotes.csv\"";
 
 fn priced(name: &str) -> Setup<'_> {
@@ -103,7 +107,7 @@ fn priced(name: &str) -> Setup<'_> {
 fn the_bom_takes_price_stock_and_day_from_the_provider_and_says_which_stock_it_is() {
     let (_root, editor) = open(&priced("quoted"));
     let bom = bom_of(&editor);
-    let r = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
+    let r = bom.lines.iter().find(|l| l.kind == RESISTOR).unwrap();
     assert_eq!(r.sku.as_deref(), Some("C9999999"));
     assert_eq!((r.unit_usd, r.stock), (Some(0.0123), Some(42)));
     assert_eq!(r.supply.as_deref(), Some("file, JLCPCB assembly stock"));
@@ -114,7 +118,7 @@ fn the_bom_takes_price_stock_and_day_from_the_provider_and_says_which_stock_it_i
         (None, None)
     );
     // The LED has a number the file does not list: unknown, not zero and not stale.
-    let led = bom.lines.iter().find(|l| l.kind == "Led").unwrap();
+    let led = bom.lines.iter().find(|l| l.kind == "CatalogLed").unwrap();
     assert_eq!(
         (led.unit_usd, led.stock, led.date.as_deref()),
         (None, None, None)
@@ -183,7 +187,7 @@ fn the_channel_of_the_manifest_chooses_which_stock_is_shown() {
         Some("provider = \"file\"\nfile = \"supply/quotes.csv\"\nchannel = \"lcsc-retail\"");
     let (_root, editor) = open(&setup);
     let bom = bom_of(&editor);
-    let r = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
+    let r = bom.lines.iter().find(|l| l.kind == RESISTOR).unwrap();
     assert_eq!((r.unit_usd, r.stock), (Some(0.03), Some(9000)));
     assert_eq!(r.supply.as_deref(), Some("file, LCSC retail stock"));
     assert_eq!(r.date.as_deref(), Some("2026-10-30"));
@@ -195,7 +199,7 @@ fn a_price_is_for_the_quantity_the_line_needs() {
     // quote itself: one resistor is priced at the one-piece break.
     let (_root, editor) = open(&priced("break"));
     let bom = bom_of(&editor);
-    let r = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
+    let r = bom.lines.iter().find(|l| l.kind == RESISTOR).unwrap();
     assert_eq!(r.line_usd, Some(0.0123));
 }
 
@@ -204,7 +208,7 @@ fn an_old_answer_is_marked_stale_and_still_shown_with_its_age() {
     let (root, _) = open(&priced("stale"));
     let editor = open_at(&root, NOW + 91 * DAY);
     let bom = bom_of(&editor);
-    let r = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
+    let r = bom.lines.iter().find(|l| l.kind == RESISTOR).unwrap();
     assert_eq!((r.age_days, r.stale), (Some(93), true));
     assert_eq!(r.unit_usd, Some(0.0123));
 }
@@ -239,98 +243,15 @@ fn with_no_provider_price_and_stock_are_unknown_and_nothing_is_called_undated() 
 }
 
 #[test]
-fn a_provider_answer_wins_over_the_row_cells_and_the_cells_are_the_last_resort() {
-    let catalog = "lcsc,mpn,resistance,max_power,package,library,price,stock,date,source\n\
-        C9999999,ZZR-316,316ohm +/- 1%,250mW,0402,Extended,0.5,1,2026-01-01,https://example.invalid/zzr\n";
-    let mut with = priced("wins");
-    with.catalog = Some(catalog);
-    let (_root, editor) = open(&with);
-    let r = bom_of(&editor)
-        .lines
-        .into_iter()
-        .find(|l| l.kind == "Resistor")
-        .unwrap();
-    assert_eq!((r.unit_usd, r.stock), (Some(0.0123), Some(42)));
-
-    // The file does not list the part: the row's own cells are used, and said to be.
-    let mut without = priced("cells");
-    without.catalog = Some(catalog);
-    without.quotes = Some("lcsc,channel,date\nC9999998,jlcpcb-assembly,2026-10-31\n");
-    let (_root, editor) = open(&without);
-    let r = bom_of(&editor)
-        .lines
-        .into_iter()
-        .find(|l| l.kind == "Resistor")
-        .unwrap();
-    assert_eq!((r.unit_usd, r.stock), (Some(0.5), Some(1)));
-    assert_eq!(r.supply.as_deref(), Some("catalog file, entered by hand"));
-    assert_eq!(r.date.as_deref(), Some("2026-01-01"));
-}
-
-// ---- generic resistors -------------------------------------------------------------
-
-fn generic(name: &str) -> Setup<'_> {
-    Setup {
-        name,
-        project: "series = \"E96\"",
-        supply: Some(FILE_PROVIDER),
-        quotes: Some(QUOTES),
-        catalog: Some(OWN_CATALOG),
-        // 249 ohm is on the E96 series, and no row of the standard resistor catalog has it.
-        resistance: "249ohm +/- 1%",
-    }
-}
-
-#[test]
-fn a_generic_resistor_no_row_stands_for_is_unresolved_with_the_nearest_rows() {
-    let (_root, editor) = open(&generic("unresolved"));
-    let bom = bom_of(&editor);
-    let r = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
-    assert_eq!(r.sku, None);
-    assert_eq!(r.value, "249");
-    let why = r.unresolved.as_deref().expect("an unresolved part");
-    assert!(
-        why.starts_with("unresolved: no row of the `resistor` catalog can be ordered for 249 ohm 1% 0402 62.5 mW (E96)."),
-        "{why}"
-    );
-    // The E24 neighbours, 240 and 270 ohm, are among the nearest rows.
-    assert!(why.contains("Nearest in the catalog: 240"), "{why}");
-    assert!(
-        why.contains("Change the value in the design and build again"),
-        "{why}"
-    );
-    assert_eq!((r.unit_usd, r.unknown.as_deref()), (None, None));
-    assert!(bom.note.contains("leaves out"), "{}", bom.note);
-}
-
-#[test]
-fn a_row_added_to_the_catalog_resolves_the_generic_resistor_to_it() {
-    let mut setup = generic("resolved");
-    let catalog = "lcsc,mpn,resistance,max_power,package,library,source\n\
-        C9999998,ZZR-249,249ohm +/- 1%,62.5mW,0402,Extended,https://example.invalid/zzr249\n";
-    setup.catalog = Some(catalog);
-    setup.quotes = Some(
-        "lcsc,channel,stock,price_breaks,date\nC9999998,jlcpcb-assembly,10,1:0.002,2026-11-01\n",
-    );
-    let (_root, editor) = open(&setup);
-    let bom = bom_of(&editor);
-    let r = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
-    assert_eq!(r.sku.as_deref(), Some("C9999998"));
-    assert_eq!(r.library.as_deref(), Some("Extended"));
-    assert_eq!(r.unresolved, None);
-    assert_eq!((r.unit_usd, r.stock), (Some(0.002), Some(10)));
-}
-
-#[test]
 fn a_row_the_solver_picked_is_shown_with_its_stock_even_when_that_is_0() {
-    // The solver does not read stock (ADR 0047): it takes the first row that works, and the
-    // bill of materials says the provider has none of it. Nothing hides the row or turns the
-    // 0 into unknown.
-    let mut setup = generic("sold-out");
+    // The resolver does not read stock: it takes the first row that works, and the bill of
+    // materials says the provider has none of it. Nothing hides the row or turns the 0 into
+    // unknown. (Ported from a generic resistor to a stated value: both rows fit it.)
+    let mut setup = priced("sold-out");
     setup.catalog = Some(
-        "lcsc,mpn,resistance,max_power,package,library,source\n\
-         C9999998,ZZR-249-A,249ohm +/- 1%,62.5mW,0402,Basic,https://example.invalid/a\n\
-         C9999997,ZZR-249-B,249ohm +/- 1%,62.5mW,0402,Extended,https://example.invalid/b\n",
+        "mpn,manufacturer,resistance,max_power,package,temperature_coefficient,temp_min,temp_max,height,source,lcsc,lcsc_class\n\
+         ZZR-316-A,Acme,316ohm +/- 1%,250mW,0402,,-55degC,155degC,0.4mm,https://example.invalid/a,C9999998,basic\n\
+         ZZR-316-B,Acme,316ohm +/- 1%,250mW,0402,,-55degC,155degC,0.4mm,https://example.invalid/b,C9999997,extended\n",
     );
     setup.quotes = Some(
         "lcsc,channel,stock,price_breaks,date\n\
@@ -341,83 +262,9 @@ fn a_row_the_solver_picked_is_shown_with_its_stock_even_when_that_is_0() {
     let r = bom_of(&editor)
         .lines
         .into_iter()
-        .find(|l| l.kind == "Resistor")
+        .find(|l| l.kind == RESISTOR)
         .unwrap();
     assert_eq!((r.sku.as_deref(), r.stock), (Some("C9999998"), Some(0)));
-}
-
-#[test]
-fn a_value_a_row_has_is_picked_as_before_and_series_none_turns_generics_off() {
-    // 316 ohm has a row (the project's), so no generic part is involved.
-    let (_root, editor) = open(&priced("row-first"));
-    assert_eq!(
-        bom_of(&editor)
-            .lines
-            .iter()
-            .find(|l| l.kind == "Resistor")
-            .unwrap()
-            .sku
-            .as_deref(),
-        Some("C9999999")
-    );
-    // With series "none" a value without a row is the solver's error again.
-    let mut off = generic("off");
-    off.project = "series = \"none\"";
-    let (_root, editor) = open(&off);
-    let analysis = editor.analysis();
-    assert!(analysis.errors > 0, "{:?}", analysis.problems);
-}
-
-// ---- fab ---------------------------------------------------------------------------
-
-fn have_libraries() -> bool {
-    KicadCliExe::locate_runnable().is_some()
-}
-
-fn fab_of(root: &Path) -> Result<(), String> {
-    let project = Project::load(root).unwrap();
-    let source = fs::read_to_string(root.join("src/main.nsm")).unwrap();
-    let catalogs = project.catalogs().unwrap();
-    let out = TempDir::unused("supply-test-fab-out");
-    let made = fab_with_options(
-        "main.nsm",
-        &source,
-        &Loader::std(),
-        &out.path().join("fab"),
-        &catalogs,
-        &Libraries::standard(),
-        None,
-        &FabOptions::default(),
-    );
-    let bom = made.map(|made| fs::read_to_string(made[0].dir.join("bom.csv")).unwrap_or_default());
-    bom.map(|text| assert!(text.contains("C9999998"), "{text}"))
-}
-
-#[test]
-fn fab_refuses_an_unresolved_part_by_name_and_orders_a_resolved_one() {
-    if !have_libraries() {
-        eprintln!("skipped: no KiCad to read the footprints from");
-        return;
-    }
-    let (root, _) = open(&generic("fab-refused"));
-    let e = fab_of(&root).unwrap_err();
-    assert!(
-        e.contains("R1") || e.contains("r1"),
-        "the part is named: {e}"
-    );
-    assert!(
-        e.contains("unresolved: no row of the `resistor` catalog"),
-        "{e}"
-    );
-    assert!(e.contains("Nearest in the catalog"), "{e}");
-
-    let mut ok = generic("fab-resolved");
-    ok.catalog = Some(
-        "lcsc,mpn,resistance,max_power,package,library,source\n\
-         C9999998,ZZR-249,249ohm +/- 1%,62.5mW,0402,Extended,https://example.invalid/zzr249\n",
-    );
-    let (root, _) = open(&ok);
-    fab_of(&root).unwrap();
 }
 
 // ---- the manifest ------------------------------------------------------------------
@@ -500,7 +347,7 @@ fn the_first_channel_of_the_list_is_the_stock_the_bom_shows() {
     );
     let (_root, editor) = open(&setup);
     let bom = bom_of(&editor);
-    let r = bom.lines.iter().find(|l| l.kind == "Resistor").unwrap();
+    let r = bom.lines.iter().find(|l| l.kind == RESISTOR).unwrap();
     assert_eq!((r.unit_usd, r.stock), (Some(0.03), Some(9000)));
     assert_eq!(r.supply.as_deref(), Some("file, LCSC retail stock"));
 }
@@ -518,7 +365,9 @@ fn a_supply_file_that_is_wrong_stops_the_project_with_its_line() {
     )
     .unwrap();
     fs::write(root.join("supply/quotes.csv"), bad.quotes.unwrap()).unwrap();
-    let e = Project::load(&root).unwrap().catalogs().unwrap_err();
+    // The file is read by `supply`, which the new road asks for prices; `catalogs` no longer
+    // reads it.
+    let e = Project::load(&root).unwrap().supply().err().unwrap();
     assert!(
         e.contains("supply/quotes.csv:2: channel `warehouse`"),
         "{e}"

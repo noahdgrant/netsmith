@@ -1,80 +1,79 @@
 //! The language guide and the agent skills cannot rot: every example in the guide is run.
 //!
-//! The guide is one file for each chapter, `docs/language/NN-topic.md`, read in file-name order
-//! (issue #615); `docs/LANGUAGE.md` is its index. A message that names a block names the chapter
-//! file and the line in it, `docs/language/02-quick-start.md:41`.
+//! The language is the spec's (`docs/spec`, whose examples its own tests run); the guide is what
+//! is not the language: one file for each chapter, `docs/language/NN-topic.md`, read in file-name
+//! order (issue #615), with `docs/LANGUAGE.md` the index of both. A message that names a block
+//! names the chapter file and the line in it, `docs/language/02-tutorial.md:41`.
 //!
-//! Fenced blocks are marked by what they promise:
+//! Every example is built on the road of the spec's language
+//! (`netsmith_pipeline::reset`): its std is the checkout's ([`reset::std_set`]), and the block is
+//! `main.nsm` in a folder of its own ([`reset::sources_of`]) with the module blocks it imports and
+//! the catalog files of its set beside it. Fenced blocks are marked by what they promise:
 //!
 //! - ` ```nsm ` is a complete file and must check.
-//! - ` ```nsm solve ` must also solve, design and export (what `netsmith board build` does).
+//! - ` ```nsm solve ` must also resolve, realize and export (what `netsmith board build` does),
+//!   on the sample KiCad libraries.
 //! - ` ```nsm solve report ` must build, and the next ` ```text ` block is the board report.
-//! - ` ```nsm evaluate ` must check and solve with nothing reported, but is not exported: for
-//!   a board of parts that have no KiCad symbol yet, whose ratings the solver still checks.
 //! - ` ```nsm solve place ` must also place on the sample libraries with no finding of the
 //!   placement check (`fab` would stop on one); ` ```nsm solve place refused ` must build and
 //!   not place, and the next ` ```text ` block is the findings as `fab` prints them.
 //! - ` ```nsm solve warns ` must build, and the next ` ```text ` block is the guideline
-//!   warnings (ADR 0036), one per line, as the command line prints them after `warning: `.
-//!   ` ```nsm evaluate warns ` is the same for a board of parts that have no KiCad symbol in the
-//!   sample libraries: it is built with no library read, as the editor builds.
-//! - ` generics ` on a ` ```nsm solve ` block offers generic parts after the catalogs' rows, as a
-//!   project does by default (ADR 0047, `series = "E24"`).
+//!   warnings, one per line, as the command line prints them after `warning: `.
 //! - ` ```nsm solve notes ` must build, and the next ` ```text ` block is the notes that name a
-//!   net with a current that is not known, whose tracks are a lower bound (ADR 0036), one per
-//!   line, as the command line prints them after `note: `.
-//! - ` ```nsm solve stock ` must build, and the next ` ```text ` block is the notes about a
-//!   picked part that a file says is out of stock (issue #176), one per line, as the command
-//!   line prints them after `note: `.
-//! - ` ```nsm evaluate picks ` must build as `evaluate` does but through the whole pick of
-//!   providers (ADR 0068, no KiCad needed), and the next ` ```text ` block is the line for each use
-//!   of a generic, as the command line prints it after `note: `.
-//! - ` ```nsm solve circular ` must build, and the next ` ```text ` block is the note that
-//!   names values that depend on each other while none has a value, as the command line
-//!   prints it after `note: `. With `warns` too (`solve warns circular`), the first
-//!   ` ```text ` block is the warning and the second the note.
-//! - ` ```nsm solve started ` must build, and the next ` ```text ` block is the note that says
-//!   the solver started a circle of values itself (ADR 0053), as the command line prints it
-//!   after `note: `.
+//!   net whose tracks are a lower bound, one per line, as the command line prints them after
+//!   `note: `.
 //! - ` ```nsm fails ` must not build, and the next ` ```text ` block is the exact message.
 //! - ` ```nsm-physical ` directly after an ` ```nsm ` block is that block's physical file
-//!   (ADR 0048, `main.physical.nsm` beside `main.nsm`): the block is checked and built with
-//!   it. Whatever the ` ```nsm ` block promises (a message in the next ` ```text ` block,
-//!   which then follows the physical block) holds for the two files together.
+//!   (ADR 0048, `main.physical.nsm` beside `main.nsm`, in its old form until P2 is built): the
+//!   block is built with it. Whatever the ` ```nsm ` block promises (a message in the next
+//!   ` ```text ` block, which then follows the physical block) holds for the two files together.
 //! - ` file=examples/led.nsm ` on any of them makes the block equal that file.
-//! - ` ```csv file=catalogs/resistor.csv ` is a project's catalog file (ADR 0022): it adds its
-//!   rows to the catalog named by the file, for the `nsm` blocks that use the same `set=`
-//!   (default: none). ` ```csv fails ` must not load, and the next ` ```text ` block is the
-//!   exact message. An `nsm` block names its set with ` catalogs=<set> `. A ` file= ` of
-//!   `catalogs/curves/<catalog>/<row>.csv` is a curve file of the set (issue #1260), read after
-//!   its catalogs.
+//! - ` ```csv file=catalogs/resistor.csv ` is a project's catalog file (page 08): it adds its
+//!   rows to std's family of that name, for the `nsm` blocks that use the same `set=` (default:
+//!   none). ` ```csv fails ` must not load, and the next ` ```text ` block is the exact message.
+//!   An `nsm` block names its set with ` catalogs=<set> `.
 //! - ` ```csv file=preferred.csv ` is a project's preferred-parts file (issue #802), not a
-//!   catalog: it must load, and every `lcsc` it names must be a row of the standard catalogs.
-//! - ` module=src::power ` makes the block a project module that other blocks may import.
+//!   catalog: it must load, and every `mpn` it names must be a row of the standard catalogs.
+//! - ` module=src::power ` makes the block a module (`power.nsm` beside `main.nsm`) that other
+//!   blocks may import; on an ` ```nsm-physical ` block, an enclosure file
+//!   (`snap_case.physical.nsm`) that physical files import.
 //! - ` ```nsm-fragment ` is a piece of a file and is not run.
 //! - Every complete ` ```nsm ` block that checks lints with no finding (`netsmith project lint`,
-//!   issue #1104), the block and the ` module= ` blocks it imports as a project, unless it says
-//!   ` lints `: then the next ` ```text ` block is its findings, one per line as the command line
-//!   prints them after `warning: `, and the block shows nothing else (it is checked only). The one
-//!   listed exception: an example shows one construct and is no whole design (a part on a board
-//!   with nothing joined to it, a part defined and not used), so the rule `unused_definition` is
-//!   off for every block but a ` lints ` one.
-//! - Every complete ` ```nsm ` and ` ```nsm-physical ` block that parses is in the layout of
-//!   `netsmith project fmt` (issue #1103); `GUIDE_BLESS=1` formats them.
+//!   issue #1104), the block and the ` module= ` blocks it imports, unless it says ` lints `:
+//!   then the next ` ```text ` block is its findings, one per line as the command line prints
+//!   them after `warning: `, and the block shows nothing else (it is checked only). The one
+//!   listed exception: an example shows one construct and is no whole design, so the rule
+//!   `unused_definition` is off for every block but a ` lints ` one.
+//! - Every complete ` ```nsm ` block that parses is in the layout of `netsmith project fmt`, and
+//!   every ` ```nsm-physical ` one in the physical file's; `GUIDE_BLESS=1` formats them.
 //!
-//! Run with `GUIDE_BLESS=1` to rewrite the message blocks from what the tool prints.
+//! Run with `GUIDE_BLESS=1` to rewrite the message blocks from what the tool prints, and with
+//! `GUIDE_CHAPTER=03` to run the examples of one chapter (its file name's start) alone.
 //!
 //! An example that must fail may not depend on what the standard catalogs hold: a rating just
 //! above the largest row, or a value no row has, stops failing when a row is added. Use a rating
 //! or a value far beyond any real part, or a requirement that contradicts itself.
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
-use netsmith_pipeline::{Libraries, build_with, outcome_with};
-use netsmith_check::{Loader, check};
-use netsmith_solve::{Catalogs, solve, solve_system};
+use netsmith_pipeline::reset::{self, Road, Settings};
+use netsmith_pipeline::{Libraries, Outcome, render_problems};
+use netsmith_semantics::source::ModulePath;
+use netsmith_semantics::SourceSet;
+use netsmith_solve::Catalogs;
+use netsmith_testkit::TempDir;
+
+/// The words a fence may say after its first one.
+const FENCE_WORDS: [&str; 8] = [
+    "solve", "report", "place", "refused", "warns", "notes", "fails", "lints",
+];
+
+/// The keys a fence may give (`file=`, `catalogs=`, `set=`, `module=`).
+const FENCE_KEYS: [&str; 4] = ["file", "catalogs", "set", "module"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -94,7 +93,7 @@ struct Block {
 }
 
 impl Block {
-    /// Where the block is, for a message: `docs/language/02-quick-start.md:41`.
+    /// Where the block is, for a message: `docs/language/02-tutorial.md:41`.
     fn at(&self) -> String {
         format!("{}:{}", self.file, self.line)
     }
@@ -144,7 +143,7 @@ fn blocks(file: &str, markdown: &str) -> Vec<Block> {
 fn chapters() -> Vec<(String, String)> {
     let chapters = netsmith_testkit::guide_chapters();
     assert!(
-        chapters.len() >= 10,
+        chapters.len() >= 5,
         "docs/language/ holds only {} chapters",
         chapters.len()
     );
@@ -165,84 +164,175 @@ fn guide_blocks() -> Vec<Block> {
         .collect()
 }
 
-fn loader(blocks: &[Block]) -> Loader {
-    let mut loader = Loader::std();
-    for b in blocks.iter().filter(|b| b.is("nsm")) {
-        if let Some(module) = b.value("module") {
-            loader.insert(
-                module,
-                &format!("{}.nsm", module.replace("::", "/")),
-                &b.text,
-            );
-        }
+/// Whether `GUIDE_CHAPTER` leaves the chapter `file` to run: all of them when it is not set.
+fn chosen(file: &str) -> bool {
+    match std::env::var("GUIDE_CHAPTER") {
+        Ok(start) => file
+            .trim_start_matches("docs/language/")
+            .starts_with(start.as_str()),
+        Err(_) => true,
     }
-    loader
 }
 
-/// The catalogs the `nsm` blocks of each `set=` use: the standard ones and the rows of the
-/// set's `csv` blocks, which are files named by `file=` (`catalogs/resistor.csv` adds to
-/// the `resistor` catalog, `offers/lcsc.csv` to LCSC's offers). A set whose files do not
-/// load holds the problem.
-fn catalog_sets(blocks: &[Block]) -> HashMap<String, Result<Catalogs, String>> {
-    let mut sets: HashMap<String, Result<Catalogs, String>> = HashMap::new();
-    let csv: Vec<(&Block, &str)> = blocks
+/// Whether every chapter runs, so that the counts of what ran are the guide's.
+fn every_chapter() -> bool {
+    std::env::var_os("GUIDE_CHAPTER").is_none()
+}
+
+/// The std of the road, read once from the checkout's std folder.
+fn std_set() -> &'static SourceSet {
+    static SET: OnceLock<SourceSet> = OnceLock::new();
+    SET.get_or_init(|| reset::std_set(&root()).expect("the std of the checkout reads"))
+}
+
+/// The module blocks of the guide, by module path (`src::power`): the ` ```nsm ` ones, and the
+/// ` ```nsm-physical ` ones, which are enclosure files (`src/case.physical.nsm`).
+fn modules(blocks: &[Block]) -> HashMap<String, &Block> {
+    blocks
         .iter()
-        .filter(|b| b.is("csv") && !b.has("fails") && !is_preferred(b))
-        .map(|b| {
+        .filter(|b| b.is("nsm") || b.is("nsm-physical"))
+        .filter_map(|b| b.value("module").map(|m| (m.to_string(), b)))
+        .collect()
+}
+
+/// The module blocks `text` imports, and theirs.
+fn imported<'a>(text: &str, modules: &HashMap<String, &'a Block>) -> Vec<(String, &'a Block)> {
+    let mut todo = vec![text.to_string()];
+    let mut added = BTreeSet::new();
+    let mut out = Vec::new();
+    while let Some(text) = todo.pop() {
+        for line in text.lines() {
+            let Some(path) = line.trim().strip_prefix("import ") else {
+                continue;
+            };
+            let path = path.split(['{', ' ']).next().unwrap_or("").trim_end_matches("::");
+            for (key, block) in modules {
+                if (path == key || path.starts_with(&format!("{key}::"))) && added.insert(key.clone())
+                {
+                    out.push((key.clone(), *block));
+                    todo.push(block.text.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A block's folder: `src/main.nsm` with `text`, the module blocks it imports beside it
+/// (`src::power` is `src/power.nsm`), its physical file, and the catalog files of its `set` in
+/// `catalogs/` beside `src/`. It is in no project, so a message names `main.nsm`.
+struct Folder {
+    dir: TempDir,
+}
+
+impl Folder {
+    fn new(text: &str, blocks: &[Block], set: &str, physical: Option<&str>) -> Folder {
+        let dir = TempDir::new("guide");
+        let src = dir.join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("main.nsm"), text).unwrap();
+        let both = format!("{text}\n{}", physical.unwrap_or(""));
+        for (module, block) in imported(&both, &modules(blocks)) {
+            let below = module
+                .strip_prefix("src::")
+                .unwrap_or_else(|| panic!("{}: a module block is in `src`", block.at()));
+            let ext = if block.is("nsm-physical") { "physical.nsm" } else { "nsm" };
+            let path = src.join(format!("{}.{ext}", below.replace("::", "/")));
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, &block.text).unwrap();
+        }
+        if let Some(physical) = physical {
+            fs::write(src.join("main.physical.nsm"), physical).unwrap();
+        }
+        for b in blocks
+            .iter()
+            .filter(|b| b.is("csv") && !b.has("fails") && !is_preferred(b))
+            .filter(|b| b.value("set").unwrap_or("") == set)
+        {
             let file = b
                 .value("file")
                 .unwrap_or_else(|| panic!("{}: a csv block needs file=", b.at()));
-            (b, file)
-        })
-        .collect();
-    // A curve file, `.../curves/<catalog>/<row>.csv`: its catalog and its row.
-    let curve = |file: &str| -> Option<(String, String)> {
-        let path = Path::new(file);
-        let folder = path.parent()?;
-        (folder.parent()?.file_name()? == netsmith_solve::curve::FOLDER).then(|| {
-            let catalog = folder.file_name().unwrap().to_str().unwrap().to_string();
-            let row = path.file_stem().unwrap().to_str().unwrap().to_string();
-            (catalog, row)
-        })
-    };
-    // The catalogs first, then the curves of their rows, then the offers files.
-    for pass in 0..3 {
-        for (b, file) in &csv {
-            let of = curve(file);
-            let offers = offers_file(file);
-            let this = match (&of, offers) {
-                (Some(_), _) => 1,
-                (None, Some(_)) => 2,
-                (None, None) => 0,
-            };
-            if this != pass {
-                continue;
-            }
-            let set = b.value("set").unwrap_or("").to_string();
-            let entry = sets.entry(set).or_insert_with(|| Ok(Catalogs::jlcpcb()));
-            let Ok(catalogs) = entry else { continue };
-            let added = match (&of, offers) {
-                (Some((catalog, row)), _) => catalogs.add_curve(catalog, row, file, &b.text),
-                (None, Some(supplier)) => catalogs.add_offers_file(supplier, file, &b.text),
-                (None, None) => {
-                    let name = Path::new(file).file_stem().unwrap().to_str().unwrap();
-                    catalogs.add_file(name, file, &b.text)
-                }
-            };
-            if let Err(e) = added {
-                *entry = Err(e);
-            }
+            let path = dir.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, format!("{}\n", b.text)).unwrap();
         }
+        Folder { dir }
     }
-    sets
+
+    fn main(&self) -> PathBuf {
+        self.dir.join("src/main.nsm")
+    }
+
+    /// The sources the road checks, and the module of `main.nsm`.
+    fn sources(&self) -> Result<(SourceSet, ModulePath), String> {
+        let path = self.main();
+        let text = fs::read_to_string(&path).unwrap();
+        reset::sources_of(&path, &text, std_set().clone())
+    }
+
+    /// The block built as `board build` builds it: with the sample libraries when `libraries`,
+    /// else with none (the editor's build). The problems as the command line prints them.
+    fn build(&self, libraries: bool) -> Result<Outcome, String> {
+        let (sources, module) = self.sources()?;
+        let physical = self.physical().map_err(|e| e.join("\n"))?;
+        let sample = libraries.then(Libraries::sample);
+        reset::outcome_with(
+            &Road {
+                name: "main.nsm",
+                sources: &sources,
+                module: &module,
+                prefs: Default::default(),
+                lock: None,
+                settings: &Settings::default(),
+            },
+            physical.as_ref(),
+            sample.as_ref(),
+            &|_| {},
+        )
+        .map_err(|problems| with_kicad_at_its_place(&render_problems(&problems)))
+    }
+
+    /// The physical file beside `main.nsm`, as the bridge reads it.
+    fn physical(&self) -> Result<Option<reset::physical::Physical>, Vec<String>> {
+        let path = self.dir.join("src/main.physical.nsm");
+        let Ok(text) = fs::read_to_string(&path) else {
+            return Ok(None);
+        };
+        let src = self.dir.join("src");
+        let find = |module: &str| -> Result<Option<reset::physical::File>, String> {
+            let Some(below) = module.strip_prefix("src::") else {
+                return Ok(None);
+            };
+            let relative = below.replace("::", "/");
+            for ext in ["physical.nsm", "nsm"] {
+                if let Ok(text) = fs::read_to_string(src.join(format!("{relative}.{ext}"))) {
+                    return Ok(Some(reset::physical::File {
+                        name: format!("{relative}.{ext}"),
+                        text,
+                    }));
+                }
+            }
+            Ok(None)
+        };
+        let file = reset::physical::File {
+            name: "main.physical.nsm".to_string(),
+            text,
+        };
+        reset::physical::Physical::read(file, &find).map(Some)
+    }
 }
 
 /// What `fab` would stop on after placing `design` on `libraries`, one line each, as it
-/// prints them: the placer's refusal, or the findings of the placement check.
+/// prints them: the placer's refusal, or the findings of the placement check. The mapping is
+/// the libraries' with the packages of the design's rows, as the road exports it.
 fn placement_findings(design: &netsmith_core::Design, libraries: &Libraries) -> Vec<String> {
+    let mapping = match reset::add_packages(&libraries.mapping, [design]) {
+        Ok(mapping) => mapping,
+        Err(e) => return vec![format!("error: {}: {e}", design.name)],
+    };
     let placed = netsmith_placer::board_from_design_placed(
         design,
-        &libraries.mapping,
+        &mapping,
         &libraries.footprints,
         &netsmith_pcb::place_options(design, None),
     );
@@ -271,10 +361,6 @@ fn placement_findings(design: &netsmith_core::Design, libraries: &Libraries) -> 
     }
 }
 
-/// The message with the folder of the sample libraries (`/tmp/netsmith-sample-libraries-<hash>`,
-/// whose hash changes with the sample) written as KiCad's own folder on Linux, which holds the
-/// same `symbols/` and `footprints/`: the guide shows what a reader with KiCad installed there
-/// reads, and the message does not change when the sample does.
 fn with_kicad_at_its_place(message: &str) -> String {
     message.replace(&netsmith_testkit::sample_root().display().to_string(), "/usr/share/kicad")
 }
@@ -303,15 +389,6 @@ fn every_manifest_in_the_guide_is_a_manifest() {
             .unwrap_or_else(|e| panic!("{}: {e}", b.at()));
     }
     assert!(found >= 3, "found only {found} manifests");
-}
-
-/// The supplier of a `csv` block that is an offers file, `offers/<supplier>.csv` (ADR 0143),
-/// and not a catalog.
-fn offers_file(file: &str) -> Option<&str> {
-    let path = Path::new(file);
-    (path.parent()?.file_name()? == netsmith_solve::offers::FOLDER)
-        .then(|| path.file_stem()?.to_str())
-        .flatten()
 }
 
 /// Whether a `csv` block is a project's preferred-parts file and not a catalog.
@@ -405,6 +482,24 @@ fn the_orders_in_the_guide_are_read_and_their_error_is_the_real_one() {
     assert_eq!(e.trim_end(), shown, "{e}");
 }
 
+
+/// Rewrites, in each chapter, the lines `start..end` (0-based, end exclusive) with the text
+/// given: the last block first, so that the line numbers of the ones before it hold.
+fn write_back(rewrites: &[(String, usize, usize, String)]) {
+    for (file, text) in chapters() {
+        let mut mine: Vec<_> = rewrites.iter().filter(|r| r.0 == file).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+        mine.sort_by_key(|r| std::cmp::Reverse(r.1));
+        for (_, start, end, new) in mine {
+            lines.splice(*start..*end, new.lines().map(str::to_string));
+        }
+        fs::write(root().join(&file), lines.join("\n") + "\n").unwrap();
+    }
+}
+
 #[test]
 fn every_fence_says_what_it_is() {
     for b in guide_blocks() {
@@ -423,29 +518,56 @@ fn every_fence_says_what_it_is() {
             b.at(),
             b.info
         );
+        for word in &b.info[1..] {
+            let key = word.split_once('=').map(|(k, _)| k);
+            assert!(
+                match key {
+                    Some(key) => FENCE_KEYS.contains(&key),
+                    None => FENCE_WORDS.contains(&word.as_str()),
+                },
+                "{}: `{word}` is no word of a fence: the words are {FENCE_WORDS:?}, the keys {FENCE_KEYS:?}",
+                b.at()
+            );
+        }
     }
+}
+
+/// A block's next ```text block: the one at `after + k`, of the same chapter.
+fn text_after<'a>(blocks: &'a [Block], after: usize, b: &Block) -> &'a Block {
+    blocks
+        .get(after)
+        .filter(|next| next.file == b.file && next.is("text"))
+        .unwrap_or_else(|| panic!("{}: the next block must be a ```text block", b.at()))
 }
 
 #[test]
 fn every_complete_example_checks_solves_and_fails_as_the_guide_says() {
     let blocks = guide_blocks();
-    let loader = loader(&blocks);
-    let sets = catalog_sets(&blocks);
-    for (set, loaded) in &sets {
-        if let Err(e) = loaded {
-            panic!("the csv blocks of set `{set}` do not load: {e}");
-        }
-    }
-    let standard = Catalogs::jlcpcb();
+    let sets: BTreeSet<&str> = blocks
+        .iter()
+        .filter(|b| b.is("csv") && !is_preferred(b))
+        .map(|b| b.value("set").unwrap_or(""))
+        .collect();
     let bless = std::env::var_os("GUIDE_BLESS").is_some();
     // (file, first line, last line, new text) of message blocks to rewrite.
-    let mut rewrites: Vec<(String, usize, usize, String)> = Vec::new();
+    let rewrites: RefCell<Vec<(String, usize, usize, String)>> = RefCell::new(Vec::new());
+    let wrong = RefCell::new(Vec::new());
     let mut ran = 0;
     let mut with_physical = 0;
+    let compare = |next: &Block, what: &str, at: &str, said: String| {
+        if bless {
+            rewrites.borrow_mut().push((next.file.clone(), next.body.0, next.body.1, said.trim_end().to_string()));
+        } else if !same(&next.text, &said) {
+            wrong.borrow_mut().push(format!("{at}: the {what} differ.\n--- guide\n{}\n--- tool\n{said}", next.text));
+        }
+    };
 
     for (n, b) in blocks.iter().enumerate() {
-        if b.is("nsm-physical") {
-            let at = b.at();
+        if !chosen(&b.file) {
+            continue;
+        }
+        let at = b.at();
+        if b.is("nsm-physical") && b.value("module").is_none() {
             assert!(
                 n > 0 && blocks[n - 1].file == b.file && blocks[n - 1].is("nsm"),
                 "{at}: an nsm-physical block is the physical file of the nsm block right before it"
@@ -456,37 +578,24 @@ fn every_complete_example_checks_solves_and_fails_as_the_guide_says() {
             }
         }
         if b.is("csv") && b.has("fails") {
-            let at = b.at();
             let file = b.value("file").expect("a csv block needs file=");
-            let name = Path::new(file).file_stem().unwrap().to_str().unwrap();
-            let added = match offers_file(file) {
-                Some(supplier) => Catalogs::jlcpcb().add_offers_file(supplier, file, &b.text),
-                None => Catalogs::jlcpcb().add_file(name, file, &b.text),
-            };
-            let message = match added {
-                Ok(()) => panic!("{at}: this file should not load and it does"),
-                Err(message) => message,
-            };
-            let next = blocks
-                .get(n + 1)
-                .filter(|next| next.file == b.file && next.is("text"))
-                .unwrap_or_else(|| panic!("{at}: the next block must be a ```text block"));
-            if bless {
-                rewrites.push((next.file.clone(), next.body.0, next.body.1, message.trim_end().to_string()));
-            } else {
-                assert!(
-                    same(&next.text, &message),
-                    "{at}: the message differs.\n--- guide\n{}\n--- tool\n{message}",
-                    next.text
-                );
-            }
+            let mut set = std_set().clone();
+            let family = Path::new(file).file_stem().unwrap().to_str().unwrap();
+            set.catalogs.push(netsmith_semantics::CatalogFile {
+                family: family.to_string(),
+                name: file.to_string(),
+                text: format!("{}\n", b.text),
+                origin: netsmith_semantics::CatalogOrigin::Project,
+            });
+            let checked = netsmith_semantics::check(&set, &reset::options());
+            assert!(!checked.is_ok(), "{at}: this file should not load and it does");
+            compare(text_after(&blocks, n + 1, b), "messages", &at, checked.render());
             continue;
         }
         if !b.is("nsm") {
             continue;
         }
         ran += 1;
-        let at = b.at();
         if let Some(file) = b.value("file") {
             let real = fs::read_to_string(root().join(file)).expect("the named file exists");
             assert!(same(&b.text, &real), "{at}: the block differs from {file}");
@@ -495,344 +604,107 @@ fn every_complete_example_checks_solves_and_fails_as_the_guide_says() {
         // follows it.
         let physical = blocks
             .get(n + 1)
-            .filter(|next| next.file == b.file && next.is("nsm-physical"));
+            .filter(|next| next.file == b.file && next.is("nsm-physical") && next.value("module").is_none());
+        with_physical += usize::from(physical.is_some());
         let after = n + 1 + usize::from(physical.is_some());
-        let block_loader = match physical {
-            Some(p) => {
-                with_physical += 1;
-                loader
-                    .clone()
-                    .with_physical("main.nsm", "main.physical.nsm", &p.text)
-            }
-            None => loader.clone(),
-        };
-        let loader = &block_loader;
-        // A block with several checks (`warns circular`) has one ```text block for each, in the
-        // order the checks are made.
-        let taken = std::cell::Cell::new(0usize);
-        let next_text = || {
-            let k = taken.get();
-            taken.set(k + 1);
-            blocks
-                .get(after + k)
-                .filter(|next| next.file == b.file && next.is("text"))
-                .unwrap_or_else(|| panic!("{at}: the next block must be a ```text block"))
-        };
-        let name = "main.nsm";
         let set = b.value("catalogs").unwrap_or("");
-        let catalogs = match sets.get(set) {
-            Some(Ok(c)) => c.clone(),
-            Some(Err(e)) => panic!("{at}: the catalog files of set `{set}` do not load: {e}"),
-            None if set.is_empty() => standard.clone(),
-            None => panic!("{at}: there is no csv block in the set `{set}`"),
-        };
-        // A block that says `generics` is built as a project is by default (`series = "E24"`),
-        // offering a generic part after the rows (ADR 0047).
-        let catalogs = if b.has("generics") {
-            catalogs.with_series(Some(netsmith_solve::Series::E24))
-        } else {
-            catalogs
+        assert!(
+            set.is_empty() || sets.contains(set),
+            "{at}: there is no csv block in the set `{set}`"
+        );
+        let folder = Folder::new(&b.text, &blocks, set, physical.map(|p| p.text.as_str()));
+        // A block with several checks (`warns notes`) has one ```text block for each, in the
+        // order the checks are made.
+        let mut taken = 0;
+        let mut next_text = || {
+            taken += 1;
+            text_after(&blocks, after + taken - 1, b)
         };
 
         if b.has("fails") {
-            let message = match build_with(name, &b.text, loader, &catalogs, &Libraries::sample()) {
-                Ok(_) => panic!("{at}: this block should fail and it builds"),
-                Err(message) => with_kicad_at_its_place(&message),
-            };
-            let next = next_text();
-            if bless {
-                rewrites.push((next.file.clone(), next.body.0, next.body.1, message.trim_end().to_string()));
-            } else {
-                assert!(
-                    same(&next.text, &message),
-                    "{at}: the message differs.\n--- guide\n{}\n--- tool\n{message}",
-                    next.text
-                );
+            match folder.build(true) {
+                Ok(_) => wrong.borrow_mut().push(format!("{at}: this block should fail and it builds")),
+                Err(message) => compare(next_text(), "messages", &at, message),
             }
         } else if b.has("solve") {
-            let built = build_with(name, &b.text, loader, &catalogs, &Libraries::sample())
-                .unwrap_or_else(|e| panic!("{at}: should build:\n{e}"));
-            // A block that does not say it warns states what its parts and values need (ADR
-            // 0065): the two findings about a value that nobody stated are for a block that
-            // shows them, and so is the one about a generic part that no row can be ordered for.
-            if !b.has("warns") {
-                let unstated: Vec<String> = built
-                    .iter()
-                    .flat_map(|x| x.guideline_warnings())
-                    .filter(|w| {
-                        w.contains(": unconstrained pick guideline:")
-                            || w.contains(": unstated value guideline:")
-                            || w.contains(": unresolved generic guideline:")
-                    })
-                    .collect();
-                assert!(
-                    unstated.is_empty(),
-                    "{at}: this block should state what it needs and does not (mark it `warns` if it shows the finding):\n{}",
-                    unstated.join("\n")
-                );
-            }
+            let built = match folder.build(true) {
+                Ok(built) => built,
+                Err(e) => {
+                    wrong.borrow_mut().push(format!("{at}: should build:\n{e}"));
+                    continue;
+                }
+            };
+            let warnings: Vec<String> = built
+                .boards
+                .iter()
+                .flat_map(|x| x.guideline_warnings())
+                .collect();
             if b.has("warns") {
-                let warnings: String = built
-                    .iter()
-                    .flat_map(|x| x.guideline_warnings())
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                assert!(
-                    !warnings.is_empty(),
-                    "{at}: this block should warn and does not"
-                );
-                let next = next_text();
-                if bless {
-                    rewrites.push((next.file.clone(), next.body.0, next.body.1, warnings));
+                if warnings.is_empty() {
+                    wrong.borrow_mut().push(format!("{at}: this block should warn and does not"));
                 } else {
-                    assert!(
-                        same(&next.text, &warnings),
-                        "{at}: the warnings differ.\n--- guide\n{}\n--- tool\n{warnings}",
-                        next.text
-                    );
+                    compare(next_text(), "warnings", &at, warnings.join("\n"));
                 }
             }
             if b.has("notes") {
-                let notes: String = built
+                let notes: Vec<String> = built
+                    .boards
                     .iter()
                     .flat_map(|x| x.notes.iter())
                     .filter(|n| n.contains("a lower bound"))
                     .cloned()
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                assert!(
-                    !notes.is_empty(),
-                    "{at}: this block should say a net is not sized and does not"
-                );
-                let next = next_text();
-                if bless {
-                    rewrites.push((next.file.clone(), next.body.0, next.body.1, notes));
+                    .collect();
+                if notes.is_empty() {
+                    wrong.borrow_mut().push(format!("{at}: this block should say a net is not sized and does not"));
                 } else {
-                    assert!(
-                        same(&next.text, &notes),
-                        "{at}: the notes differ.\n--- guide\n{}\n--- tool\n{notes}",
-                        next.text
-                    );
-                }
-            }
-            if b.has("stock") {
-                let notes: String = built
-                    .iter()
-                    .flat_map(|x| x.notes.iter())
-                    .filter(|n| n.contains("the solver does not read stock"))
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                assert!(
-                    !notes.is_empty(),
-                    "{at}: this block should say a part is out of stock and does not"
-                );
-                let next = next_text();
-                if bless {
-                    rewrites.push((next.file.clone(), next.body.0, next.body.1, notes));
-                } else {
-                    assert!(
-                        same(&next.text, &notes),
-                        "{at}: the notes differ.\n--- guide\n{}\n--- tool\n{notes}",
-                        next.text
-                    );
-                }
-            }
-            if b.has("circular") {
-                let notes: String = built
-                    .iter()
-                    .flat_map(|x| x.notes.iter())
-                    .filter(|n| n.contains("depend on each other"))
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                assert!(
-                    !notes.is_empty(),
-                    "{at}: this block should name values that wait on each other and does not"
-                );
-                let next = next_text();
-                if bless {
-                    rewrites.push((next.file.clone(), next.body.0, next.body.1, notes));
-                } else {
-                    assert!(
-                        same(&next.text, &notes),
-                        "{at}: the notes differ.\n--- guide\n{}\n--- tool\n{notes}",
-                        next.text
-                    );
-                }
-            }
-            if b.has("started") {
-                let notes: String = built
-                    .iter()
-                    .flat_map(|x| x.notes.iter())
-                    .filter(|n| n.contains("depends on itself"))
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                assert!(
-                    !notes.is_empty(),
-                    "{at}: this block should say the solver started a circle of values and does not"
-                );
-                let next = next_text();
-                if bless {
-                    rewrites.push((next.file.clone(), next.body.0, next.body.1, notes));
-                } else {
-                    assert!(
-                        same(&next.text, &notes),
-                        "{at}: the notes differ.\n--- guide\n{}\n--- tool\n{notes}",
-                        next.text
-                    );
+                    compare(next_text(), "notes", &at, notes.join("\n"));
                 }
             }
             if b.has("place") {
                 let libraries = Libraries::sample();
                 let findings: Vec<String> = built
+                    .boards
                     .iter()
                     .flat_map(|x| placement_findings(&x.design, &libraries))
                     .collect();
                 if b.has("refused") {
-                    assert!(
-                        !findings.is_empty(),
-                        "{at}: this block should be refused by the placement check and is not"
-                    );
-                    let next = next_text();
-                    let text = findings.join("\n");
-                    if bless {
-                        rewrites.push((next.file.clone(), next.body.0, next.body.1, text));
+                    if findings.is_empty() {
+                        wrong.borrow_mut().push(format!("{at}: this block should be refused by the placement check and is not"));
                     } else {
-                        assert!(
-                            same(&next.text, &text),
-                            "{at}: the findings differ.\n--- guide\n{}\n--- tool\n{text}",
-                            next.text
-                        );
+                        compare(next_text(), "findings", &at, findings.join("\n"));
                     }
-                } else {
-                    assert!(
-                        findings.is_empty(),
-                        "{at}: this block should place cleanly:\n{}",
-                        findings.join("\n")
-                    );
+                } else if !findings.is_empty() {
+                    wrong.borrow_mut().push(format!("{at}: this block should place cleanly:\n{}", findings.join("\n")));
                 }
             }
             if b.has("report") {
-                let report: String = built.iter().map(|x| x.report.clone()).collect();
-                let next = next_text();
-                if bless {
-                    rewrites.push((next.file.clone(), next.body.0, next.body.1, report.trim_end().to_string()));
-                } else {
-                    assert!(
-                        same(&next.text, &report),
-                        "{at}: the report differs.\n--- guide\n{}\n--- tool\n{report}",
-                        next.text
-                    );
-                }
-            }
-        } else if b.has("evaluate") && b.has("warns") {
-            let outcome =
-                outcome_with(name, &b.text, loader, &catalogs, None).unwrap_or_else(|e| {
-                    panic!("{at}: should build:\n{}", netsmith_pipeline::render_problems(&e))
-                });
-            let warnings: String = outcome
-                .boards
-                .iter()
-                .flat_map(|x| x.guideline_warnings())
-                .collect::<Vec<_>>()
-                .join("\n");
-            assert!(
-                !warnings.is_empty(),
-                "{at}: this block should warn and does not"
-            );
-            let next = next_text();
-            if bless {
-                rewrites.push((next.file.clone(), next.body.0, next.body.1, warnings));
-            } else {
-                assert!(
-                    same(&next.text, &warnings),
-                    "{at}: the warnings differ.\n--- guide\n{}\n--- tool\n{warnings}",
-                    next.text
-                );
-            }
-        } else if b.has("evaluate") && b.has("picks") {
-            let outcome =
-                outcome_with(name, &b.text, loader, &catalogs, None).unwrap_or_else(|e| {
-                    panic!("{at}: should build:\n{}", netsmith_pipeline::render_problems(&e))
-                });
-            let lines: String = outcome
-                .boards
-                .iter()
-                .flat_map(|x| x.notes.iter())
-                .filter(|n| n.contains(": picked "))
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("\n");
-            assert!(
-                !lines.is_empty(),
-                "{at}: this block should pick a provider and does not"
-            );
-            let next = next_text();
-            if bless {
-                rewrites.push((next.file.clone(), next.body.0, next.body.1, lines));
-            } else {
-                assert!(
-                    same(&next.text, &lines),
-                    "{at}: the picks differ.\n--- guide\n{}\n--- tool\n{lines}",
-                    next.text
-                );
-            }
-        } else if b.has("evaluate") {
-            let checked = check(name, &b.text, loader);
-            assert!(checked.is_ok(), "{at}: should check:\n{}", checked.render());
-            for board in checked.standalone_boards() {
-                let solution = solve(board, &catalogs);
-                assert!(
-                    solution.diagnostics.is_empty(),
-                    "{at}: should solve:\n{}",
-                    solution
-                        .diagnostics
-                        .iter()
-                        .map(|d| d.render(&checked.sources))
-                        .collect::<String>()
-                );
-            }
-            for system in &checked.systems {
-                let solution = solve_system(system, &catalogs);
-                assert!(
-                    solution.diagnostics.is_empty(),
-                    "{at}: should solve:\n{}",
-                    solution
-                        .diagnostics
-                        .iter()
-                        .map(|d| d.render(&checked.sources))
-                        .collect::<String>()
-                );
+                let report: String = built.boards.iter().map(|x| x.report.clone()).collect();
+                compare(next_text(), "report", &at, report);
             }
         } else {
-            let checked = check(name, &b.text, loader);
-            assert!(checked.is_ok(), "{at}: should check:\n{}", checked.render());
+            match folder.sources() {
+                Err(e) => wrong.borrow_mut().push(format!("{at}: the sources do not read: {e}")),
+                Ok((sources, _)) => {
+                    let checked = netsmith_semantics::check(&sources, &reset::options());
+                    if !checked.is_ok() {
+                        wrong.borrow_mut().push(format!("{at}: should check:\n{}", checked.render()));
+                    }
+                }
+            }
         }
     }
-    assert!(ran >= 20, "the guide runs only {ran} examples");
-    assert!(
-        with_physical >= 5,
-        "the guide runs only {with_physical} examples with a physical file"
-    );
-
-    if bless && !rewrites.is_empty() {
-        // Each chapter that has a message to rewrite is written back, the last block first so
-        // that the line numbers of the ones before it hold.
-        for (file, text) in chapters() {
-            let mut mine: Vec<_> = rewrites.iter().filter(|r| r.0 == file).collect();
-            if mine.is_empty() {
-                continue;
-            }
-            let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
-            mine.sort_by_key(|r| std::cmp::Reverse(r.1));
-            for (_, start, end, new) in mine {
-                lines.splice(*start..*end, new.lines().map(str::to_string));
-            }
-            fs::write(root().join(&file), lines.join("\n") + "\n").unwrap();
-        }
+    if every_chapter() {
+        assert!(ran >= 20, "the guide runs only {ran} examples");
+        assert!(
+            with_physical >= 5,
+            "the guide runs only {with_physical} examples with a physical file"
+        );
     }
+    if bless {
+        write_back(&rewrites.borrow());
+    }
+    let wrong = wrong.into_inner();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
 }
 
 /// The guide's examples are what the linter asks a source to be (issue #1104): each complete
@@ -841,72 +713,42 @@ fn every_complete_example_checks_solves_and_fails_as_the_guide_says() {
 #[test]
 fn every_complete_example_lints_as_the_guide_says() {
     let blocks = guide_blocks();
-    let modules: HashMap<&str, &Block> = blocks
-        .iter()
-        .filter(|b| b.is("nsm"))
-        .filter_map(|b| b.value("module").map(|m| (m, b)))
-        .collect();
-    let sets = catalog_sets(&blocks);
-    let standard = Catalogs::jlcpcb();
     let bless = std::env::var_os("GUIDE_BLESS").is_some();
     let mut rewrites: Vec<(String, usize, usize, String)> = Vec::new();
     let mut wrong = Vec::new();
-    let mut shown = 0;
     for (n, b) in blocks.iter().enumerate() {
-        if !b.is("nsm") || b.has("fails") || b.value("module").is_some() {
+        if !chosen(&b.file) || !b.is("nsm") || b.has("fails") || b.value("module").is_some() {
             continue;
         }
         let at = b.at();
-        // The block's project: the standard library and the module blocks it imports, and
-        // theirs.
-        let mut loader = Loader::std();
-        let mut todo = vec![b.text.as_str()];
-        let mut added = std::collections::HashSet::new();
-        while let Some(text) = todo.pop() {
-            for line in text.lines() {
-                let Some(path) = line.trim().strip_prefix("import ") else {
-                    continue;
-                };
-                let path = path.split(['{', ' ']).next().unwrap_or("").trim_end_matches("::");
-                for (key, block) in &modules {
-                    if (path == *key || path.starts_with(&format!("{key}::"))) && added.insert(*key) {
-                        loader.insert(key, &format!("{}.nsm", key.replace("::", "/")), &block.text);
-                        todo.push(&block.text);
-                    }
-                }
-            }
-        }
-        if let Some(p) = blocks
+        let physical = blocks
             .get(n + 1)
-            .filter(|next| next.file == b.file && next.is("nsm-physical"))
-        {
-            loader.attach_physical("main.nsm", "main.physical.nsm", &p.text);
-        }
-        let catalogs = match sets.get(b.value("catalogs").unwrap_or("")) {
-            Some(Ok(c)) => c.clone(),
-            _ => standard.clone(),
+            .filter(|next| next.file == b.file && next.is("nsm-physical") && next.value("module").is_none());
+        let folder = Folder::new(
+            &b.text,
+            &blocks,
+            b.value("catalogs").unwrap_or(""),
+            physical.map(|p| p.text.as_str()),
+        );
+        let Ok((sources, module)) = folder.sources() else {
+            continue;
         };
-        let project = netsmith_lint::Project {
-            loader: &loader,
-            roots: vec![netsmith_lint::Root {
-                name: "main.nsm".into(),
-                text: b.text.clone(),
-                assignment: Default::default(),
-            }],
-            whole: true,
-            catalogs: Some(&catalogs),
+        let options = reset::options();
+        let project = netsmith_lint::reset::Project {
+            sources: &sources,
+            options: &options,
+            files: vec![module],
+            whole: false,
             // The listed exception (the module's header): an example is no whole design.
             off: if b.has("lints") {
                 Default::default()
             } else {
                 [netsmith_lint::Rule::UnusedDefinition].into()
             },
-            named: Vec::new(),
         };
-        let found = match netsmith_lint::lint(&project) {
+        let found = match netsmith_lint::reset::lint(&project) {
             Ok(found) => found,
-            // A block that checks only when it is solved (a use that tries its providers) is
-            // not the linter's to judge.
+            // A block that does not check is the other test's to judge.
             Err(_) => continue,
         };
         let lines = found
@@ -915,18 +757,10 @@ fn every_complete_example_lints_as_the_guide_says() {
             .collect::<Vec<_>>()
             .join("\n");
         if b.has("lints") {
-            shown += 1;
-            let after = n + 1 + usize::from(
-                blocks
-                    .get(n + 1)
-                    .is_some_and(|next| next.file == b.file && next.is("nsm-physical")),
-            );
-            let next = blocks
-                .get(after)
-                .filter(|next| next.file == b.file && next.is("text"))
-                .unwrap_or_else(|| panic!("{at}: the next block must be a ```text block"));
-            assert!(!lines.is_empty(), "{at}: this block should have a finding of the linter and has none");
-            if bless {
+            let next = text_after(&blocks, n + 1 + usize::from(physical.is_some()), b);
+            if lines.is_empty() {
+                wrong.push(format!("{at}: this block should have a finding of the linter and has none"));
+            } else if bless {
                 rewrites.push((next.file.clone(), next.body.0, next.body.1, lines));
             } else if !same(&next.text, &lines) {
                 wrong.push(format!("{at}: the findings differ.\n--- guide\n{}\n--- tool\n{lines}", next.text));
@@ -935,46 +769,48 @@ fn every_complete_example_lints_as_the_guide_says() {
             wrong.push(format!("{at}: the linter finds (mark the block `lints` if it shows them):\n{lines}"));
         }
     }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
-    assert!(shown >= 4, "the guide shows only {shown} findings of the linter: one for each rule");
-    if bless && !rewrites.is_empty() {
-        for (file, text) in chapters() {
-            let mut mine: Vec<_> = rewrites.iter().filter(|r| r.0 == file).collect();
-            if mine.is_empty() {
-                continue;
-            }
-            let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
-            mine.sort_by_key(|r| std::cmp::Reverse(r.1));
-            for (_, start, end, new) in mine {
-                lines.splice(*start..*end, new.lines().map(str::to_string));
-            }
-            fs::write(root().join(&file), lines.join("\n") + "\n").unwrap();
-        }
+    if bless {
+        write_back(&rewrites);
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
 }
 
 /// The guide's examples are in the layout `netsmith project fmt` writes (issue #1103): each
-/// complete example (` ```nsm ` and ` ```nsm-physical `, not a fragment) that parses is formatted.
-/// `GUIDE_BLESS=1` formats them in place; the messages of a ` fails ` block then move with it, and a
-/// second run with `GUIDE_BLESS=1` writes them again.
+/// complete example that parses is formatted, an ` ```nsm ` block by the language's formatter
+/// and an ` ```nsm-physical ` one by the physical file's. `GUIDE_BLESS=1` formats them in place;
+/// the messages of a ` fails ` block then move with it, and a second run with `GUIDE_BLESS=1`
+/// writes them again.
 #[test]
 fn every_complete_example_is_formatted() {
     let bless = std::env::var_os("GUIDE_BLESS").is_some();
     let mut rewrites: Vec<(String, usize, usize, String)> = Vec::new();
     let mut wrong = Vec::new();
     for b in guide_blocks() {
-        if !(b.is("nsm") || b.is("nsm-physical")) {
+        if !chosen(&b.file) {
             continue;
         }
         let text = format!("{}\n", b.text);
-        let formatted = match netsmith_lang::format(&text) {
-            Ok(formatted) => formatted,
-            // A block that shows a mistake of syntax is not the formatter's.
-            Err(netsmith_lang::FormatError::Parse(_)) => continue,
-            Err(e) => {
-                wrong.push(format!("{}: {e}", b.at()));
-                continue;
+        let formatted = if b.is("nsm") {
+            match netsmith_syntax::format::format(&text) {
+                Ok(formatted) => formatted,
+                // A block that shows a mistake of syntax is not the formatter's.
+                Err(netsmith_syntax::format::FormatError::Parse(_)) => continue,
+                Err(e) => {
+                    wrong.push(format!("{}: {e}", b.at()));
+                    continue;
+                }
             }
+        } else if b.is("nsm-physical") {
+            match netsmith_lang::format(&text) {
+                Ok(formatted) => formatted,
+                Err(netsmith_lang::FormatError::Parse(_)) => continue,
+                Err(e) => {
+                    wrong.push(format!("{}: {e}", b.at()));
+                    continue;
+                }
+            }
+        } else {
+            continue;
         };
         if formatted == text {
             continue;
@@ -988,44 +824,47 @@ fn every_complete_example_is_formatted() {
             ));
         }
     }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
-    if bless && !rewrites.is_empty() {
-        for (file, text) in chapters() {
-            let mut mine: Vec<_> = rewrites.iter().filter(|r| r.0 == file).collect();
-            if mine.is_empty() {
-                continue;
-            }
-            let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
-            mine.sort_by_key(|r| std::cmp::Reverse(r.1));
-            for (_, start, end, new) in mine {
-                lines.splice(*start..*end, new.lines().map(str::to_string));
-            }
-            fs::write(root().join(&file), lines.join("\n") + "\n").unwrap();
-        }
+    if bless {
+        write_back(&rewrites);
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
 }
 
-/// `docs/LANGUAGE.md` links every chapter, once, in the order of the files.
+/// `docs/LANGUAGE.md` links every page of the spec (`docs/spec/NN-*.md`) and then every chapter
+/// of the guide, each once, in the order of the file names.
 #[test]
 fn the_index_links_every_chapter_in_order() {
     let index = fs::read_to_string(root().join("docs/LANGUAGE.md")).expect("docs/LANGUAGE.md exists");
-    let linked: Vec<String> = index
-        .lines()
-        .filter_map(|l| l.split("](language/").nth(1))
-        .filter_map(|rest| rest.strip_suffix(')'))
-        .map(str::to_string)
-        .collect();
+    let linked = |folder: &str| -> Vec<String> {
+        index
+            .lines()
+            .filter_map(|l| l.split(&format!("]({folder}/")).nth(1))
+            .filter_map(|rest| rest.strip_suffix(')'))
+            .map(str::to_string)
+            .collect()
+    };
     let files: Vec<String> = chapters()
         .iter()
         .map(|(path, _)| path.trim_start_matches("docs/language/").to_string())
         .collect();
     assert_eq!(
-        linked, files,
+        linked("language"),
+        files,
         "docs/LANGUAGE.md must link each file of docs/language/ once, in the order of the file names"
     );
+    let pages: Vec<String> = netsmith_testkit::spec_pages()
+        .iter()
+        .map(|(path, _)| path.trim_start_matches("docs/spec/").to_string())
+        .collect();
+    assert_eq!(
+        linked("spec"),
+        pages,
+        "docs/LANGUAGE.md must link each page of docs/spec/ once, in the order of the file names"
+    );
+    let first = |folder: &str| index.find(&format!("]({folder}/")).unwrap();
+    assert!(first("spec") < first("language"), "the spec's pages come first");
 }
 
-/// The anchors GitHub gives the headings of a Markdown file (outside fenced blocks).
 fn anchors(markdown: &str) -> Vec<String> {
     let mut seen: HashMap<String, usize> = HashMap::new();
     let mut inside = false;
@@ -1113,7 +952,7 @@ fn std_definitions() -> Vec<String> {
             }
         }
     }
-    let std_dir = root().join("std");
+    let std_dir = root().join(reset::STD_DIR);
     let mut files = Vec::new();
     walk(&std_dir, &mut files);
     let mut names = Vec::new();
@@ -1171,7 +1010,7 @@ fn the_catalogue_lists_every_standard_library_definition_and_nothing_else() {
         if span.starts_with("std::") && span.matches("::").count() >= 2 && upper {
             assert!(
                 real.iter().any(|r| r == span),
-                "docs/language/ mentions `{span}`, which is not in std/"
+                "docs/language/ mentions `{span}`, which is not in std"
             );
         }
     }

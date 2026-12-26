@@ -1,0 +1,456 @@
+//! Power rails.
+
+/// A DC power rail: two terminals and the voltage between them. A rail on a board that
+/// nothing on the board drives is supplied from outside it.
+///
+/// `current` is what whatever is behind the rail draws from the net through `pos`: positive
+/// when it draws, negative when it supplies. A design states the load side
+/// (`.output.current &= 0mA..50mA`); the checker adds up the rails on each net so that
+/// what is drawn equals what is supplied (ADR 0007).
+///
+/// `neg` is on `GND` unless the board says otherwise (`.neg.net &= "AGND"`, ADR 0121).
+interface Rail {
+    .pos: Pin
+    .neg: Pin
+    .voltage: Voltage
+    .current: Current
+    /// The highest voltage the rail reaches, transients included (a clamp's voltage, a load
+    /// dump). `voltage` is the steady range. Rails joined with `~` share it, and a part that
+    /// limits a transient states it for the rail behind it.
+    .peak: Voltage
+    /// The highest voltage the rail reaches the wrong way round, as a positive number: the
+    /// negative transient of a vehicle's supply, or what a miswired harness puts on it (the
+    /// check treats it as a voltage that must be blocked). A design states it for the input,
+    /// where it can happen, and the first part of a `~>` chain from the rail that has a
+    /// `.supply_reverse_peak` is checked against it (ADR 0091). Left unstated, nothing is
+    /// checked and nothing is listed as not evaluated: the member is `optional` (ADR 0074),
+    /// because a member that is not would list one more note for every diode or TVS diode in
+    /// a chain from any rail, such as the rail behind a diode, which has no reverse peak and
+    /// needs none. It is a positive number (a datasheet says `-100V`), so that every
+    /// rating reads `<=` in the same direction as `.peak`; the number has the opposite sign to
+    /// the voltage it is. Only the first part of the chain that has the field is given it:
+    /// the part that meets the reversed supply blocks it or conducts it, and what is behind
+    /// is protected by it (a TVS diode behind a blocking diode would be found to conduct a
+    /// transient it never sees). A rail behind a blocking diode states `.reverse_peak &= 0V`
+    /// itself, since nothing derives it. The reverse voltage a diode sees is the supply's
+    /// reverse peak plus whatever voltage the rail behind it holds (a capacitor charged to the
+    /// input's voltage), which is not added: a board states `.d.max_reverse_voltage >=
+    /// .supply.reverse_peak + .load.peak`.
+    .reverse_peak: Voltage optional
+    /// The most current the load behind the rail draws at an instant, as a positive number: the
+    /// inrush of a capacitor charged through a resistor, a motor's start. `current` is the
+    /// steady range, and the DC analysis never reads this one, so it enters no balance, no
+    /// power and no shunt window (issue #750). The copper reads it (issue #1712): the load's
+    /// nets, and the parts in series in front of it, carry the peak where it is above
+    /// `current`, which the track drop measures at, and their tracks and vias are sized for heat
+    /// by `rms_current` where the rail states one and by this peak where it does not. It is
+    /// the rail's own: two loads joined to one source each state theirs, and `~` does not
+    /// share it. Each is checked against
+    /// `max_peak_current` alone, without the steady current of the other loads, so a board whose
+    /// loads start together states the sum on one of them. Left unstated, nothing is checked and
+    /// nothing is listed as not evaluated (ADR 0074).
+    .peak_current: Current optional
+    /// The most current the source behind the rail gives at an instant, as a positive number.
+    /// A regulator states it for its output (its continuous output current, the most the
+    /// datasheet promises), and rails joined with `~` share it, as they share `peak`. A load's
+    /// `peak_current` must not be above it.
+    .max_peak_current: Current optional
+    .peak_current <= .max_peak_current
+    /// How long one burst of the load lasts: the time it draws its `peak_current` at a stretch,
+    /// a radio's transmit slot of a few milliseconds (issue #1279). A load that bursts states
+    /// `current` as its average, the burst included, and `peak_current` as the current during
+    /// the burst. The average is what the balance, a regulator's dissipation, the power budget
+    /// and every other check of the steady state read; the peak is what the source must give,
+    /// and what the copper carries (issue #1712), its heat sized by `rms_current`. While the burst
+    /// lasts the other loads on the net keep drawing, so the check after the solve adds their
+    /// steady current to the peak and holds the sum against `max_peak_current`. What the source
+    /// cannot give comes from the capacitance across the rail: the capacitors between its `pos`
+    /// and `neg` give the rest for `burst`, and the rail may fall by that charge over their
+    /// effective capacitance down to the highest least voltage a part on the net states (a
+    /// `.voltage >= 3V` on its rail). Not shared by `~`: each load states its own. Left
+    /// unstated, the peak is an inrush, checked alone (issue #750), and nothing is listed as not
+    /// evaluated (ADR 0074).
+    .burst: Time optional
+    /// The fraction of the time the load spends in bursts: one 3 ms slot in every
+    /// 100 ms is `0.03`. The average cannot be less than the bursts' own share, so the most the
+    /// stated `current` reaches must be at least the most of `peak_current` times this (issue
+    /// #1279). Not shared by `~`. Left unstated, the average is taken as stated.
+    .duty: Number optional
+    max(.current) >= max(.peak_current) * max(.duty)
+    /// The heating (rms) current of the load behind the rail, as a positive number (issue
+    /// #1690): a modem that draws 2 A in short slots and 0.3 A rms states `.current &=
+    /// 0A..2A` and `.rms_current &= 0.3A`, or, as a load that bursts, its average as `.current`
+    /// and the 2 A as `.peak_current` (issue #1712). The peak (`peak_current` where it is above
+    /// `current`) is what the track-drop guideline measures the net's copper at; this one sizes
+    /// the copper for heat (the width IPC-2221 needs, the vias side by side, the router's
+    /// widths, `track_current` and `via_current`). On a net the rms currents add up (the rms of
+    /// a sum is never more than the sum of the rms values, so loads that burst together are
+    /// covered too), a rail or part that states none counts at its peak, and the net is never
+    /// held to more than its peak. Not shared by `~`: each load states its own. It is stated
+    /// only beside a known `current` and never above it (above `peak_current` for a load that
+    /// bursts, whose `current` is its average), or the build fails. Left unstated, the copper is
+    /// sized by the peak: `peak_current` where the rail states one above `current`, and
+    /// `current` otherwise (ADR 0074).
+    .rms_current: Current optional
+    /// The least voltage the rail may fall to while the regulator behind it is in dropout, below
+    /// the least of `.voltage` (issue #1301): an MCU that runs from 1.8 V on a 3.3 V regulator
+    /// fed from a falling cell lets the output follow the input down, and the board says how far
+    /// (`.v3.voltage_floor &= 2.7V`). `.voltage` stays the range the DC analysis holds the rail
+    /// at and the regulator's own checks read; the bounds that speak of the least voltage the
+    /// rail reaches are judged over its window, from the floor to the top of `.voltage`. The
+    /// dropout check (`.vin.voltage >= min(.vout.voltage) + .dropout`) then needs an input of
+    /// the floor plus the dropout, and every load's supply range (`.vcc.voltage >= 2.4V`) must
+    /// hold the whole window, or it is an error that names the floor. A value a relation works
+    /// out from `.voltage` (a logic level, a resistor's current) is not moved. Rails joined with
+    /// `~` share it. Left unstated, the window is `.voltage` and nothing changes (ADR 0074).
+    .voltage_floor: Voltage optional
+    .voltage_floor <= min(.voltage)
+    /// The longest a charge of the storage on this rail may take: the time a charger whose
+    /// output is joined with `~` to a cell (`std::sources::Cell`) or that holds a storage
+    /// capacitor up may take to charge it (issue #1262). It is a field of the connection, so the
+    /// charger's output and the cell's terminals, joined with `~`, share it, and either side may
+    /// state it (`.cell.terminals.charge_time_limit &= ..10.8ks`, three hours). The check after
+    /// the solve (issue #1264) charges the storage on the net at the least of the charger's
+    /// `.charge_current`, less the storage's leakage: a cell's `.capacity`, and the capacitance
+    /// across the rail from the least of its window (`.voltage_floor`, or the least of
+    /// `.voltage`) to the top of `.voltage` or the charger's least float voltage, whichever is
+    /// lower. Left unstated, nothing is checked (ADR 0074).
+    .charge_time_limit: Time optional
+    /// The narrowest track the nets of this rail are routed with: a lower bound, written as
+    /// a range (`.min_track &= 0.5mm..`). Both pins get it, since the return current is the
+    /// same current. A net takes the widest of the rails on it, so `GND` is as wide as the
+    /// widest rail that returns to it (ADR 0020). Unset, the net is routed at the process's
+    /// least.
+    ///
+    /// Why a field of the rail (the owner's decision, 2026-11-02): it adds no construct and
+    /// reuses `~`, narrowing and the module interface, since `~` between rails already equates
+    /// their fields, so a module's output rail carries the width out with no new rule. Both
+    /// ends of a rail get it because the return current is the same current. A width under
+    /// the process's least is the least. The router draws the net at the width and keeps clear
+    /// of other copper by it; a track leaves a pad at the net's width; the `.kicad_pro` has a
+    /// net class for each distinct width (`Track_0.8mm`) with a pattern for each net, with a
+    /// `priority`, which KiCad needs to read the class, and a clearance of its own only where a
+    /// rail's `.min_clearance` asks for more than the process's least.
+    /// Rejected: a class that lists nets (`NetClass { .nets &= "VIN,3V3" }`: it names a net a
+    /// second time in a string list, a typo is a silent miss, and a net in two classes needs a
+    /// tie-break) and a `net "VIN" { ... }` statement (a second statement shape for what a
+    /// rail's field already says for power nets, and another place that spells the net's
+    /// name). A signal that must be wide has no rail: widen every net with
+    /// `.process.min_track`. A via size per class is not built (issue #60).
+    .min_track: Length
+    /// The least space between copper of the nets of this rail and copper of any other net: a
+    /// lower bound, written as a range (`.min_clearance &= 0.5mm..`), with the rules of
+    /// `.min_track` (the owner's decision, 2026-11-15, issue #758). Both pins get it. A net
+    /// takes the largest of the rails on it. Unset, or under the process's least
+    /// (`.process.min_clearance`), the net keeps the process's least. A module's output rail
+    /// carries it out through `~`. Between two nets the larger of their clearances applies, as
+    /// KiCad applies it. The router keeps every other net's copper that far from the net's
+    /// tracks, vias and pads, the pours keep it, the design rules check judges it, and the
+    /// `.kicad_pro` has a net class for each distinct width and clearance (`Clearance_0.5mm`,
+    /// `Track_0.8mm_Clearance_0.5mm`) that states it. A high-voltage net, or a rail the board
+    /// house wants kept further from other copper, says so here.
+    .min_clearance: Length
+    // Ground is `GND` unless a rail says otherwise. A board states ground once, by saying
+    // nothing: a rail with no statement for `.neg.net` is on `GND`, and a rail with its own
+    // ground (isolated, analog) states it, `.agnd_rail: Rail { .neg.net &= "AGND" }`. The
+    // name is a default (ADR 0051) and takes effect only where the rail is on a board, since
+    // only a board names nets (ADR 0121); a rail joined (`~`) to a pin or rail whose net a
+    // `&=` names keeps that name.
+    .neg.net ?= "GND"
+    /// `"none"`, or what keeps this rail's ground apart from the board's other grounds (`"isolated
+    /// DC-DC"`, `"digital isolator"`): an isolated ground. Unset is the same as `"none"`. A rail
+    /// that states it has a ground of its own, so it states its net too (`.neg.net &=
+    /// "ISO_GND"`), and its ground is refused on the net of a rail of the board that is not
+    /// isolated. A system's mates must not join it to another ground of its board, through
+    /// other boards' grounds, since that joins the two sides of the barrier. Each ground is a
+    /// net of its own, so the voltages, the balance of currents and the current through mated
+    /// contacts are read for each apart. Rails joined with `~` share it (issue #793, the
+    /// direction of ADR 0040).
+    .isolated: String
+}
+
+/// What a part between two rails does with current that would flow backwards, from its output
+/// to its input (issue #1258): the type of the `.reverse` of `LinearRegulator`, `BuckIc` and
+/// `LoadSwitch`. A board's `scenario` reads it to say where a backup source on an output reaches
+/// when the input's supply is taken away. A part states what its datasheet says
+/// (`.reverse.path &= ReversePath::Blocking`, with `import std::sources::ReversePath`); one that
+/// states nothing has the defaults below, a body diode, which is the case in which the most is
+/// powered from behind.
+enum ReversePath {
+    /// The output reaches the input through a diode, the body diode of the pass transistor (a
+    /// linear regulator's PMOS, a buck's high-side switch, a load switch's MOSFET): the input
+    /// sits `forward_voltage` below the output.
+    BodyDiode,
+    /// The part blocks current from its output to its input (a regulator or a load switch with
+    /// reverse-current protection): nothing reaches the input from behind, the leakage aside.
+    Blocking,
+}
+
+/// The reverse behaviour of a part between two rails (issue #1258). A load switch that is on
+/// passes its output back to its input through its on resistance as well, unless it blocks.
+interface Reverse {
+    /// How current from the output reaches the input.
+    .path: ReversePath
+    .path ?= ReversePath::BodyDiode
+    /// The drop across the body diode, from the output to the input. The default is wide on
+    /// purpose and not one datasheet's: from a silicon junction at a small current to the most
+    /// a power MOSFET's source-drain diode drops at its rated current, so that a part that
+    /// states nothing is judged both at the highest and at the lowest voltage its input may be
+    /// fed at. A part narrows it from its datasheet.
+    .forward_voltage: Voltage
+    .forward_voltage ?= 0.4V..1.2V
+    /// The most current the part passes from its output to its input before it limits it (a
+    /// regulator's reverse-current limit, a body diode's rating). The loads on the input that
+    /// draw more than this cannot be held up from behind, and the input's voltage is not known.
+    /// Optional (ADR 0074): a part that states none passes what its input draws.
+    .max_current: Current optional
+}
+
+/// The impedance the tracks of one net are held to (issue #1007): one pin that `~` joins to
+/// the pin or the net the track is on, and the target from the track to its reference layer. A
+/// 50 ohm antenna line is `.rf_line: TrackImpedance { .impedance &= 50ohm }` and
+/// `.rf_line.line ~ .rf.signal`. `fab-notes.txt` then says, for each layer a track may be on,
+/// the width that gives it, from the process's build-up, and the impedance of the width the
+/// router draws. The router draws the net at that width on each layer (issue #1025), never
+/// narrower than the process's least track or what the net's current needs; what the board
+/// cannot give (no build-up, no width in a formula's domain) is a finding of the guideline
+/// `impedance target`. The net is an RF net (issue #1274): the placer and the router take it
+/// first and keep it short, and the router keeps it on one layer with no via, unless the
+/// physical file says `.pin route any_layer` of it.
+///
+/// Why an interface of its own, joined with `~` (the choice follows `Rail`'s `.min_track`,
+/// the owner's decision of 2026-11-02 that a width is a field of a std interface and not a
+/// construct): it adds no syntax, a module carries its target out through its interface, and
+/// the net is the one the pin is joined to, not a string that a typo would miss. Rejected: a
+/// field on `Pin` (every pin of every part would have it) and a `net "RF" { ... }` statement
+/// (a second shape for what an interface says, and another place that spells a net's name).
+/// The language-design choice here is the smallest the owner's precedent allows, written
+/// down for review.
+interface TrackImpedance {
+    .line: Pin
+    /// The impedance, as a single value (`50ohm`).
+    .impedance: Resistance
+}
+
+/// How tracks turn: the type of a `TrackPath`'s `.corner` (issue #1275) and a board's (#1508).
+enum TrackCorner {
+    /// Each bend of 45 degrees or less is rounded with an arc, as the router rounds the bends
+    /// of every net it can.
+    Rounded,
+    /// Each bend is cut at 45 degrees and keeps its corner: no arc is drawn on the nets.
+    Mitered,
+}
+
+/// One line of one impedance from a pin to a pin, through the parts in series on it (issue
+/// #1275): a 50 ohm antenna line from a radio's pin through a DC-blocking capacitor and a 0 ohm
+/// link to a connector is one statement, `.rf: TrackPath { .impedance &= 50ohm }` with
+/// `.rf.first ~ .radio.ant` and `.rf.last ~ .j1.sig`. The nets of the path are the chain of nets
+/// from the net of `.first` to the net of `.last`, each two joined by a part with two pins on
+/// them (a capacitor, a resistor, an inductor or a ferrite in series); a rail's net (a supply or
+/// a ground) is never a link of the chain, so a part to ground beside the line (a shunt of a
+/// matching network) is not in series, and an end on a rail's net is an error. A path whose chain
+/// is not one, none or two of the same length, is an error of the build that names them.
+///
+/// Each net of the path takes the target as a `TrackImpedance` of its own would: the router
+/// draws it at the width that gives `.impedance`, it is an RF net (placed and routed first, on
+/// one layer, issue #1274), and `fab-notes.txt` gives its width on each layer. The budget is
+/// over the whole chain: the tracks of all its nets together are no longer than the top of
+/// `.budget_length`, and `netsmith board nets`, `board drc` and `fab-notes.txt` say each path's
+/// length against it. Given `.frequency` and a build-up with a loss tangent, they also say the
+/// loss of its tracks against `.budget_loss` (issue #1405).
+///
+/// Why an interface joined with `~` to the first and the last pin: the owner's decision on
+/// issue #1275. A module carries the path out through its interface, as a `TrackImpedance`.
+interface TrackPath {
+    /// The pin the line starts at (the radio's antenna pin).
+    .first: Pin
+    /// The pin the line ends at (the connector's signal pin).
+    .last: Pin
+    /// The impedance, as a single value (`50ohm`), from each track to its reference layer.
+    .impedance: Resistance
+    /// The most the tracks of the whole chain may be long together, as a range whose top is
+    /// the limit (`.rf.budget_length &= 0mm..25mm`). Unset, the length is said and not judged.
+    .budget_length: Length optional
+    /// The most the tracks of the whole chain may lose, in decibels, as a range whose top is the
+    /// limit (`.rf.budget_loss &= 0..0.5`). The loss is worked out at `.frequency` from the
+    /// build-up's loss tangent (`.stackup.loss_tangent`) and judged as the length is; the
+    /// insertion loss of the parts in series is not counted. Unset, the loss is said and not
+    /// judged.
+    .budget_loss: Number optional
+    /// The frequency the line carries (`.rf.frequency &= 2.4GHz`), as one value: the tracks'
+    /// loss is worked out at it, the copper's skin-effect loss and the dielectric's (issue
+    /// #1405). Unset, no loss is worked out.
+    .frequency: Frequency optional
+    /// How the path's tracks turn at a bend.
+    .corner: TrackCorner
+    .corner ?= TrackCorner::Rounded
+    /// Ground vias along both sides of the path's tracks at this distance from each other
+    /// (`.rf.fence &= 1.5mm`), each as near the track as the rules' space allows, joined to the
+    /// ground of the board: the net of the pour on the track's layer, else of an inner plane
+    /// that is a rail's net. A place no via fits is left without one. Unset, no fence.
+    .fence: Length optional
+}
+
+/// The impedance between the two tracks of a pair, an edge-coupled differential pair (issue
+/// #1007): `.p` and `.n` are joined with `~` to the pair's two nets (`.usb.dp` and
+/// `.usb.dm`), `.impedance` is the target between them (90 ohm for USB 2.0) and `.spacing`
+/// the space between the two tracks, edge to edge, which the figure needs because the width
+/// that gives a differential impedance depends on it. The router draws the two nets as a diff
+/// pair, whatever their names (issue #1025): each at the width that gives the differential
+/// impedance at `.spacing`, never nearer its partner (or other copper) than `.spacing`, and
+/// beside its partner within a grid cell of it.
+interface PairImpedance {
+    .p: Pin
+    .n: Pin
+    /// The differential impedance, as a single value (`90ohm`).
+    .impedance: Resistance
+    /// The space between the two tracks, edge to edge, as a single value.
+    .spacing: Length
+    /// The most the two tracks' lengths may differ by (issue #1234), as `DiffPair.skew` is: the
+    /// router lengthens the shorter until they differ by no more, and `netsmith board nets` and
+    /// `board drc` judge the pair against its top. Offered at `0mm..0.1mm`, the router's target;
+    /// a board whose link asks for less narrows it (`.pair.skew &= 0mm..0.05mm`).
+    .skew: Length
+    .skew ?= 0mm..0.1mm
+}
+
+/// Two nets that are a diff pair, with no impedance stated (issue #1193): `.p` and `.n` are
+/// joined with `~` to the pair's two nets, and the router routes them as it routes the nets of a
+/// `PairImpedance` or two nets whose names differ only in a suffix pair (`dp` and `dm`, `_P` and
+/// `_N`): as one object, at one pitch (the gap between them is their clearance), their vias side
+/// by side, and the shorter net lengthened by a meander until the two are as long to the router's
+/// skew limit, `.skew` (issue #1223; `netsmith board nets` measures it). It sets no width and no spacing:
+/// each net keeps the width and the clearance it has. A pair whose impedance matters is a `PairImpedance`, which is a diff
+/// pair too. A bus of the standard library whose lines are a pair says so itself (`std::bus::Can`).
+///
+/// Why an interface of its own, joined with `~`, as `TrackImpedance` and `PairImpedance` are:
+/// it adds no syntax, a module carries the pair out through its interface, and the nets are the
+/// ones the pins are joined to, not strings that a typo would miss. Built by an agent while the
+/// owner was away; the other spellings are in the pull request of issue #1193.
+interface DiffPair {
+    .p: Pin
+    .n: Pin
+    /// The most the two nets' track lengths may differ by (issue #1234): the router lengthens
+    /// the shorter with a meander until they differ by no more, and `netsmith board nets` and
+    /// `board drc` judge the pair against the top of the range. Offered at `0mm..0.1mm`, the
+    /// router's grid, which is well inside what the links netsmith's boards carry ask (USB 2.0
+    /// high speed asks a whole path under 100 ps, many mm of track); a board whose link asks
+    /// for less narrows it (`.lines.skew &= 0mm..0.05mm`), and a bus of the standard library
+    /// offers the figure of its standard (`std::bus::Can`). Why a field and not an interface of
+    /// its own: the owner's decision on issue #1234.
+    .skew: Length
+    .skew ?= 0mm..0.1mm
+}
+
+/// Nets whose tracks are matched in length (issue #1234), a parallel bus or a byte lane: each
+/// line is joined with `~` to a net of the group, `.lane.lines[0] ~ .u.d0` up to
+/// `.lane.lines[7] ~ .u.d7`, and the group has as many lines as the indices the board joins (the
+/// owner's decision on issue #1252: no count is written anywhere). The router lengthens the
+/// shorter nets towards the longest with meanders until no two differ by more than the top of
+/// `.tolerance`, and `netsmith board nets` and `board drc` list each net's length and the group's
+/// spread. A line on no net (an index skipped), two lines on one net, a group of fewer than two
+/// nets and a tolerance with no top or a top of 0 are errors of the build.
+///
+/// Why an interface joined with `~`, as `DiffPair` is: a module carries the group out through
+/// its interface, and the nets are the ones the lines are joined to, not strings that a typo
+/// would miss (the owner's decision on issue #1234).
+interface LengthGroup {
+    /// The group's nets, one line for each, named by index from `[0]`.
+    .lines: [Pin]
+    /// The most the longest and the shortest net may differ by, as a range whose top is the
+    /// limit (`.lane.tolerance &= 0mm..0.5mm`). It has no default: what a bus allows depends on
+    /// its clock and its interface's timing, which the board knows and the library does not.
+    .tolerance: Length
+}
+
+/// What a rechargeable cell is made of (issue #1262): the type of `Cell`'s `.chemistry` and of the
+/// `chemistry` column of the catalog `cell`. A row states the variant's name as it is (`LiIon`).
+enum Chemistry {
+    /// Lithium-ion, in a metal can (an 18650, a coin cell such as the LIR2032).
+    LiIon,
+    /// Lithium-ion polymer, in a pouch.
+    LiPolymer,
+    /// Lithium iron phosphate.
+    LiFePO4,
+    /// Nickel-metal hydride.
+    NiMH,
+}
+
+/// A rechargeable cell (issue #1262): one cell whose terminals are the rail `.terminals`, which
+/// the cell gives (the DC analysis takes it as a source: its net is held over the range the
+/// design states for `.terminals.voltage`). A charger charges it through the same rail: a
+/// `std::parts::regulator::Charger` whose `.out` is joined with `~` to `.terminals` is checked
+/// against the cell after the solve:
+///
+/// - the charger's `.float_voltage` must lie within the cell's `.float_voltage`, both ends;
+/// - the charger's `.thermistor_window` must lie within the cell's `.charge_temperature`, both
+///   ends (a charger that states no window is not judged on it);
+/// - the most of the charger's `.charge_current` must be at most the cell's
+///   `.max_charge_current`.
+///
+/// Every value is the cell's datasheet's, as a row of the catalog `cell` states it:
+///
+/// - `.chemistry` is what the cell is made of (`Chemistry`).
+/// - `.capacity` is the rated capacity as a charge, in coulombs: 1 mAh is 3.6 C, so a cell of
+///   1000 mAh states `3.6kC`. The language has no ampere-hour.
+/// - `.internal_resistance` is the datasheet's largest internal resistance (AC at 1 kHz on most
+///   datasheets; the row's `notes` say which).
+/// - `.charge_temperature` is the range of temperatures the cell may be charged in, and
+///   `.discharge_temperature` the range it may be discharged in (narrower when charging: a
+///   lithium cell is charged from 0 degC, and discharged from -20 degC).
+/// - `.float_voltage` is the voltage the cell is charged to and held at, as the datasheet's
+///   range (`4.2V +/- 50mV`): a charger's regulation voltage must lie within it.
+/// - `.max_charge_current` is the largest charge current the datasheet allows (its standard or
+///   its fastest charge, as the datasheet gives it, the row's `notes` say which).
+/// - `.discharge_peak_current` is the most current the cell gives when it discharges, as its
+///   datasheet states it (its peak or pulse discharge current), an optional column of the row,
+///   or stated by the board for the current the circuit draws from it. Stated, it is a current
+///   on the nets of `.terminals.pos` and `.terminals.neg`, as a part's stated current is (issue
+///   #1689): those nets carry at least it, so a burst sizes their tracks and vias, though the DC
+///   analysis gives the cell only what the loads draw at their steady state.
+///
+/// The standard catalog `cell` has no row yet: no cell has a recorded source
+/// (`data/jlcpcb/README.md`). A project adds rows in a file of its own catalog `cell`. The
+/// pins are `+` (pad 1) and `-` (pad 2) in whatever package the row names.
+///
+/// The time a charge takes is checked against the rail's `.charge_time_limit` (issue #1264), as
+/// the cell's `.capacity` over the least of the charger's charge current: the charge is taken
+/// as constant-current from empty.
+///
+/// Not modelled: the cell's voltage over its state of charge, the constant-voltage tail of a
+/// charge, the self-discharge and ageing.
+generic Cell {
+    .designator &= "BT"
+
+    .terminals: Rail
+    dc source .terminals
+
+    pins {
+        //  pin        kind  name pad
+        .terminals.pos power "+" "1"
+        .terminals.neg power "-" "2"
+    }
+
+    /// What the cell is made of.
+    .chemistry: Chemistry
+    /// The rated capacity, in coulombs (1 mAh is 3.6 C).
+    .capacity: Charge
+    /// The largest internal resistance the datasheet gives.
+    .internal_resistance: Resistance
+    /// The temperatures the cell may be charged in.
+    .charge_temperature: Temperature
+    /// The temperatures the cell may be discharged in.
+    .discharge_temperature: Temperature
+    /// The voltage the cell is charged to and held at, as the datasheet's range.
+    .float_voltage: Voltage
+    /// The largest charge current the datasheet allows.
+    .max_charge_current: Current
+    /// The most current it gives when it discharges: a current on the nets of its terminals.
+    .discharge_peak_current: Current optional
+
+    .package: Package
+    catalog cell {
+        .chemistry, .capacity, .internal_resistance, .charge_temperature, .discharge_temperature,
+        .float_voltage, .max_charge_current, .package, .discharge_peak_current optional
+    }
+}

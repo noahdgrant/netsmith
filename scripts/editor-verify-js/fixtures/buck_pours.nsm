@@ -8,12 +8,15 @@ import std::sources::Rail
 
 board BuckPours {
     /// JLCPCB's two-layer process, both faces poured with ground.
-    .process: TwoLayer { .stackup.thickness &= 1.6mm; .top.net &= "GND"; .bottom.net &= "GND" }
+    .process: TwoLayer { .stackup.thickness &= 1.6mm }
+    .top: Pour { .layer &= Layer::Top }
+    .bottom: Pour { .layer &= Layer::Bottom }
+    .top.copper ~ .input.neg
+    .bottom.copper ~ .input.neg
 
     /// The input rail, supplied from outside the board.
     .input: Rail { .voltage &= 5V +/- 5%; .pos.net &= "VIN"; .neg.net &= "GND" }
-    /// What the outside world draws from the output.
-    .output: Rail { .pos.net &= "3V3"; .current &= 0mA..500mA }
+    .output: Rail { .pos.net &= "3V3" }
 
     .reg: Buck<Rt8059> { .vout.voltage &= 3.3V +/- 5% }
 
@@ -26,4 +29,10 @@ board BuckPours {
     .input.neg ~ .power_in.p2
     .output.pos ~ .power_out.p1
     .output.neg ~ .power_out.p2
+
+    /// What the outside world draws from the output, through its header. (A board's own rail
+    /// is where current enters it, 12 4.2, so the load is the header's.)
+    .power_out.p1.current &= 0mA..500mA
+    .power_out.p2.current &= -500mA..0mA
+    .power_out.p2.current == -.power_out.p1.current
 }

@@ -1,7 +1,5 @@
 # 04 Relations: `&=`, `==`, `<=`, `>=`, `?=`, `optional`
 
-Status: accepted by the owner on 2026-12-21.
-
 ## 1. What a relation is
 
 A relation is a statement about values that must hold in the worst case: for every value the members it reads can take. A design is correct when every relation holds. The solver's job is to pick parts that make them all hold. A relation never runs once and is never "done": it is true or false of the finished design.
@@ -138,19 +136,7 @@ The order of statements never matters. A design means the same thing with its st
 - **A relation made by a join.** `~` makes values equal (page 05).
 - **How the solver searches.** The spec says what a correct design is. The solver's order of work is not part of the language.
 
-## 6. Changes from today's language
-
-| Today | In the reset | Why |
-|---|---|---|
-| `?=`, `defaults { Kind.f ?= }`, the physical file's `defaults`, `#[assembly]`, `?~` | `?=` alone | One default (the audit's question 3) |
-| An interface's default gives way across a join (ADR 0148); other defaults do not, so a joined 5 V rail and a module's 3.3 V default contradict | Every default gives way to a narrowing through a join | One rule for every default |
-| `==` "takes" a range only when it is the only equation, with special cases for windows and picks | A member is what its equations give; its narrowings are requirements on that | The same answer in fewer words |
-| The guide says `&=` takes a constant, yet `&=` with members on its right is used | A narrowing may read members, and waits for them | Page 01 |
-| `optional` on members, pin rows, catalog columns and `lines` rows, with different meanings | `optional` is for values, and for a pin a provider may lack | One meaning: it may be absent, and that is no fault |
-| A relation that reads an unstated `optional` member is skipped silently | Each relation says what happens with `if given(.x)`, `.x else b`, or a `check` | The rule that reads the figure knows what its absence means; the source shows it |
-| `min`/`max` allowed only inside `<=` and `>=` | Functions, page 11 | |
-
-## 7. The owner's choices
+## 6. The owner's choices
 
 Decided on 2026-12-21:
 

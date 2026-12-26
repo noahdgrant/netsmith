@@ -6,11 +6,12 @@
         "refdes": "J1",
         "kind": "Header1x2",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
-        "package": null,
+        "package": "PinHeader_1x02_P2.54mm",
         "path": "power_in",
         "pins": [
           {
@@ -39,11 +40,12 @@
         "refdes": "J2",
         "kind": "Header1x2",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x02",
-        "package": null,
+        "package": "PinHeader_1x02_P2.54mm",
         "path": "power_out",
         "pins": [
           {
@@ -70,10 +72,12 @@
       },
       {
         "refdes": "C1",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "10u",
+        "value": "10uF 10V",
         "package": "0402",
         "path": "stage.input_cap",
         "pins": [
@@ -101,10 +105,12 @@
       },
       {
         "refdes": "C2",
-        "kind": "Capacitor",
-        "provides": [],
+        "kind": "CatalogCapacitor",
+        "provides": [
+          "Capacitor"
+        ],
         "declared_kind": "capacitor",
-        "value": "22u",
+        "value": "22uF 6.3V",
         "package": "0603",
         "path": "stage.output_cap",
         "pins": [
@@ -132,8 +138,10 @@
       },
       {
         "refdes": "U1",
-        "kind": "LinearRegulator",
-        "provides": [],
+        "kind": "CatalogLdo",
+        "provides": [
+          "LdoIc"
+        ],
         "declared_kind": "ic",
         "value": "XC6206P332MR-G",
         "package": "SOT-23",
@@ -304,27 +312,27 @@
       "net_currents": [
         {
           "net": "3V3",
-          "current": 0.05,
-          "least_width": 0.006026516109918563,
+          "current": 0.016818181818198642,
+          "least_width": 0.0013408775950320521,
           "vias": 1,
-          "source": "rail `output`: 0 mA to 50 mA",
-          "from": "sum"
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
         },
         {
           "net": "GND",
-          "current": 0.066818181836,
-          "least_width": 0.008989913103250993,
+          "current": 0.026359135913617732,
+          "least_width": 0.002492094350101174,
           "vias": 1,
-          "source": "the sum of the currents on it with every load on at once: rail `output` 50 mA + rail `stage.regulator.vin` 16.8 mA",
-          "from": "sum"
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
         },
         {
           "net": "VIN",
-          "current": 0.016818181835999996,
-          "least_width": 0.0013408775969896572,
+          "current": 0.016818181818198642,
+          "least_width": 0.0013408775950320521,
           "vias": 1,
-          "source": "rail `stage.regulator.vin`: 7.28 mA to 16.8 mA",
-          "from": "sum"
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
         }
       ],
       "outline": null,
@@ -386,6 +394,34 @@
           },
           {
             "name": "neg",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "power_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "VIN"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
+      },
+      {
+        "path": "power_out.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "3V3"
+          },
+          {
+            "name": "contacts[1]",
             "net": "GND"
           }
         ]
@@ -454,7 +490,7 @@
         "text": "Turns the 5 V it is given into 3.3 V for the other board.",
         "at": {
           "file": "two_boards.nsm",
-          "line": 39
+          "line": 50
         },
         "anchors": [],
         "result": null
@@ -465,18 +501,7 @@
         "text": "The input rail is supplied from outside the system.",
         "at": {
           "file": "two_boards.nsm",
-          "line": 44
-        },
-        "anchors": [],
-        "result": null
-      },
-      {
-        "path": "output",
-        "kind": "doc",
-        "text": "What the rest of the system draws from the output: up to 50 mA, the most this board is built to give.",
-        "at": {
-          "file": "two_boards.nsm",
-          "line": 50
+          "line": 54
         },
         "anchors": [],
         "result": null
@@ -487,7 +512,7 @@
         "text": "A linear regulator with a capacitor on its input and on its output.",
         "at": {
           "file": "two_boards.nsm",
-          "line": 17
+          "line": 28
         },
         "anchors": [],
         "result": null
@@ -523,8 +548,10 @@
     "parts": [
       {
         "refdes": "D1",
-        "kind": "Led",
-        "provides": [],
+        "kind": "CatalogLed",
+        "provides": [
+          "Led"
+        ],
         "declared_kind": "led",
         "value": "KT-0603R",
         "package": "0603",
@@ -556,11 +583,12 @@
         "refdes": "J1",
         "kind": "Socket1x2",
         "provides": [
+          "MatingConnector",
           "Connector"
         ],
         "declared_kind": "connector",
         "value": "Conn_01x02_Socket",
-        "package": null,
+        "package": "PinSocket_1x02_P2.54mm",
         "path": "power_in",
         "pins": [
           {
@@ -587,10 +615,12 @@
       },
       {
         "refdes": "R1",
-        "kind": "Resistor",
-        "provides": [],
+        "kind": "CatalogResistor",
+        "provides": [
+          "Resistor"
+        ],
         "declared_kind": "resistor",
-        "value": "100",
+        "value": "100ohm",
         "package": "0402",
         "path": "r1",
         "pins": [
@@ -728,51 +758,27 @@
       "net_currents": [
         {
           "net": "3V3",
-          "current": 0.01681818181818182,
-          "least_width": 0.0013408775950302018,
+          "current": 0.016818181818198642,
+          "least_width": 0.0013408775950320521,
           "vias": 1,
-          "source": "part `r1`: 7.28 mA to 16.8 mA",
-          "from": "sum"
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
         },
         {
           "net": "GND",
-          "current": 0.01681818181818182,
-          "least_width": 0.0013408775950302018,
+          "current": 0.016818181818198642,
+          "least_width": 0.0013408775950320521,
           "vias": 1,
-          "source": "part `led`: 7.28 mA to 16.8 mA",
-          "from": "sum"
-        },
-        {
-          "net": "net-led.anode",
-          "current": 0.016818181835999996,
-          "least_width": 0.0013408775969896572,
-          "vias": 1,
-          "source": "the most the DC analysis finds into it over every corner of its ranges; every current at its largest at once would be 16.8 mA",
+          "source": "the most the DC analysis finds into it over every value of its ranges",
           "from": "analysis"
-        }
-      ],
-      "pin_currents": [
-        {
-          "net": "net-led.anode",
-          "path": "led.anode",
-          "pins": [
-            {
-              "refdes": "D1",
-              "pin": "2"
-            }
-          ],
-          "current": 0.01681818181818182
         },
         {
           "net": "net-led.anode",
-          "path": "r1.b",
-          "pins": [
-            {
-              "refdes": "R1",
-              "pin": "2"
-            }
-          ],
-          "current": 0.01681818181818182
+          "current": 0.016818181818198642,
+          "least_width": 0.0013408775950320521,
+          "vias": 1,
+          "source": "the most the DC analysis finds into it over every value of its ranges",
+          "from": "analysis"
         }
       ],
       "outline": null,
@@ -818,6 +824,20 @@
             "net": "GND"
           }
         ]
+      },
+      {
+        "path": "power_in.mating",
+        "type_name": "Mating",
+        "members": [
+          {
+            "name": "contacts[0]",
+            "net": "3V3"
+          },
+          {
+            "name": "contacts[1]",
+            "net": "GND"
+          }
+        ]
       }
     ],
     "notes": [
@@ -827,7 +847,7 @@
         "text": "A status LED that runs from 3.3 V.",
         "at": {
           "file": "two_boards.nsm",
-          "line": 64
+          "line": 72
         },
         "anchors": [],
         "result": null
@@ -838,7 +858,7 @@
         "text": "Supplied by the other board, through this socket.",
         "at": {
           "file": "two_boards.nsm",
-          "line": 69
+          "line": 76
         },
         "anchors": [
           "led",
@@ -846,21 +866,6 @@
           "r1"
         ],
         "result": null
-      },
-      {
-        "path": "",
-        "kind": "relation",
-        "text": ".led.current == (.input.voltage - .led.forward_voltage) / .r1.resistance",
-        "at": {
-          "file": "two_boards.nsm",
-          "line": 78
-        },
-        "anchors": [
-          "led",
-          "r1"
-        ],
-        "result": "led.current = 7.277mA..16.82mA",
-        "derived": true
       }
     ],
     "modules": []

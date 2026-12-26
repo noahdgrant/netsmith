@@ -3,7 +3,7 @@
 //! alternates that pass are kept for the bill of materials. Every part here is invented.
 
 use netsmith_check::Loader;
-use netsmith_pipeline::{Outcome, Problem, outcome_with};
+use netsmith_pipeline::{Outcome, Problem, legacy::outcome_with};
 use netsmith_solve::Catalogs;
 
 const PARTS: &str = r#"import std::parts::connector::Header1x2

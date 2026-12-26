@@ -1,10 +1,16 @@
-//! The case of the LED board. A V-cut runs straight across the whole panel, so the outline is
-//! a rectangle with square corners.
+//! `examples/led_panel.physical.nsm`, ported: the case of the LED board, and the panel the
+//! example declares in its circuit source (`panel LedPanel`), which is the board's `.panel`
+//! member here (P2 4.6). A V-cut runs straight across the whole panel, so the outline is a
+//! rectangle with square corners.
 
+import std::mfg::jlcpcb::VCutPanel
 import std::pcb::Outline
 
 physical for LedTile {
     case {
         .outline: Outline { .width &= 40mm; .height &= 30mm; .corner_radius &= 0mm }
     }
+
+    /// Six `LedTile` boards, three across and two down, with 5 mm rails.
+    .panel: VCutPanel { .name &= "LedPanel"; .columns &= 3; .rows &= 2; .rail &= 5mm }
 }

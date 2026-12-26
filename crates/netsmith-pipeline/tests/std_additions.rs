@@ -3,7 +3,7 @@
 //! rows, or a provider of its own, serve what the standard rows cannot. Every project part, row
 //! and number here is invented.
 
-use netsmith_pipeline::{Outcome, Problem, outcome_with};
+use netsmith_pipeline::{Outcome, Problem, legacy::outcome_with};
 use netsmith_check::Loader;
 use netsmith_solve::Catalogs;
 

@@ -4,7 +4,7 @@
 use netsmith_check::{Checked, Domain, Loader, check};
 use netsmith_solve::{Catalogs, Solution, solve_system};
 
-const TWO_BOARDS: &str = include_str!("../../../examples/two_boards.nsm");
+const TWO_BOARDS: &str = include_str!("fixtures/old-examples/two_boards.nsm");
 
 fn run(src: &str) -> (Checked, Solution) {
     let c = check("two_boards.nsm", src, &Loader::std());

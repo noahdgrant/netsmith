@@ -1,13 +1,14 @@
-//! Lists the standard library's files for `Loader::std`: every `.nsm` file under the
-//! workspace's `std/` folder, as a module path (`std::parts::passive`), a display name
-//! (`std/parts/passive.nsm`) and the file's text. Adding a std file touches no list.
+//! Lists the old road's standard library's files for `Loader::std`: every `.nsm` file under
+//! the workspace's `std-old/` folder (until the old road is deleted), as a module path
+//! (`std::parts::passive`), a display name (`std/parts/passive.nsm`) and the file's text.
+//! Adding a std file touches no list.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 fn main() {
     let manifest = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("manifest dir"));
-    let std_dir = manifest.join("../../std");
+    let std_dir = manifest.join("../../std-old");
     // Cargo rescans a folder named here for added, removed and changed files.
     println!("cargo:rerun-if-changed={}", std_dir.display());
 

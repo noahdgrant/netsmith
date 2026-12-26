@@ -1,0 +1,174 @@
+[TwoBuck.designators]
+"buck_3v3.bulk" = "C1"
+"buck_3v3.decoupling" = "C2"
+"buck_3v3.input_decoupling" = "C3"
+"buck_3v3.light" = "D1"
+"buck_3v3.light_resistor" = "R1"
+"buck_3v3.pg_pullup.resistor" = "R2"
+"buck_3v3.pg_test" = "TP1"
+"buck_3v3.stage.divider.rbottom" = "R3"
+"buck_3v3.stage.divider.rtop" = "R4"
+"buck_3v3.stage.ic" = "U1"
+"buck_3v3.stage.ic.boost" = "C4"
+"buck_3v3.stage.ic.enable_bottom" = "R5"
+"buck_3v3.stage.ic.enable_top" = "R6"
+"buck_3v3.stage.inductor" = "L1"
+"buck_3v3.stage.input_cap[0]" = "C5"
+"buck_3v3.stage.input_cap[1]" = "C6"
+"buck_3v3.stage.output_cap[0]" = "C7"
+"buck_5v.bulk" = "C8"
+"buck_5v.decoupling" = "C9"
+"buck_5v.input_decoupling" = "C10"
+"buck_5v.light" = "D2"
+"buck_5v.light_resistor" = "R7"
+"buck_5v.pg_pullup.resistor" = "R8"
+"buck_5v.pg_test" = "TP2"
+"buck_5v.stage.divider.rbottom" = "R9"
+"buck_5v.stage.divider.rtop" = "R10"
+"buck_5v.stage.ic" = "U2"
+"buck_5v.stage.ic.boost" = "C11"
+"buck_5v.stage.ic.enable_bottom" = "R11"
+"buck_5v.stage.ic.enable_top" = "R12"
+"buck_5v.stage.inductor" = "L2"
+"buck_5v.stage.input_cap[0]" = "C12"
+"buck_5v.stage.input_cap[1]" = "C13"
+"buck_5v.stage.output_cap[0]" = "C14"
+bulk_5v = "C15"
+bulk_a = "C16"
+bulk_b = "C17"
+bulk_c = "C18"
+input_light = "D3"
+input_light_resistor = "R13"
+ldo = "U3"
+ldo_bulk = "C19"
+ldo_in = "C20"
+ldo_light = "D4"
+ldo_light_resistor = "R14"
+ldo_out = "C21"
+power_3v3 = "J1"
+power_3v3a = "J2"
+power_5v = "J3"
+power_in = "J4"
+reverse_diode = "D5"
+surge = "D6"
+tp_3v3 = "TP3"
+tp_3v3a = "TP4"
+tp_5v = "TP5"
+tp_gnd = "TP6"
+tp_gnd_b = "TP7"
+tp_raw = "TP8"
+tp_vin = "TP9"
+
+[TwoBuck.footprints]
+"buck_3v3.bulk" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+"buck_3v3.decoupling" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"buck_3v3.input_decoupling" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"buck_3v3.light" = { footprint = "LED_SMD:LED_0603_1608Metric", hash = "2a500898dd78be5f" }
+"buck_3v3.light_resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck_3v3.pg_pullup.resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck_3v3.pg_test" = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+"buck_3v3.stage.divider.rbottom" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck_3v3.stage.divider.rtop" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"buck_3v3.stage.ic" = { footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", hash = "be9007de33ae5f5e" }
+"buck_3v3.stage.ic.boost" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"buck_3v3.stage.ic.enable_bottom" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck_3v3.stage.ic.enable_top" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck_3v3.stage.inductor" = { footprint = "Inductor_SMD:L_1210_3225Metric", hash = "3125d5432e8cc029" }
+"buck_3v3.stage.input_cap[0]" = { footprint = "Capacitor_SMD:C_1210_3225Metric", hash = "df1cda3b99042958" }
+"buck_3v3.stage.input_cap[1]" = { footprint = "Capacitor_SMD:C_1210_3225Metric", hash = "df1cda3b99042958" }
+"buck_3v3.stage.output_cap[0]" = { footprint = "Capacitor_SMD:C_0805_2012Metric", hash = "57bea96f2863e6f2" }
+"buck_5v.bulk" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+"buck_5v.decoupling" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"buck_5v.input_decoupling" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"buck_5v.light" = { footprint = "LED_SMD:LED_0603_1608Metric", hash = "2a500898dd78be5f" }
+"buck_5v.light_resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck_5v.pg_pullup.resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck_5v.pg_test" = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+"buck_5v.stage.divider.rbottom" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck_5v.stage.divider.rtop" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+"buck_5v.stage.ic" = { footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", hash = "be9007de33ae5f5e" }
+"buck_5v.stage.ic.boost" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+"buck_5v.stage.ic.enable_bottom" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck_5v.stage.ic.enable_top" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+"buck_5v.stage.inductor" = { footprint = "Inductor_SMD:L_1210_3225Metric", hash = "3125d5432e8cc029" }
+"buck_5v.stage.input_cap[0]" = { footprint = "Capacitor_SMD:C_1210_3225Metric", hash = "df1cda3b99042958" }
+"buck_5v.stage.input_cap[1]" = { footprint = "Capacitor_SMD:C_1210_3225Metric", hash = "df1cda3b99042958" }
+"buck_5v.stage.output_cap[0]" = { footprint = "Capacitor_SMD:C_0805_2012Metric", hash = "57bea96f2863e6f2" }
+bulk_5v = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+bulk_a = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+bulk_b = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+bulk_c = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+input_light = { footprint = "LED_SMD:LED_0603_1608Metric", hash = "2a500898dd78be5f" }
+input_light_resistor = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+ldo = { footprint = "Package_TO_SOT_SMD:SOT-23", hash = "30dbca44a426f51f" }
+ldo_bulk = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+ldo_in = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+ldo_light = { footprint = "LED_SMD:LED_0603_1608Metric", hash = "2a500898dd78be5f" }
+ldo_light_resistor = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+ldo_out = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+power_3v3 = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
+power_3v3a = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
+power_5v = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
+power_in = { footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical", hash = "4f0b767adeef1876" }
+reverse_diode = { footprint = "Diode_SMD:D_SMA", hash = "a3f42cf1cf34ca20" }
+surge = { footprint = "Diode_SMD:D_SMA", hash = "a3f42cf1cf34ca20" }
+tp_3v3 = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+tp_3v3a = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+tp_5v = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+tp_gnd = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+tp_gnd_b = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+tp_raw = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+tp_vin = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+
+[TwoBuck.picks]
+"buck_3v3.bulk" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A226MQ8NRNC" }
+"buck_3v3.decoupling" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"buck_3v3.input_decoupling" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"buck_3v3.light" = { manufacturer = "Hubei KENTO Elec", mpn = "KT-0603R" }
+"buck_3v3.light_resistor" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+"buck_3v3.pg_pullup.resistor" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+"buck_3v3.stage.divider.rbottom" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF2201TCE" }
+"buck_3v3.stage.divider.rtop" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF6801T5E" }
+"buck_3v3.stage.ic" = { manufacturer = "Invented", mpn = "BENCH-BUCK-1" }
+"buck_3v3.stage.ic.boost" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"buck_3v3.stage.ic.enable_bottom" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF3302TCE" }
+"buck_3v3.stage.ic.enable_top" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+"buck_3v3.stage.inductor" = { manufacturer = "Chilisin Elec", mpn = "MHCD322512A-2R2M-A8S" }
+"buck_3v3.stage.input_cap" = { count = 2, manufacturer = "Samsung Electro-Mechanics", mpn = "CL32B225KCJSNNE" }
+"buck_3v3.stage.output_cap" = { count = 1, manufacturer = "Samsung Electro-Mechanics", mpn = "CL21A476MQYNNNE" }
+"buck_5v.bulk" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A226MQ8NRNC" }
+"buck_5v.decoupling" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"buck_5v.input_decoupling" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"buck_5v.light" = { manufacturer = "Hubei KENTO Elec", mpn = "KT-0603R" }
+"buck_5v.light_resistor" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+"buck_5v.pg_pullup.resistor" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+"buck_5v.stage.divider.rbottom" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+"buck_5v.stage.divider.rtop" = { manufacturer = "UNI-ROYAL", mpn = "0603WAF5101T5E" }
+"buck_5v.stage.ic" = { manufacturer = "Invented", mpn = "BENCH-BUCK-1" }
+"buck_5v.stage.ic.boost" = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+"buck_5v.stage.ic.enable_bottom" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF3302TCE" }
+"buck_5v.stage.ic.enable_top" = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+"buck_5v.stage.inductor" = { manufacturer = "Chilisin Elec", mpn = "MHCD322512A-2R2M-A8S" }
+"buck_5v.stage.input_cap" = { count = 2, manufacturer = "Samsung Electro-Mechanics", mpn = "CL32B225KCJSNNE" }
+"buck_5v.stage.output_cap" = { count = 1, manufacturer = "Samsung Electro-Mechanics", mpn = "CL21A476MQYNNNE" }
+bulk_5v = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A226MQ8NRNC" }
+bulk_a = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A106MA8NRNC" }
+bulk_b = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A106MA8NRNC" }
+bulk_c = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10A106MA8NRNC" }
+input_light = { manufacturer = "Hubei KENTO Elec", mpn = "KT-0603R" }
+input_light_resistor = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+ldo = { manufacturer = "Torex Semicon", mpn = "XC6206P332MR-G" }
+ldo_bulk = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A475MP5NRNC" }
+ldo_in = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A105KA5NQNC" }
+ldo_light = { manufacturer = "Hubei KENTO Elec", mpn = "KT-0603R" }
+ldo_light_resistor = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+ldo_out = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05A105KA5NQNC" }
+power_3v3 = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+power_3v3a = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+power_5v = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+power_in = { manufacturer = "JXTCONN", mpn = "PH2.54-1X2P-H25" }
+reverse_diode = { held = "kept from the example's lock at the switch", manufacturer = "MDD", mpn = "SS34" }
+surge = { manufacturer = "MDD", mpn = "SMAJ24A" }
+
+[TwoBuck.providers]
+process = "std::mfg::jlcpcb::JlcTwoLayer1oz"

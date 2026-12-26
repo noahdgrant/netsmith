@@ -3,9 +3,7 @@
 # `board build --emit-design <file>` it writes $STUB_DESIGN (default `[]`) to the file and exits with
 # $STUB_CODE (default 0). The script must pass for boards whose design files are current, and fail
 # for no board at all, for a missing, a stale and an orphan design file (naming the file), and
-# for a board that does not build; `--update` must write what is missing or stale; and the reset
-# road's ports (NETSMITH_RESET_PORTS_DIR) and its project folders beside them must be checked
-# with the same rules. It needs
+# for a board that does not build; and `--update` must write what is missing or stale. It needs
 # nothing but bash.
 #   scripts/check-example-designs-test
 set -eu
@@ -100,33 +98,6 @@ run "a skipped board that is gone fails" 1 "carrier_and_cards.nsm is named in no
 touch "$tree/examples/carrier_and_cards.nsm"
 
 STUB_CODE=1 run "a board that does not build fails" 1 "the board does not build (exit 1)"
-
-# The reset road's ports (#1781): each source with a lock beside it is a board, checked with
-# `--reset`; a source with none (their parts) is not.
-mkdir -p "$tree/ports"
-touch "$tree/ports/led.nsm" "$tree/ports/led.lock.toml" "$tree/ports/parts.nsm"
-printf '[]\n' > "$tree/ports/led.design.json"
-NETSMITH_RESET_PORTS_DIR="$tree/ports" run "a port with a current design file passes" 0 "ok    ports/led.nsm (reset road)"
-NETSMITH_RESET_PORTS_DIR="$tree/ports" STUB_DESIGN='[{"name": "Moved"}]' run "a stale port's design file fails" 1 "led.design.json is stale"
-
-# A port that is a project folder beside the ports: each top_level file with a lock beside it is
-# a board, built from its folder with `--reset`; a project with no lock is not built.
-mkdir -p "$tree/projects/sensor/src" "$tree/projects/unbuilt/src"
-printf '[project]\nname = "sensor"\ntop_level = ["src/sensor.nsm"]\n' > "$tree/projects/sensor/netsmith.toml"
-touch "$tree/projects/sensor/src/sensor.nsm" "$tree/projects/sensor/src/sensor.lock.toml"
-printf '[]\n' > "$tree/projects/sensor/src/sensor.design.json"
-printf '[project]\nname = "unbuilt"\ntop_level = ["src/main.nsm"]\n' > "$tree/projects/unbuilt/netsmith.toml"
-touch "$tree/projects/unbuilt/src/main.nsm"
-NETSMITH_RESET_PORTS_DIR="$tree/ports" run "a project port with a current design file passes" 0 "ok    projects/sensor/src/sensor.nsm (reset road)"
-NETSMITH_RESET_PORTS_DIR="$tree/ports" run "a project port with no lock is not built" 0 "4 boards"
-NETSMITH_RESET_PORTS_DIR="$tree/ports" STUB_DESIGN='[{"name": "Moved"}]' run "a stale project port's design file fails" 1 "projects/sensor/src/sensor.nsm (reset road): $tree/projects/sensor/src/sensor.design.json is stale"
-rm "$tree/projects/sensor/src/sensor.design.json"
-NETSMITH_RESET_PORTS_DIR="$tree/ports" run "a project port's missing design file fails" 1 "src/sensor.design.json is missing"
-printf '[]\n' > "$tree/projects/sensor/src/sensor.design.json"
-rm -r "$tree/projects"
-
-rm "$tree/ports/led.lock.toml"
-NETSMITH_RESET_PORTS_DIR="$tree/ports" run "a folder of ports with none fails" 1 "found no port with a lock"
 
 if [ "$failed" -ne 0 ]; then
     echo "check-example-designs-test: FAILED"

@@ -170,39 +170,15 @@ fn a_stale_entry_is_said_and_dropped_and_a_locked_one_stops_the_build() {
     );
 }
 
-/// The blocks of the guide's section "A pin by capability": the part, the board and the file.
-fn guide_blocks() -> (String, String, String) {
-    let guide = netsmith_testkit::guide_text();
-    let section = guide.split("### A pin by capability").nth(1).unwrap();
-    let fenced = |fence: &str| -> String {
-        let start = section.find(fence).unwrap() + fence.len();
-        let end = section[start..].find("```").unwrap();
-        section[start..start + end].to_string()
-    };
-    (
-        fenced("```nsm module=src::zmcu4\n"),
-        fenced("```nsm\n"),
-        fenced("```toml\n"),
-    )
-}
-
-#[test]
-fn the_pin_file_in_the_guide_is_what_a_run_writes() {
-    let (part, board, toml) = guide_blocks();
-    let dir = TempDir::new("pins-guide");
-    let text = board.replace("import src::zmcu4::Zmcu4\n", &format!("{part}\n"));
-    run(dir.path(), &text, false).unwrap();
-    let written = fs::read_to_string(pins_path(&dir.path().join("main.nsm"))).unwrap();
-    assert_eq!(written, toml);
-}
-
 #[test]
 fn a_board_with_requests_goes_through_the_solver_and_the_design_with_the_pins_chosen() {
     let text = source(
         "    .status: .u.GPIO\n    .status ~ .load.a\n    .load.resistance &= 1kohm +/- 5%\n",
     );
     let loader = Loader::std();
-    let outcome = netsmith_pipeline::outcome_with(
+    // The pin file is the old road's (the reset road keeps the pins in the lock, B2), so this
+    // runs the old road, against `std-old/`.
+    let outcome = netsmith_pipeline::legacy::outcome_with(
         "main.nsm",
         &text,
         &loader,

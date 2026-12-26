@@ -1,3 +1,6 @@
+//! `examples/orbit/src/oscillator.nsm`, ported: the module is today's, on std-next's parts. The example's
+//! own doc follows.
+//!
 //! The 8 MHz oscillator of ORBIT: the crystal U10 and the two load capacitors C11 and C12.
 //!
 //! ORBIT's circuit, from the nets of their board file: the crystal's pad 1 is the MCU's

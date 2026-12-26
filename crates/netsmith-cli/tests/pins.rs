@@ -1,7 +1,6 @@
 //! The pin assignment (ADR 0101), end to end: `build` and `fab` keep it when a run picks a pin,
 //! a second run leaves its bytes alone, `--locked` refuses a change, and a locked pin survives a
-//! change of the design. On the reset road (switch plan, track H), with `--reset` on each run:
-//! the pin assignment is the lock's `[Board.pins]`, as page 13 folds the pin file into the lock.
+//! change of the design. The pin assignment is the lock's `[Board.pins]`, as page 13 folds the pin file into the lock.
 
 use std::fs;
 
@@ -38,7 +37,7 @@ fn source(requests: &str) -> String {
 fn build(dir: &TempDir, locked: bool) -> std::process::Output {
     std::process::Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .current_dir(dir.path())
-        .args(["board", "build", "--reset", "main.nsm"])
+        .args(["board", "build", "main.nsm"])
         .args(locked.then_some("--locked"))
         .output()
         .unwrap()

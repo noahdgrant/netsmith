@@ -56,10 +56,11 @@ export async function run({ page, shot, step, expect, section }) {
 
   step('hover a part of the schematic: its BOM row and the board show it');
   await right('schematic');
-  await page.locator(`.sec-schematic svg g.part[data-ref="${part.refdes}"]`).first().hover();
+  // On its designator: the centre of the part's box, which holds its value text too, can be on a wire.
+  await page.locator(`.section.sec-schematic:not(.away) svg g.part[data-ref="${part.refdes}"] text`, { hasText: part.refdes }).first().hover();
   await whenIdle(page);
   expect((await lit(pcbPart)) === 1, 'the part is lit on the board');
-  expect((await lit(`.sec-schematic svg g.part[data-ref="${part.refdes}"]`)) === 1, 'and in the schematic itself');
+  expect((await lit(`.section.sec-schematic:not(.away) svg g.part[data-ref="${part.refdes}"]`)) === 1, 'and in the schematic itself');
   expect((await lit(`.sec-bom tr.dr[data-hv-ref~="${part.refdes}"]`)) >= 1, 'its row in the bill of materials is lit, shown or not');
   await shot('schematic-part');
   await page.keyboard.press('Escape');
@@ -67,7 +68,7 @@ export async function run({ page, shot, step, expect, section }) {
   expect((await page.locator('.hover-lit').count()) === 0, 'Escape puts the light out');
 
   step('hover a net chip of the board\'s inspector: the net is lit in the schematic and on the board, and no part is');
-  await page.locator(`.sec-schematic svg g.part[data-ref="${part.refdes}"]`).first().click();
+  await page.locator(`.section.sec-schematic:not(.away) svg g.part[data-ref="${part.refdes}"] text`, { hasText: part.refdes }).first().click();
   await page.waitForSelector('.sec-pcb .pin-chip[data-hv^="net:"]');
   const chip = page.locator('.sec-pcb .pin-chip[data-hv^="net:"]').first();
   const netName = (await chip.getAttribute('data-hv')).slice(4);

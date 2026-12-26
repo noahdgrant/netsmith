@@ -18,11 +18,9 @@ use netsmith_testkit::TempDir;
 use std::fs;
 use std::path::PathBuf;
 
-const CIRCUIT: &str = include_str!("../../../examples/enclosure_sensor/enclosure_sensor.nsm");
+const CIRCUIT: &str = include_str!("../../../examples/enclosure_sensor/src/enclosure_sensor.nsm");
 const PHYSICAL: &str =
-    include_str!("../../../examples/enclosure_sensor/enclosure_sensor.physical.nsm");
-/// The enclosure the physical file names (ADR 0132), a module of the project.
-const CASE: &str = include_str!("../../../examples/enclosure_sensor/src/case.nsm");
+    include_str!("../../../examples/enclosure_sensor/src/enclosure_sensor.physical.nsm");
 
 fn project() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/enclosure_sensor")
@@ -40,7 +38,13 @@ fn fab_example(
         "enclosure_sensor.physical.nsm",
         physical,
     );
-    loader.insert("src::case", "src/case.nsm", CASE);
+    // The source is the project's file, so the reset road reads the enclosure the physical file
+    // names (ADR 0132) from the project's `src/case.physical.nsm`, and the rows of its
+    // `catalogs/`; the old road was given the enclosure as a module.
+    loader.attach_path(
+        "enclosure_sensor.nsm",
+        &project().join("src/enclosure_sensor.nsm"),
+    );
     let made = fab_with_options(
         "enclosure_sensor.nsm",
         CIRCUIT,
@@ -125,10 +129,12 @@ fn a_module_that_states_a_face_and_a_part_on_the_other_is_refused_naming_both_li
     assert_ne!(physical, PHYSICAL);
     let made = fab_example("enclosure-sensor-face", &physical).1;
     let err = made.expect_err("a module cannot state a face and have an exception");
+    // The new road's wording: the line of the module's face, the part on the other face,
+    // and the advice to state the faces one by one, as the old road's message gave them.
     assert!(
-        err.contains("`lights` is on the bottom face, which is a requirement on every part of it (stated at enclosure_sensor.physical.nsm:")
-            && err.contains("but `lights.led_c.place.side` is \"top\"")
-            && err.contains("state the faces of its parts one by one"),
+        err.contains("enclosure_sensor.physical.nsm:61: `.lights.place.side` is \"bottom\"")
+            && err.contains("and `.lights.led_c.place.side` is \"top\"")
+            && err.contains("states its parts' faces one by one"),
         "{err}"
     );
 }

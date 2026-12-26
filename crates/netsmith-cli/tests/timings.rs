@@ -61,15 +61,14 @@ fn one_line_is_printed_for_each_stage_and_the_files_are_the_same() {
     assert!(a.status.success() && b.status.success());
     let said = String::from_utf8_lossy(&b.stderr);
     let lines: Vec<&str> = said.lines().filter(|l| l.starts_with("timing: ")).collect();
+    // The new road's stages: its resolve picks the parts and solves the DC analysis as one
+    // system (page 07 4.2.7), so it has no `solve.pick`, `solve.dc` or `power` line of its own.
     for stage in [
         "timing: catalogs ",
         "timing: libraries ",
         "timing: check src/main.nsm ",
         "timing: solve LedExample ",
-        "timing: solve.pick ",
-        "timing: solve.dc ",
         "timing: design LedExample ",
-        "timing: power LedExample ",
         "timing: export LedExample ",
         "timing: build.total ",
     ] {

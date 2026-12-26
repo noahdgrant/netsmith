@@ -1,17 +1,15 @@
 # Glossary: N
 
-**Named corner**:
-A temperature and a point of life a board states as a member of the type `std::env::Corner` (`.eol_cold: Corner { .temperature &= -20degC; .life &= Life::End }`), named by the member: every bound that reads a capacitor's effective capacitance or ESR is judged again there, with the capacitor's figures at that temperature and life, and a finding names it (issue #1256). Not the _Corner_ of the DC analysis, which is a combination of the ends of an island's ranges.
-_Avoid_: Scenario, condition
-
 **Narrowing**:
-Restricting a field to the values that both its current limit and a new constraint allow. `&=` does it (ADR 0018). A default (`?=`) is not a narrowing: it takes effect only when nothing narrows the field.
+`.x &= v`: `.x` is within `v` (spec page 04). Narrowings of one member intersect, wherever they are written, and two that do not overlap are a contradiction. When an equation works `.x` out, a narrowing of it is a requirement: what the equation gives must lie inside it. A narrowing may read members, and waits for them. A **default** (`?=`) is not a narrowing: it gives way to one.
+_Avoid_: Assignment (there is no `=`), restriction
 
 **Neck-down**:
 A track drawn narrower for a short run where the board's wider track does not fit, such as between two pads: no narrower than the width its net's current needs, except within 1 mm of the pads of a part the line ends on, where it may be the process's least width (issue #431). The router measures the finished copper of every line against the other nets' copper, and a line whose copper is too near at any width it may have is not routed (ADR 0036).
 
 **Net**:
-All the pins joined at one electrical node, with its name. Only a board names a net; an unnamed one is called `net-` and its smallest terminal path. A rail's ground is `GND` unless a statement names another (ADR 0121).
+All the pins that joins connect on one board, with its name (spec page 05). A net is named by narrowing the `.net` of a pin on it, and only a board names one with `&=`; an interface may offer a name with `?=` (a rail's `GND`). A net nobody names is called `net-` and the path of its part pin that sorts first. Two nets of one board with one name are an error, and no net crosses boards.
+_Avoid_: Node (alone; a node is a point of the DC analysis), wire, signal
 
 **Net class**:
 The width the tracks of a net are drawn at. A rail may state it (`.min_track` on a `Rail`, an override; a net takes the widest of its rails). A net no rail states a width for is drawn at the width IPC-2221 needs for its current (the sum of the loads on it or returning through it, all on at once), for the currents the solver knows (when some are not known, those are a lower bound: the width is never less than the process's least, and a note names the net and the missing currents). Not a list of nets; the rail names them. A stated width is checked against the net's current by IPC-2221 (ADR 0036). A rail may also state the least space between copper of its nets and copper of any other net (`.min_clearance`, the same rules; between two nets the larger applies). The `.kicad_pro` has one net class for each distinct width and clearance.

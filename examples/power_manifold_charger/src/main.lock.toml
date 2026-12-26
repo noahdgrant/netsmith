@@ -1,699 +1,270 @@
-# The catalog row each part of each board was picked as, written by `netsmith board build` and
-# `netsmith board fab` when this file does not exist. Commit it: a change to a catalog or to the
-# solver that would move a pick shows here and not only in the bill of materials. Refresh it
-# with `netsmith project lock --update`, and number the parts again by path with `--renumber`.
-# Nothing in it is edited by hand but `held = "reason"`, which a person adds to a part's entry
-# to keep the part on its row, and a part's designator, which a renamed part takes by hand.
-# Each part's footprint has the hash of its pads and courtyard: a change to the footprint shows
-# here, and `netsmith project lock --update` takes it.
-version = 2
-
-[PowerManifoldCharger.providers."process"]
-generic = "FourLayer"
-provider = "std::mfg::jlcpcb::JlcFourLayerA04161H7628"
-
-[PowerManifoldCharger.parts."boot1_cap"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."boot2_cap"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."cbias_100n"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."cc1_330p"]
-catalog = "capacitor"
-row = "330pF 5% 50V C0G 0402 C13533"
-mpn = "CL05C331JB5NNNC"
-sku = { jlcpcb-assembly = "C13533", lcsc-retail = "C13533" }
-
-[PowerManifoldCharger.parts."cc2_330p"]
-catalog = "capacitor"
-row = "330pF 5% 50V C0G 0402 C13533"
-mpn = "CL05C331JB5NNNC"
-sku = { jlcpcb-assembly = "C13533", lcsc-retail = "C13533" }
-
-[PowerManifoldCharger.parts."comp_cap"]
-catalog = "capacitor"
-row = "100pF 5% 50V C0G 0402 C1546"
-mpn = "0402CG101J500NT"
-sku = { jlcpcb-assembly = "C1546", lcsc-retail = "C1546" }
-
-[PowerManifoldCharger.parts."comp_cap_series"]
-catalog = "capacitor"
-row = "4.7nF 10% 50V X7R 0402 C1538"
-mpn = "0402B472K500NT"
-sku = { jlcpcb-assembly = "C1538", lcsc-retail = "C1538" }
-
-[PowerManifoldCharger.parts."comp_resistor"]
-catalog = "resistor"
-row = "56.2kΩ 1% 0402 C54968"
-mpn = "0402WGF5622TCE"
-sku = { jlcpcb-assembly = "C54968", lcsc-retail = "C54968" }
-
-[PowerManifoldCharger.parts."comparator"]
-catalog = "tlv7022"
-row = "TLV7022DDFR"
-mpn = "TLV7022DDFR"
-sku = { jlcpcb-assembly = "C2862588", lcsc-retail = "C2862588" }
-
-[PowerManifoldCharger.parts."converter"]
-catalog = "tps55288"
-row = "TPS55288RPMR"
-mpn = "TPS55288RPMR"
-sku = { jlcpcb-assembly = "C2864583", lcsc-retail = "C2864583" }
-
-[PowerManifoldCharger.parts."dither_10n"]
-catalog = "capacitor"
-row = "10nF 10% 50V X7R 0402 C15195"
-mpn = "CL05B103KB5NNNC"
-sku = { jlcpcb-assembly = "C15195", lcsc-retail = "C15195" }
-
-[PowerManifoldCharger.parts."emi_vin_100n"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."emi_vin_100u"]
-catalog = "capacitor"
-row = "100uF 20% 50V electrolytic SMD,D6.3xL7.7mm C3151829"
-mpn = "RVT1H101M0607"
-sku = { jlcpcb-assembly = "C3151829", lcsc-retail = "C3151829" }
-
-[PowerManifoldCharger.parts."emi_vin_10u_a"]
-catalog = "capacitor"
-row = "10uF 10% 50V X7R 1206 C89632"
-mpn = "CL31B106KBHNNNE"
-sku = { jlcpcb-assembly = "C89632", lcsc-retail = "C89632" }
-
-[PowerManifoldCharger.parts."emi_vin_10u_b"]
-catalog = "capacitor"
-row = "10uF 10% 50V X7R 1206 C89632"
-mpn = "CL31B106KBHNNNE"
-sku = { jlcpcb-assembly = "C89632", lcsc-retail = "C89632" }
-
-[PowerManifoldCharger.parts."emi_vin_1u"]
-catalog = "capacitor"
-row = "1uF 10% 50V X7R 0603 C5199872"
-mpn = "CL10B105KB8NQNC"
-sku = { jlcpcb-assembly = "C5199872", lcsc-retail = "C5199872" }
-
-[PowerManifoldCharger.parts."en_pulldown"]
-catalog = "resistor"
-row = "100kΩ 1% 0402 C25741"
-mpn = "0402WGF1003TCE"
-sku = { jlcpcb-assembly = "C25741", lcsc-retail = "C25741" }
-
-[PowerManifoldCharger.parts."fault_pullup"]
-catalog = "resistor"
-row = "100kΩ 1% 0402 C25741"
-mpn = "0402WGF1003TCE"
-sku = { jlcpcb-assembly = "C25741", lcsc-retail = "C25741" }
-
-[PowerManifoldCharger.parts."flag_pullup"]
-catalog = "resistor"
-row = "47kΩ 1% 0402 C25792"
-mpn = "0402WGF4702TCE"
-sku = { jlcpcb-assembly = "C25792", lcsc-retail = "C25792" }
-
-[PowerManifoldCharger.parts."fsw_resistor"]
-catalog = "resistor"
-row = "49.9kΩ 1% 0402 C25897"
-mpn = "0402WGF4992TCE"
-sku = { jlcpcb-assembly = "C25897", lcsc-retail = "C25897" }
-
-[PowerManifoldCharger.parts."fuse"]
-catalog = "fuse"
-row = "0451008.MRL 8A 125V fuse 2410 C142876"
-mpn = "0451008.MRL"
-sku = { jlcpcb-assembly = "C142876", lcsc-retail = "C142876" }
-
-[PowerManifoldCharger.parts."gate_47p"]
-catalog = "capacitor"
-row = "47pF 5% 50V C0G 0402 C1567"
-mpn = "0402CG470J500NT"
-sku = { jlcpcb-assembly = "C1567", lcsc-retail = "C1567" }
-
-[PowerManifoldCharger.parts."gate_high_resistor"]
-catalog = "resistor"
-row = "1Ω 1% 0402 C25086"
-mpn = "0402WGF100KTCE"
-sku = { jlcpcb-assembly = "C25086", lcsc-retail = "C25086" }
-
-[PowerManifoldCharger.parts."gate_low_resistor"]
-catalog = "resistor"
-row = "1Ω 1% 0402 C25086"
-mpn = "0402WGF100KTCE"
-sku = { jlcpcb-assembly = "C25086", lcsc-retail = "C25086" }
-
-[PowerManifoldCharger.parts."iana_100n"]
-catalog = "capacitor"
-row = "100nF 10% 16V X7R 0402 C1525"
-mpn = "CL05B104KO5NNNC"
-sku = { jlcpcb-assembly = "C1525", lcsc-retail = "C1525" }
-
-[PowerManifoldCharger.parts."ilim_resistor"]
-catalog = "resistor"
-row = "45.3kΩ 1% 0402 C2933099"
-mpn = "FRC0402F4532TS"
-sku = { jlcpcb-assembly = "C2933099", lcsc-retail = "C2933099" }
-
-[PowerManifoldCharger.parts."input_inductor"]
-catalog = "inductor"
-row = "1uH 20% 12A inductor SMD,7x6.6mm C112125"
-mpn = "MWSA0603S-1R0MT"
-sku = { jlcpcb-assembly = "C112125", lcsc-retail = "C112125" }
-
-[PowerManifoldCharger.parts."ldo"]
-catalog = "lp2985"
-row = "LP2985A-33DBVR"
-mpn = "LP2985A-33DBVR"
-sku = { jlcpcb-assembly = "C89826", lcsc-retail = "C89826" }
-
-[PowerManifoldCharger.parts."ldo_bypass"]
-catalog = "capacitor"
-row = "10nF 10% 50V X7R 0402 C15195"
-mpn = "CL05B103KB5NNNC"
-sku = { jlcpcb-assembly = "C15195", lcsc-retail = "C15195" }
-
-[PowerManifoldCharger.parts."led"]
-catalog = "led"
-row = "XL-1608UGC-04 GREEN LED 0603 C965804"
-mpn = "XL-1608UGC-04"
-sku = { jlcpcb-assembly = "C965804", lcsc-retail = "C965804" }
-
-[PowerManifoldCharger.parts."led_resistor"]
-catalog = "resistor"
-row = "1kΩ 1% 0402 C11702"
-mpn = "0402WGF1001TCE"
-sku = { jlcpcb-assembly = "C11702", lcsc-retail = "C11702" }
-
-[PowerManifoldCharger.parts."mcu"]
-catalog = "stm32g071c8"
-row = "STM32G071C8T6"
-mpn = "STM32G071C8T6"
-sku = { jlcpcb-assembly = "C529341", lcsc-retail = "C529341" }
-
-[PowerManifoldCharger.parts."mode_resistor"]
-catalog = "resistor"
-row = "75kΩ 1% 0402 C25798"
-mpn = "0402WGF7502TCE"
-sku = { jlcpcb-assembly = "C25798", lcsc-retail = "C25798" }
-
-[PowerManifoldCharger.parts."ntc_converter"]
-catalog = "antc1608_ntc"
-row = "ANTC1608-103F3380FB"
-mpn = "ANTC1608-103F3380FB"
-sku = { jlcpcb-assembly = "C52155402", lcsc-retail = "C52155402" }
-
-[PowerManifoldCharger.parts."ntc_converter_100n"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."ntc_converter_pullup"]
-catalog = "resistor"
-row = "10kΩ 1% 0402 C25744"
-mpn = "0402WGF1002TCE"
-sku = { jlcpcb-assembly = "C25744", lcsc-retail = "C25744" }
-
-[PowerManifoldCharger.parts."ntc_plug"]
-catalog = "antc1608_ntc"
-row = "ANTC1608-103F3380FB"
-mpn = "ANTC1608-103F3380FB"
-sku = { jlcpcb-assembly = "C52155402", lcsc-retail = "C52155402" }
-
-[PowerManifoldCharger.parts."ntc_plug_100n"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."ntc_plug_pullup"]
-catalog = "resistor"
-row = "10kΩ 1% 0402 C25744"
-mpn = "0402WGF1002TCE"
-sku = { jlcpcb-assembly = "C25744", lcsc-retail = "C25744" }
-
-[PowerManifoldCharger.parts."output_shunt"]
-catalog = "resistor"
-row = "10mΩ 1% 1W current sense 1206 C105362"
-mpn = "FMF06FTHR010-LH"
-sku = { jlcpcb-assembly = "C105362", lcsc-retail = "C105362" }
-
-[PowerManifoldCharger.parts."ovp_ceil_bottom"]
-catalog = "resistor"
-row = "100kΩ 1% 0402 C25741"
-mpn = "0402WGF1003TCE"
-sku = { jlcpcb-assembly = "C25741", lcsc-retail = "C25741" }
-
-[PowerManifoldCharger.parts."ovp_ceil_top"]
-catalog = "resistor"
-row = "57.6kΩ 1% 0402 C2960799"
-mpn = "FRC0402F5762TS"
-sku = { jlcpcb-assembly = "C2960799", lcsc-retail = "C2960799" }
-
-[PowerManifoldCharger.parts."ovp_ref_pulldown"]
-catalog = "resistor"
-row = "100kΩ 1% 0402 C25741"
-mpn = "0402WGF1003TCE"
-sku = { jlcpcb-assembly = "C25741", lcsc-retail = "C25741" }
-
-[PowerManifoldCharger.parts."port_shunt"]
-catalog = "resistor"
-row = "7mΩ 1% 1W current sense 1206 C7420011"
-mpn = "FRM121WFR007TM"
-sku = { jlcpcb-assembly = "C7420011", lcsc-retail = "C7420011" }
-
-[PowerManifoldCharger.parts."port_tvs"]
-catalog = "tvs"
-row = "ESDA25P35-1U1M 22V TVS DFN1610-2 C1974707"
-mpn = "ESDA25P35-1U1M"
-sku = { jlcpcb-assembly = "C1974707", lcsc-retail = "C1974707" }
-
-[PowerManifoldCharger.parts."power_inductor"]
-catalog = "inductor"
-row = "5.6uH 20% 14A inductor SMD,11.5x10mm C17700183"
-mpn = "MWSA1005S-5R6MT"
-sku = { jlcpcb-assembly = "C17700183", lcsc-retail = "C17700183" }
-
-[PowerManifoldCharger.parts."protector"]
-catalog = "tcpp02_m18"
-row = "TCPP02-M18"
-mpn = "TCPP02-M18"
-sku = { jlcpcb-assembly = "C3662929", lcsc-retail = "C3662929" }
-
-[PowerManifoldCharger.parts."q_high"]
-catalog = "bsc059n04ls6"
-row = "BSC059N04LS6"
-mpn = "BSC059N04LS6"
-sku = { jlcpcb-assembly = "C534356", lcsc-retail = "C534356" }
-
-[PowerManifoldCharger.parts."q_low"]
-catalog = "bsc059n04ls6"
-row = "BSC059N04LS6"
-mpn = "BSC059N04LS6"
-sku = { jlcpcb-assembly = "C534356", lcsc-retail = "C534356" }
-
-[PowerManifoldCharger.parts."q_port_a"]
-catalog = "bsc059n04ls6"
-row = "BSC059N04LS6"
-mpn = "BSC059N04LS6"
-sku = { jlcpcb-assembly = "C534356", lcsc-retail = "C534356" }
-
-[PowerManifoldCharger.parts."q_port_b"]
-catalog = "bsc059n04ls6"
-row = "BSC059N04LS6"
-mpn = "BSC059N04LS6"
-sku = { jlcpcb-assembly = "C534356", lcsc-retail = "C534356" }
-
-[PowerManifoldCharger.parts."reset_100n"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."scl_pullup"]
-catalog = "resistor"
-row = "4.7kΩ 1% 0402 C25900"
-mpn = "0402WGF4701TCE"
-sku = { jlcpcb-assembly = "C25900", lcsc-retail = "C25900" }
-
-[PowerManifoldCharger.parts."sda_pullup"]
-catalog = "resistor"
-row = "4.7kΩ 1% 0402 C25900"
-mpn = "0402WGF4701TCE"
-sku = { jlcpcb-assembly = "C25900", lcsc-retail = "C25900" }
-
-[PowerManifoldCharger.parts."tcpp_en_pulldown"]
-catalog = "resistor"
-row = "100kΩ 1% 0402 C25741"
-mpn = "0402WGF1003TCE"
-sku = { jlcpcb-assembly = "C25741", lcsc-retail = "C25741" }
-
-[PowerManifoldCharger.parts."tcpp_en_series"]
-catalog = "resistor"
-row = "4.7kΩ 1% 0402 C25900"
-mpn = "0402WGF4701TCE"
-sku = { jlcpcb-assembly = "C25900", lcsc-retail = "C25900" }
-
-[PowerManifoldCharger.parts."usb"]
-catalog = "gt_usb_7004"
-row = "GT-USB-7004"
-mpn = "GT-USB-7004"
-sku = { jlcpcb-assembly = "C2686968", lcsc-retail = "C2686968" }
-
-[PowerManifoldCharger.parts."usb_esd"]
-catalog = "usblc6_2sc6"
-row = "USBLC6-2SC6"
-mpn = "USBLC6-2SC6"
-sku = { jlcpcb-assembly = "C2687116", lcsc-retail = "C2687116" }
-
-[PowerManifoldCharger.parts."usb_scl_pullup"]
-catalog = "resistor"
-row = "4.7kΩ 1% 0402 C25900"
-mpn = "0402WGF4701TCE"
-sku = { jlcpcb-assembly = "C25900", lcsc-retail = "C25900" }
-
-[PowerManifoldCharger.parts."usb_sda_pullup"]
-catalog = "resistor"
-row = "4.7kΩ 1% 0402 C25900"
-mpn = "0402WGF4701TCE"
-sku = { jlcpcb-assembly = "C25900", lcsc-retail = "C25900" }
-
-[PowerManifoldCharger.parts."v3v3_100n_a"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."v3v3_100n_b"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."v3v3_100n_c"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."v3v3_100n_d"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."v3v3_10u"]
-catalog = "capacitor"
-row = "10uF 10% 16V X7R 0805 C95841"
-mpn = "CL21B106KOQNNNE"
-sku = { jlcpcb-assembly = "C95841", lcsc-retail = "C95841" }
-
-[PowerManifoldCharger.parts."v3v3_4u7"]
-catalog = "capacitor"
-row = "4.7uF 10% 10V X7R 0603 C108342"
-mpn = "0603B475K100NT"
-sku = { jlcpcb-assembly = "C108342", lcsc-retail = "C108342" }
-
-[PowerManifoldCharger.parts."v5_100n"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."v5_1u"]
-catalog = "capacitor"
-row = "1uF 10% 50V X7R 0603 C5199872"
-mpn = "CL10B105KB8NQNC"
-sku = { jlcpcb-assembly = "C5199872", lcsc-retail = "C5199872" }
-
-[PowerManifoldCharger.parts."v5_4u7"]
-catalog = "capacitor"
-row = "4.7uF 10% 10V X7R 0603 C108342"
-mpn = "0603B475K100NT"
-sku = { jlcpcb-assembly = "C108342", lcsc-retail = "C108342" }
-
-[PowerManifoldCharger.parts."vbus_2u2"]
-catalog = "capacitor"
-row = "2.2uF 10% 50V X7R 1206 C50254"
-mpn = "CL31B225KBHNNNE"
-sku = { lcsc-retail = "C50254" }
-
-[PowerManifoldCharger.parts."vbus_divider_bottom"]
-catalog = "resistor"
-row = "10kΩ 1% 0402 C25744"
-mpn = "0402WGF1002TCE"
-sku = { jlcpcb-assembly = "C25744", lcsc-retail = "C25744" }
-
-[PowerManifoldCharger.parts."vbus_divider_top"]
-catalog = "resistor"
-row = "100kΩ 1% 0402 C25741"
-mpn = "0402WGF1003TCE"
-sku = { jlcpcb-assembly = "C25741", lcsc-retail = "C25741" }
-
-[PowerManifoldCharger.parts."vbus_sense_10n"]
-catalog = "capacitor"
-row = "10nF 10% 50V X7R 0402 C15195"
-mpn = "CL05B103KB5NNNC"
-sku = { jlcpcb-assembly = "C15195", lcsc-retail = "C15195" }
-
-[PowerManifoldCharger.parts."vcc_100n"]
-catalog = "capacitor"
-row = "100nF 10% 50V X7R 0402 C307331"
-mpn = "CL05B104KB54PNC"
-sku = { jlcpcb-assembly = "C307331", lcsc-retail = "C307331" }
-
-[PowerManifoldCharger.parts."vcc_10u"]
-catalog = "capacitor"
-row = "10uF 10% 16V X5R 0805 C1713"
-mpn = "CL21A106KOQNNNE"
-sku = { jlcpcb-assembly = "C1713", lcsc-retail = "C1713" }
-
-[PowerManifoldCharger.parts."vcc_bead"]
-catalog = "ferrite_bead"
-row = "BLM18KG601SN1D 600R 1.3A ferrite bead 0603 C85833"
-mpn = "BLM18KG601SN1D"
-sku = { jlcpcb-assembly = "C85833", lcsc-retail = "C85833" }
-
-[PowerManifoldCharger.parts."vout_conv_10u_a"]
-catalog = "capacitor"
-row = "10uF 10% 50V X7R 1206 C89632"
-mpn = "CL31B106KBHNNNE"
-sku = { jlcpcb-assembly = "C89632", lcsc-retail = "C89632" }
-
-[PowerManifoldCharger.parts."vout_conv_10u_b"]
-catalog = "capacitor"
-row = "10uF 10% 50V X7R 1206 C89632"
-mpn = "CL31B106KBHNNNE"
-sku = { jlcpcb-assembly = "C89632", lcsc-retail = "C89632" }
-
-[PowerManifoldCharger.parts."vout_conv_10u_c"]
-catalog = "capacitor"
-row = "10uF 10% 50V X7R 1206 C89632"
-mpn = "CL31B106KBHNNNE"
-sku = { jlcpcb-assembly = "C89632", lcsc-retail = "C89632" }
-
-[PowerManifoldCharger.parts."vout_conv_10u_d"]
-catalog = "capacitor"
-row = "10uF 10% 50V X7R 1206 C89632"
-mpn = "CL31B106KBHNNNE"
-sku = { jlcpcb-assembly = "C89632", lcsc-retail = "C89632" }
-
-[PowerManifoldCharger.parts."vout_conv_220u"]
-catalog = "capacitor"
-row = "220uF 20% 35V polymer SMD,D8xL9mm C46550469"
-mpn = "MA35V220M8X9"
-sku = { jlcpcb-assembly = "C46550469", lcsc-retail = "C46550469" }
-
-[PowerManifoldCharger.parts."vout_divider_bottom"]
-catalog = "resistor"
-row = "10kΩ 1% 0402 C25744"
-mpn = "0402WGF1002TCE"
-sku = { jlcpcb-assembly = "C25744", lcsc-retail = "C25744" }
-
-[PowerManifoldCharger.parts."vout_divider_top"]
-catalog = "resistor"
-row = "100kΩ 1% 0402 C25741"
-mpn = "0402WGF1003TCE"
-sku = { jlcpcb-assembly = "C25741", lcsc-retail = "C25741" }
-
-[PowerManifoldCharger.parts."vout_sense_1n"]
-catalog = "capacitor"
-row = "1nF 10% 50V X7R 0402 C1523"
-mpn = "0402B102K500NT"
-sku = { jlcpcb-assembly = "C1523", lcsc-retail = "C1523" }
-
 [PowerManifoldCharger.designators]
-"boot1_cap" = "C1"
-"boot2_cap" = "C2"
-"cbias_100n" = "C3"
-"cc1_330p" = "C4"
-"cc2_330p" = "C5"
-"comp_cap" = "C6"
-"comp_cap_series" = "C7"
-"comp_resistor" = "R1"
-"comparator" = "U1"
-"converter" = "U2"
-"dither_10n" = "C8"
-"emi_vin_100n" = "C9"
-"emi_vin_100u" = "C10"
-"emi_vin_10u_a" = "C11"
-"emi_vin_10u_b" = "C12"
-"emi_vin_1u" = "C13"
-"en_pulldown" = "R2"
-"fault_pullup" = "R3"
-"flag_pullup" = "R4"
-"fsw_resistor" = "R5"
-"fuse" = "F1"
-"gate_47p" = "C14"
-"gate_high_resistor" = "R6"
-"gate_low_resistor" = "R7"
-"iana_100n" = "C15"
-"ilim_resistor" = "R8"
-"input_inductor" = "L1"
-"ldo" = "U3"
-"ldo_bypass" = "C16"
-"led" = "D1"
-"led_resistor" = "R9"
-"mcu" = "U4"
-"mode_resistor" = "R10"
-"ntc_converter" = "RT1"
-"ntc_converter_100n" = "C17"
-"ntc_converter_pullup" = "R11"
-"ntc_plug" = "RT2"
-"ntc_plug_100n" = "C18"
-"ntc_plug_pullup" = "R12"
-"output_shunt" = "R13"
-"ovp_ceil_bottom" = "R14"
-"ovp_ceil_top" = "R15"
-"ovp_ref_pulldown" = "R16"
-"port_shunt" = "R17"
-"port_tvs" = "D2"
-"power_inductor" = "L2"
-"protector" = "U5"
-"q_high" = "Q1"
-"q_low" = "Q2"
-"q_port_a" = "Q3"
-"q_port_b" = "Q4"
-"reset_100n" = "C19"
-"scl_pullup" = "R18"
-"sda_pullup" = "R19"
-"slot" = "J1"
-"swd" = "J2"
-"tcpp_en_pulldown" = "R20"
-"tcpp_en_series" = "R21"
-"tp_gnd" = "TP1"
-"tp_rx" = "TP2"
-"tp_tx" = "TP3"
-"usb" = "J3"
-"usb_esd" = "U6"
-"usb_scl_pullup" = "R22"
-"usb_sda_pullup" = "R23"
-"v3v3_100n_a" = "C20"
-"v3v3_100n_b" = "C21"
-"v3v3_100n_c" = "C22"
-"v3v3_100n_d" = "C23"
-"v3v3_10u" = "C24"
-"v3v3_4u7" = "C25"
-"v5_100n" = "C26"
-"v5_1u" = "C27"
-"v5_4u7" = "C28"
-"vbus_2u2" = "C29"
-"vbus_divider_bottom" = "R24"
-"vbus_divider_top" = "R25"
-"vbus_sense_10n" = "C30"
-"vcc_100n" = "C31"
-"vcc_10u" = "C32"
-"vcc_bead" = "FB1"
-"vout_conv_10u_a" = "C33"
-"vout_conv_10u_b" = "C34"
-"vout_conv_10u_c" = "C35"
-"vout_conv_10u_d" = "C36"
-"vout_conv_220u" = "C37"
-"vout_divider_bottom" = "R26"
-"vout_divider_top" = "R27"
-"vout_sense_1n" = "C38"
+boot1_cap = "C1"
+boot2_cap = "C2"
+cbias_100n = "C3"
+cc1_330p = "C4"
+cc2_330p = "C5"
+comp_cap = "C6"
+comp_cap_series = "C7"
+comp_resistor = "R1"
+comparator = "U1"
+converter = "U2"
+dither_10n = "C8"
+emi_vin_100n = "C9"
+emi_vin_100u = "C10"
+emi_vin_10u_a = "C11"
+emi_vin_10u_b = "C12"
+emi_vin_1u = "C13"
+en_pulldown = "R2"
+fault_pullup = "R3"
+flag_pullup = "R4"
+fsw_resistor = "R5"
+fuse = "F1"
+gate_47p = "C14"
+gate_high_resistor = "R6"
+gate_low_resistor = "R7"
+iana_100n = "C15"
+ilim_resistor = "R8"
+input_inductor = "L1"
+ldo = "U3"
+ldo_bypass = "C16"
+led = "D1"
+led_resistor = "R9"
+mcu = "U4"
+mode_resistor = "R10"
+ntc_converter = "RT1"
+ntc_converter_100n = "C17"
+ntc_converter_pullup = "R11"
+ntc_plug = "RT2"
+ntc_plug_100n = "C18"
+ntc_plug_pullup = "R12"
+output_shunt = "R13"
+ovp_ceil_bottom = "R14"
+ovp_ceil_top = "R15"
+ovp_ref_pulldown = "R16"
+port_shunt = "R17"
+port_tvs = "D2"
+power_inductor = "L2"
+protector = "U5"
+q_high = "Q1"
+q_low = "Q2"
+q_port_a = "Q3"
+q_port_b = "Q4"
+reset_100n = "C19"
+scl_pullup = "R18"
+sda_pullup = "R19"
+slot = "J1"
+swd = "J2"
+tcpp_en_pulldown = "R20"
+tcpp_en_series = "R21"
+tp_gnd = "TP1"
+tp_rx = "TP2"
+tp_tx = "TP3"
+usb = "J3"
+usb_esd = "U6"
+usb_scl_pullup = "R22"
+usb_sda_pullup = "R23"
+v3v3_100n_a = "C20"
+v3v3_100n_b = "C21"
+v3v3_100n_c = "C22"
+v3v3_100n_d = "C23"
+v3v3_10u = "C24"
+v3v3_4u7 = "C25"
+v5_100n = "C26"
+v5_1u = "C27"
+v5_4u7 = "C28"
+vbus_2u2 = "C29"
+vbus_divider_bottom = "R24"
+vbus_divider_top = "R25"
+vbus_sense_10n = "C30"
+vcc_100n = "C31"
+vcc_10u = "C32"
+vcc_bead = "FB1"
+vout_conv_10u_a = "C33"
+vout_conv_10u_b = "C34"
+vout_conv_10u_c = "C35"
+vout_conv_10u_d = "C36"
+vout_conv_220u = "C37"
+vout_divider_bottom = "R26"
+vout_divider_top = "R27"
+vout_sense_1n = "C38"
 
 [PowerManifoldCharger.footprints]
-"boot1_cap" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"boot2_cap" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"cbias_100n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"cc1_330p" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"cc2_330p" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"comp_cap" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"comp_cap_series" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"comp_resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"comparator" = { footprint = "power_manifold_parts:SOT-23-THIN-8_TI_DDF0008A", hash = "8a6fa3dd6e08719a" }
-"converter" = { footprint = "power_manifold_ics:VQFN-HR-26_3.5x4mm_P0.5mm_TI_RPM0026A", hash = "e8efebf981297287" }
-"dither_10n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"emi_vin_100n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"emi_vin_100u" = { footprint = "power_manifold_parts:CP_Elec_6.3x7.7_SMD", hash = "66fe2b0c2fea3330" }
-"emi_vin_10u_a" = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
-"emi_vin_10u_b" = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
-"emi_vin_1u" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
-"en_pulldown" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"fault_pullup" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"flag_pullup" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"fsw_resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"fuse" = { footprint = "power_manifold_parts:Fuse_Littelfuse_451_2410", hash = "12cc48d0ee7141e9" }
-"gate_47p" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"gate_high_resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"gate_low_resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"iana_100n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"ilim_resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"input_inductor" = { footprint = "power_manifold_parts:L_Sunlord_MWSA0603S", hash = "3bfca5357931915b" }
-"ldo" = { footprint = "Package_TO_SOT_SMD:SOT-23-5", hash = "be9c1939f4f267ac" }
-"ldo_bypass" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"led" = { footprint = "LED_SMD:LED_0603_1608Metric", hash = "2a500898dd78be5f" }
-"led_resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"mcu" = { footprint = "power_manifold_ics:LQFP-48_7x7mm_P0.5mm_ST_DS12232", hash = "0b0a1ad2f6c955a4" }
-"mode_resistor" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"ntc_converter" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
-"ntc_converter_100n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"ntc_converter_pullup" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"ntc_plug" = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
-"ntc_plug_100n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"ntc_plug_pullup" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"output_shunt" = { footprint = "Resistor_SMD:R_1206_3216Metric", hash = "da7afaffcf0e7101" }
-"ovp_ceil_bottom" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"ovp_ceil_top" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"ovp_ref_pulldown" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"port_shunt" = { footprint = "Resistor_SMD:R_1206_3216Metric", hash = "da7afaffcf0e7101" }
-"port_tvs" = { footprint = "power_manifold_parts:DFN1610-2_ST_ESDA25P35-1U1M", hash = "d4a631f7df754fae" }
-"power_inductor" = { footprint = "power_manifold_parts:L_Sunlord_MWSA1005S", hash = "c89bd1354240983f" }
-"protector" = { footprint = "power_manifold_ics:QFN-18-1EP_3.5x3.5mm_P0.5mm_EP2.2x2.2mm_ST", hash = "d9cd55e7df35032e" }
-"q_high" = { footprint = "power_manifold_parts:TDSON-8FL_Infineon_BSC059N04LS6", hash = "2db05c056d72f6d4" }
-"q_low" = { footprint = "power_manifold_parts:TDSON-8FL_Infineon_BSC059N04LS6", hash = "2db05c056d72f6d4" }
-"q_port_a" = { footprint = "power_manifold_parts:TDSON-8FL_Infineon_BSC059N04LS6", hash = "2db05c056d72f6d4" }
-"q_port_b" = { footprint = "power_manifold_parts:TDSON-8FL_Infineon_BSC059N04LS6", hash = "2db05c056d72f6d4" }
-"reset_100n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"scl_pullup" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"sda_pullup" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"slot" = { footprint = "power_manifold_must_match:PCIe_x1_Edge_Fingers", hash = "9735cd25633f43bf" }
-"swd" = { footprint = "power_manifold_must_match:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical", hash = "4f54d6db288d6300" }
-"tcpp_en_pulldown" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"tcpp_en_series" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"tp_gnd" = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
-"tp_rx" = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
-"tp_tx" = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
-"usb" = { footprint = "power_manifold_must_match:USB_C_Receptacle_GT-USB-7004", hash = "a060a64281e2741c" }
-"usb_esd" = { footprint = "Package_TO_SOT_SMD:SOT-23-6", hash = "b4d64133c8ac0117" }
-"usb_scl_pullup" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"usb_sda_pullup" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"v3v3_100n_a" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"v3v3_100n_b" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"v3v3_100n_c" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"v3v3_100n_d" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"v3v3_10u" = { footprint = "Capacitor_SMD:C_0805_2012Metric", hash = "57bea96f2863e6f2" }
-"v3v3_4u7" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
-"v5_100n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"v5_1u" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
-"v5_4u7" = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
-"vbus_2u2" = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
-"vbus_divider_bottom" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"vbus_divider_top" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"vbus_sense_10n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"vcc_100n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
-"vcc_10u" = { footprint = "Capacitor_SMD:C_0805_2012Metric", hash = "57bea96f2863e6f2" }
-"vcc_bead" = { footprint = "Inductor_SMD:L_0603_1608Metric", hash = "2a500898dd78be5f" }
-"vout_conv_10u_a" = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
-"vout_conv_10u_b" = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
-"vout_conv_10u_c" = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
-"vout_conv_10u_d" = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
-"vout_conv_220u" = { footprint = "power_manifold_parts:CP_Elec_8x10_SMD", hash = "6d5c0d611d2e7da0" }
-"vout_divider_bottom" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"vout_divider_top" = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
-"vout_sense_1n" = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+boot1_cap = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+boot2_cap = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+cbias_100n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+cc1_330p = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+cc2_330p = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+comp_cap = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+comp_cap_series = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+comp_resistor = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+comparator = { footprint = "power_manifold_parts:SOT-23-THIN-8_TI_DDF0008A", hash = "8a6fa3dd6e08719a" }
+converter = { footprint = "power_manifold_ics:VQFN-HR-26_3.5x4mm_P0.5mm_TI_RPM0026A", hash = "e8efebf981297287" }
+dither_10n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+emi_vin_100n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+emi_vin_100u = { footprint = "power_manifold_parts:CP_Elec_6.3x7.7_SMD", hash = "66fe2b0c2fea3330" }
+emi_vin_10u_a = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
+emi_vin_10u_b = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
+emi_vin_1u = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+en_pulldown = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+fault_pullup = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+flag_pullup = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+fsw_resistor = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+fuse = { footprint = "power_manifold_parts:Fuse_Littelfuse_451_2410", hash = "12cc48d0ee7141e9" }
+gate_47p = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+gate_high_resistor = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+gate_low_resistor = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+iana_100n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+ilim_resistor = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+input_inductor = { footprint = "power_manifold_parts:L_Sunlord_MWSA0603S", hash = "3bfca5357931915b" }
+ldo = { footprint = "Package_TO_SOT_SMD:SOT-23-5", hash = "be9c1939f4f267ac" }
+ldo_bypass = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+led = { footprint = "LED_SMD:LED_0603_1608Metric", hash = "2a500898dd78be5f" }
+led_resistor = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+mcu = { footprint = "power_manifold_ics:LQFP-48_7x7mm_P0.5mm_ST_DS12232", hash = "0b0a1ad2f6c955a4" }
+mode_resistor = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+ntc_converter = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+ntc_converter_100n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+ntc_converter_pullup = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+ntc_plug = { footprint = "Resistor_SMD:R_0603_1608Metric", hash = "f3b73a45a68c6dba" }
+ntc_plug_100n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+ntc_plug_pullup = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+output_shunt = { footprint = "Resistor_SMD:R_1206_3216Metric", hash = "da7afaffcf0e7101" }
+ovp_ceil_bottom = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+ovp_ceil_top = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+ovp_ref_pulldown = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+port_shunt = { footprint = "Resistor_SMD:R_1206_3216Metric", hash = "da7afaffcf0e7101" }
+port_tvs = { footprint = "power_manifold_parts:DFN1610-2_ST_ESDA25P35-1U1M", hash = "d4a631f7df754fae" }
+power_inductor = { footprint = "power_manifold_parts:L_Sunlord_MWSA1005S", hash = "c89bd1354240983f" }
+protector = { footprint = "power_manifold_ics:QFN-18-1EP_3.5x3.5mm_P0.5mm_EP2.2x2.2mm_ST", hash = "d9cd55e7df35032e" }
+q_high = { footprint = "power_manifold_parts:TDSON-8FL_Infineon_BSC059N04LS6", hash = "2db05c056d72f6d4" }
+q_low = { footprint = "power_manifold_parts:TDSON-8FL_Infineon_BSC059N04LS6", hash = "2db05c056d72f6d4" }
+q_port_a = { footprint = "power_manifold_parts:TDSON-8FL_Infineon_BSC059N04LS6", hash = "2db05c056d72f6d4" }
+q_port_b = { footprint = "power_manifold_parts:TDSON-8FL_Infineon_BSC059N04LS6", hash = "2db05c056d72f6d4" }
+reset_100n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+scl_pullup = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+sda_pullup = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+slot = { footprint = "power_manifold_must_match:PCIe_x1_Edge_Fingers", hash = "9735cd25633f43bf" }
+swd = { footprint = "power_manifold_must_match:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical", hash = "4f54d6db288d6300" }
+tcpp_en_pulldown = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+tcpp_en_series = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+tp_gnd = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+tp_rx = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+tp_tx = { footprint = "TestPoint:TestPoint_Pad_D1.5mm", hash = "f674a73c983c91cc" }
+usb = { footprint = "power_manifold_must_match:USB_C_Receptacle_GT-USB-7004", hash = "a060a64281e2741c" }
+usb_esd = { footprint = "Package_TO_SOT_SMD:SOT-23-6", hash = "b4d64133c8ac0117" }
+usb_scl_pullup = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+usb_sda_pullup = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+v3v3_100n_a = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+v3v3_100n_b = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+v3v3_100n_c = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+v3v3_100n_d = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+v3v3_10u = { footprint = "Capacitor_SMD:C_0805_2012Metric", hash = "57bea96f2863e6f2" }
+v3v3_4u7 = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+v5_100n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+v5_1u = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+v5_4u7 = { footprint = "Capacitor_SMD:C_0603_1608Metric", hash = "d384a98f447ce066" }
+vbus_2u2 = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
+vbus_divider_bottom = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+vbus_divider_top = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+vbus_sense_10n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+vcc_100n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+vcc_10u = { footprint = "Capacitor_SMD:C_0805_2012Metric", hash = "57bea96f2863e6f2" }
+vcc_bead = { footprint = "Inductor_SMD:L_0603_1608Metric", hash = "2a500898dd78be5f" }
+vout_conv_10u_a = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
+vout_conv_10u_b = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
+vout_conv_10u_c = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
+vout_conv_10u_d = { footprint = "Capacitor_SMD:C_1206_3216Metric", hash = "1d874cdf8489d191" }
+vout_conv_220u = { footprint = "power_manifold_parts:CP_Elec_8x10_SMD", hash = "6d5c0d611d2e7da0" }
+vout_divider_bottom = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+vout_divider_top = { footprint = "Resistor_SMD:R_0402_1005Metric", hash = "1db463f93ba694f7" }
+vout_sense_1n = { footprint = "Capacitor_SMD:C_0402_1005Metric", hash = "ac8c765920c82bdf" }
+
+[PowerManifoldCharger.picks]
+boot1_cap = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+boot2_cap = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+cbias_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+cc1_330p = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05C331JB5NNNC", held = "kept from the example's lock at the switch" }
+cc2_330p = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05C331JB5NNNC", held = "kept from the example's lock at the switch" }
+comp_cap = { manufacturer = "FH", mpn = "0402CG101J500NT" }
+comp_cap_series = { manufacturer = "FH", mpn = "0402B472K500NT" }
+comp_resistor = { manufacturer = "UNI-ROYAL", mpn = "0402WGF5622TCE" }
+comparator = { manufacturer = "Texas Instruments", mpn = "TLV7022DDFR" }
+converter = { manufacturer = "Texas Instruments", mpn = "TPS55288RPMR" }
+dither_10n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+emi_vin_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+emi_vin_100u = { manufacturer = "ROQANG", mpn = "RVT1H101M0607" }
+emi_vin_10u_a = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL31B106KBHNNNE" }
+emi_vin_10u_b = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL31B106KBHNNNE" }
+emi_vin_1u = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10B105KB8NQNC" }
+en_pulldown = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+fault_pullup = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+flag_pullup = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4702TCE" }
+fsw_resistor = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4992TCE", held = "kept from the example's lock at the switch" }
+fuse = { manufacturer = "Littelfuse", mpn = "0451008.MRL" }
+gate_47p = { manufacturer = "FH", mpn = "0402CG470J500NT" }
+gate_high_resistor = { manufacturer = "UNI-ROYAL", mpn = "0402WGF100KTCE", held = "kept from the example's lock at the switch" }
+gate_low_resistor = { manufacturer = "UNI-ROYAL", mpn = "0402WGF100KTCE", held = "kept from the example's lock at the switch" }
+iana_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KO5NNNC" }
+ilim_resistor = { manufacturer = "FOJAN", mpn = "FRC0402F4532TS" }
+input_inductor = { manufacturer = "Sunlord", mpn = "MWSA0603S-1R0MT" }
+ldo = { manufacturer = "Texas Instruments", mpn = "LP2985A-33DBVR" }
+ldo_bypass = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+led = { manufacturer = "XINGLIGHT", mpn = "XL-1608UGC-04" }
+led_resistor = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1001TCE" }
+mcu = { manufacturer = "STMicroelectronics", mpn = "STM32G071C8T6" }
+mode_resistor = { manufacturer = "UNI-ROYAL", mpn = "0402WGF7502TCE", held = "kept from the example's lock at the switch" }
+ntc_converter = { manufacturer = "APV", mpn = "ANTC1608-103F3380FB" }
+ntc_converter_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+ntc_converter_pullup = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1002TCE", held = "kept from the example's lock at the switch" }
+ntc_plug = { manufacturer = "APV", mpn = "ANTC1608-103F3380FB" }
+ntc_plug_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+ntc_plug_pullup = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1002TCE", held = "kept from the example's lock at the switch" }
+output_shunt = { manufacturer = "PSA", mpn = "FMF06FTHR010-LH" }
+ovp_ceil_bottom = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+ovp_ceil_top = { manufacturer = "FOJAN", mpn = "FRC0402F5762TS" }
+ovp_ref_pulldown = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+port_shunt = { manufacturer = "FOJAN", mpn = "FRM121WFR007TM" }
+port_tvs = { manufacturer = "STMicroelectronics", mpn = "ESDA25P35-1U1M" }
+power_inductor = { manufacturer = "Sunlord", mpn = "MWSA1005S-5R6MT" }
+protector = { manufacturer = "STMicroelectronics", mpn = "TCPP02-M18" }
+q_high = { manufacturer = "Infineon", mpn = "BSC059N04LS6" }
+q_low = { manufacturer = "Infineon", mpn = "BSC059N04LS6" }
+q_port_a = { manufacturer = "Infineon", mpn = "BSC059N04LS6" }
+q_port_b = { manufacturer = "Infineon", mpn = "BSC059N04LS6" }
+reset_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+scl_pullup = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+sda_pullup = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+tcpp_en_pulldown = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+tcpp_en_series = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+usb = { manufacturer = "G-Switch", mpn = "GT-USB-7004" }
+usb_esd = { manufacturer = "UMW", mpn = "USBLC6-2SC6" }
+usb_scl_pullup = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+usb_sda_pullup = { manufacturer = "UNI-ROYAL", mpn = "0402WGF4701TCE" }
+v3v3_100n_a = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+v3v3_100n_b = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+v3v3_100n_c = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+v3v3_100n_d = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+v3v3_10u = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL21B106KOQNNNE" }
+v3v3_4u7 = { manufacturer = "FH", mpn = "0603B475K100NT" }
+v5_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+v5_1u = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL10B105KB8NQNC" }
+v5_4u7 = { manufacturer = "FH", mpn = "0603B475K100NT" }
+vbus_2u2 = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL31B225KBHNNNE" }
+vbus_divider_bottom = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1002TCE", held = "kept from the example's lock at the switch" }
+vbus_divider_top = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+vbus_sense_10n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B103KB5NNNC" }
+vcc_100n = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL05B104KB54PNC" }
+vcc_10u = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL21A106KOQNNNE" }
+vcc_bead = { manufacturer = "Murata", mpn = "BLM18KG601SN1D" }
+vout_conv_10u_a = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL31B106KBHNNNE" }
+vout_conv_10u_b = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL31B106KBHNNNE" }
+vout_conv_10u_c = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL31B106KBHNNNE" }
+vout_conv_10u_d = { manufacturer = "Samsung Electro-Mechanics", mpn = "CL31B106KBHNNNE" }
+vout_conv_220u = { manufacturer = "JIERR", mpn = "MA35V220M8X9" }
+vout_divider_bottom = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1002TCE", held = "kept from the example's lock at the switch" }
+vout_divider_top = { manufacturer = "UNI-ROYAL", mpn = "0402WGF1003TCE" }
+vout_sense_1n = { manufacturer = "FH", mpn = "0402B102K500NT" }
+
+[PowerManifoldCharger.providers]
+process = "std::mfg::jlcpcb::JlcFourLayer04161H7628"

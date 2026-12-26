@@ -2,14 +2,14 @@
 //! routes file's and the copper `board fab --reuse-routes` keeps, and the router runs only with
 //! `--route`. The pictures' own bytes are pinned in netsmith-fabricate's `tests/pcb_picture.rs`.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and the board
+//! The board
 //! is the example's port, with its lock.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 /// The ports of the examples to the reset language.
-const PORTS: &str = "crates/netsmith-realize/tests/fixtures/ports";
+const PORTS: &str = "examples";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -20,7 +20,6 @@ fn netsmith_in(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("NETSMITH_NO_KICAD", "1")
-        .env("NETSMITH_RESET", "1")
         .env_remove("KICAD_CLI")
         .output()
         .unwrap()

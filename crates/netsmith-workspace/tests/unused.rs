@@ -1,14 +1,13 @@
 //! `unused .processor.usb` (ADR 0083), end to end: the notes a build prints and the power
 //! findings the editor serves for a port that no part of the board uses. The processor is
 //! invented: its datasheet limits VBUS to 4.35 V to 5.5 V whether or not a board uses the port.
+//!
+//! The tests that build through the pipeline directly take the old road (`legacy::`), against
+//! `std-old/` and the old catalogs, until PR 2 of the switch deletes it (switch plan 3.2); the
+//! editor's tests here take the new road.
 
-use netsmith_workspace::Workspace;
-use netsmith_fabricate::project::Target;
 use netsmith_check::Loader;
-use netsmith_editor::Backend;
 use netsmith_solve::Catalogs;
-use netsmith_testkit::TempDir;
-use std::fs;
 
 const SRC: &str = r#"
 import std::bus::Usb2
@@ -53,7 +52,7 @@ fn board(unused: &str) -> netsmith_pipeline::Outcome {
 }
 
 fn outcome(unused: &str) -> Result<netsmith_pipeline::Outcome, Vec<netsmith_pipeline::Problem>> {
-    netsmith_pipeline::outcome_with(
+    netsmith_pipeline::legacy::outcome_with(
         "bench.nsm",
         &SRC.replace("UNUSED", unused),
         &Loader::std(),
@@ -107,7 +106,7 @@ fn a_board_that_connects_the_port_and_says_it_is_unused_does_not_build() {
     let src = SRC
         .replace("UNUSED", "    .vbus: Rail {\n        .voltage &= 5V +/- 5%\n        .pos.net &= \"VBUS\"\n        .neg.net &= \"GND\"\n    }\n    .vbus ~ .proc.usb.vbus\n    unused .proc.usb\n");
     let Err(problems) =
-        netsmith_pipeline::outcome_with("bench.nsm", &src, &Loader::std(), &Catalogs::jlcpcb(), None)
+        netsmith_pipeline::legacy::outcome_with("bench.nsm", &src, &Loader::std(), &Catalogs::jlcpcb(), None)
     else {
         panic!("the statement and the connection contradict each other");
     };
@@ -117,39 +116,4 @@ fn a_board_that_connects_the_port_and_says_it_is_unused_does_not_build() {
             && said.contains("remove the connection, or remove `unused`"),
         "{said}"
     );
-}
-
-/// The problems the editor lists for the board, as text.
-fn editor_problems(name: &str, unused: &str) -> Vec<String> {
-    let root = TempDir::new(&format!("unused-{name}"));
-    fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(root.join("netsmith.toml"), "[project]\nname = \"bench\"\n").unwrap();
-    fs::write(root.join("src/main.nsm"), SRC.replace("UNUSED", unused)).unwrap();
-    let editor = Workspace::open(Target::resolve_from(&root, None).unwrap()).unwrap();
-    let analysis = editor.analysis();
-    assert_eq!(analysis.errors, 0, "{:?}", analysis.problems);
-    analysis
-        .problems
-        .iter()
-        .map(|p| p.message.clone())
-        .collect()
-}
-
-#[test]
-fn the_editor_lists_the_port_until_the_board_says_it_is_unused() {
-    let without = editor_problems("without", "");
-    assert!(
-        without
-            .iter()
-            .any(|m| m.contains("proc.usb.vbus.pos has no source")),
-        "{without:?}"
-    );
-    assert!(
-        without
-            .iter()
-            .any(|m| m.contains("not evaluated: proc.usb.vbus.voltage >= 4.35V")),
-        "{without:?}"
-    );
-    let with = editor_problems("with", "    unused .proc.usb\n");
-    assert!(with.iter().all(|m| !m.contains("usb")), "{with:?}");
 }

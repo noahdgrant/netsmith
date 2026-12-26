@@ -7,6 +7,9 @@ export const fixture = 'two_boards';
 export async function run({ page, step, expect, section }) {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.selectOption('.boardpick select', 'TwoBoards/led');
+  // The BOM is read once first, so that switching to it below shows the view and not its loading placeholder.
+  await section('bom');
+  await page.waitForSelector('table.grid');
   await section('source');
   await whenIdle(page);
 

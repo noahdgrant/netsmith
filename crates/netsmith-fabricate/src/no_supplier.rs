@@ -59,7 +59,9 @@ fn place(sources: &Sources, source: netsmith_check::SourceId, span: netsmith_lan
 /// part that resolved to a row no channel has an offer of is one; a generic part that resolved
 /// to no row is not, as `fab` refuses it as unresolved, with the nearest rows.
 pub fn find(built: &Built, sourcing: &[Sourced]) -> Vec<Unnumbered> {
-    // A board the reset road built says where its parts are in its own sources: none here yet.
+    if let Some(trace) = built.trace.reset() {
+        return find_reset(built, sourcing, trace);
+    }
     let Some(trace) = built.trace.old() else {
         return Vec::new();
     };
@@ -99,6 +101,77 @@ pub fn find(built: &Built, sourcing: &[Sourced]) -> Vec<Unnumbered> {
                 place(&trace.sources, source, span)
             }
             None => place(&trace.sources, source, span),
+        };
+        found.push(Unnumbered {
+            refdes: s.refdes.clone(),
+            path: part.path.clone(),
+            kind: s.kind.clone(),
+            value: s.value.clone(),
+            mpn: s.mpn.clone(),
+            declared,
+            module,
+            bought_in: s.channel.zip(s.sku.clone()),
+        });
+    }
+    found
+}
+
+/// [`find`] for a board the reset road built: the places are its sources', and the module
+/// that holds a part is the instance its board's member is (its definition by name).
+fn find_reset(
+    built: &Built,
+    sourcing: &[Sourced],
+    trace: &netsmith_pipeline::ResetTrace,
+) -> Vec<Unnumbered> {
+    let board = &trace.resolved.elaborated.board;
+    let program = &trace.checked.program;
+    let at = |a| {
+        let l = trace.locate(a);
+        format!("{}:{}", l.file, l.line)
+    };
+    // A path below the path `of`: `pair.a` below `pair` is `a`.
+    let below = |path: &str, of: &str| -> String {
+        if of.is_empty() {
+            path.to_string()
+        } else {
+            path.strip_prefix(of)
+                .and_then(|p| p.strip_prefix('.'))
+                .unwrap_or(path)
+                .to_string()
+        }
+    };
+    let root = board.inst(trace.root).path.0.clone();
+    let mut found = Vec::new();
+    for (i, s) in sourcing.iter().enumerate() {
+        let unresolved = s.generic.is_some() && s.resolved_row.is_none();
+        if !s.needs_part_number() || s.lcsc_number().is_some() || unresolved {
+            continue;
+        }
+        let (Some(part), Some(&origin)) = (built.design.parts.get(i), trace.origins.get(i)) else {
+            continue;
+        };
+        let inst = board.inst(origin);
+        // The board's member that holds the part, if the part is inside a module.
+        let mut top = origin;
+        while let Some((parent, _)) = board.inst(top).parent
+            && parent != trace.root
+        {
+            top = parent;
+        }
+        let parent = inst.parent.map_or(top, |(p, _)| p);
+        let module = (top != origin).then(|| {
+            let holder = board.inst(parent);
+            Module {
+                member: below(&board.inst(top).path.0, &root),
+                definition: program.def(holder.def).name.clone(),
+                inner: below(&inst.path.0, &holder.path.0),
+                defined: at(program.def(holder.def).at),
+                direct: parent == top,
+            }
+        });
+        let declared = match &module {
+            Some(_) => at(board.inst(top).declared),
+            None => at(inst.declared),
         };
         found.push(Unnumbered {
             refdes: s.refdes.clone(),

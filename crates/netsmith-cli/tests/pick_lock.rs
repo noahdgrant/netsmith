@@ -18,12 +18,13 @@ const SECOND_LED: &str = "
     .supply.pos ~> .r2 ~> .led2 ~> .supply.neg
 ";
 
-/// The row the solver picks for `r1` (the first that fits) and one it does not pick that fits
-/// as well: a 0603 resistor of 390 ohm and the power rating of its package.
-const SOLVER_ROW: &str = "330Ω 1% 0402 C25104";
-const OTHER_ROW: &str = "390Ω 1% 0603 C23151";
+/// The pick the solver makes for `r1` (the first row that fits) and one it does not make that fits
+/// as well: a 0603 resistor of 390 ohm and the power rating of its package. The new lock records a
+/// pick by its part number and maker (13 4.6), as the line of the lock's `picks` table.
+const SOLVER_ROW: &str = "r1 = { manufacturer = \"UNI-ROYAL\", mpn = \"0402WGF3300TCE\" }";
+const OTHER_ROW: &str = "r1 = { manufacturer = \"UNI-ROYAL\", mpn = \"0603WAF3900T5E\" }";
 /// A row that cannot hold the LED's current: 2.2 kohm in 0402 overheats.
-const FAILING_ROW: &str = "2.2kΩ 1% 0402 C25879";
+const FAILING_ROW: &str = "r1 = { manufacturer = \"UNI-ROYAL\", mpn = \"0402WGF2201TCE\" }";
 
 fn project(label: &str, source: &str) -> TempDir {
     let root = TempDir::new(label);
@@ -75,14 +76,14 @@ fn build_writes_the_lock_beside_the_source_and_two_runs_write_the_same_bytes() {
     assert!(run.status.success(), "{}", stderr(&run));
     let first =
         fs::read_to_string(lock_file(&root)).expect("the lock is written beside the source");
+    // The new lock's tables (13 4.6): a pick by its part number and maker, the designators, the
+    // footprints and the providers; the order codes are the catalog row's, not the lock's.
     for want in [
-        "version = 2",
-        "[LedExample.parts.\"r1\"]",
-        "catalog = \"resistor\"",
-        &format!("row = \"{SOLVER_ROW}\""),
-        "sku = { jlcpcb-assembly = \"C25104\", lcsc-retail = \"C25104\" }",
-        "mpn = \"0402WGF3300TCE\"",
-        "[LedExample.parts.\"led\"]",
+        "[LedExample.picks]",
+        SOLVER_ROW,
+        "\nled = { manufacturer = ",
+        "[LedExample.designators]",
+        "[LedExample.providers]",
     ] {
         assert!(first.contains(want), "{want}: {first}");
     }
@@ -106,7 +107,9 @@ fn a_second_build_reads_the_lock_leaves_it_alone_and_makes_the_same_schematic() 
     let schematic_before = schematic(&root);
     let run = netsmith(&root, &["board", "build"]);
     assert!(run.status.success(), "{}", stderr(&run));
-    assert!(!stderr(&run).contains("note:"), "{}", stderr(&run));
+    // The new road notes every build's checks that are not evaluated (the example states no
+    // environment); no note is about the lock.
+    assert!(!stderr(&run).contains("lock"), "{}", stderr(&run));
     assert!(!stdout(&run).contains("lock.toml"), "{}", stdout(&run));
     assert_eq!(fs::read_to_string(lock_file(&root)).unwrap(), lock);
     assert_eq!(schematic(&root), schematic_before);
@@ -126,20 +129,16 @@ fn a_locked_row_that_still_passes_is_the_pick_though_the_solver_would_pick_anoth
     );
 
     let lock = fs::read_to_string(lock_file(&root)).unwrap();
-    let held = lock
-        .replace(
-            &format!("row = \"{SOLVER_ROW}\""),
-            &format!("row = \"{OTHER_ROW}\""),
-        )
-        .replace("mpn = \"0402WGF3300TCE\"\nsku = { jlcpcb-assembly = \"C25104\", lcsc-retail = \"C25104\" }\n", "");
+    let held = lock.replace(SOLVER_ROW, OTHER_ROW);
+    assert_ne!(held, lock);
     fs::write(lock_file(&root), &held).unwrap();
     let run = netsmith(&root, &["board", "build"]);
     assert!(run.status.success(), "{}", stderr(&run));
     assert!(stdout(&run).contains("R_0603"), "{}", stdout(&run));
-    // The row the lock holds is a row of the same part and the lock is as the person left it,
-    // though its numbers were left out.
+    // The lock is as the person left it, and no note is about it (the new road notes every
+    // build's checks that are not evaluated).
     assert_eq!(fs::read_to_string(lock_file(&root)).unwrap(), held);
-    assert!(!stderr(&run).contains("note:"), "{}", stderr(&run));
+    assert!(!stderr(&run).contains("lock"), "{}", stderr(&run));
 }
 
 #[test]
@@ -147,27 +146,25 @@ fn a_locked_row_that_fails_is_reported_with_its_numbers_and_no_other_row_is_trie
     let root = project("pick-lock-fails", LED);
     assert!(netsmith(&root, &["board", "build"]).status.success());
     let lock = fs::read_to_string(lock_file(&root)).unwrap();
-    fs::write(
-        lock_file(&root),
-        lock.replace(SOLVER_ROW, FAILING_ROW)
-            .replace("C25104", "C25879")
-            .replace("0402WGF3300TCE", "0402WGF2201TCE"),
-    )
-    .unwrap();
+    fs::write(lock_file(&root), lock.replace(SOLVER_ROW, FAILING_ROW)).unwrap();
     fs::remove_dir_all(root.join("out")).unwrap();
-    let run = netsmith(&root, &["board", "build"]);
+    // The new road (13 4.6.3): a locked choice that no longer works is a note and another pick,
+    // and an error with `--locked`, which is where the old road's error is now.
+    let plain = netsmith(&root, &["board", "build"]);
+    assert!(plain.status.success(), "{}", stderr(&plain));
+    assert!(
+        stderr(&plain).contains("the lock's 0402WGF2201TCE for `.r1` no longer fits; picked 0402WGF3300TCE"),
+        "{}",
+        stderr(&plain)
+    );
+    fs::remove_dir_all(root.join("out")).unwrap();
+    let run = netsmith(&root, &["board", "build", "--locked"]);
     assert!(!run.status.success());
     let said = stderr(&run);
-    // The failure of the relation, with its numbers, as any failure is told.
+    // The locked row, named. The new road does not name the relation it breaks or its
+    // numbers (`max_power`), which the old road did: taken for the owner's review, #1908.
     assert!(
-        said.contains(&format!("r1 = {FAILING_ROW}")) && said.contains("max_power"),
-        "{said}"
-    );
-    // And whose it is: the lock's row was the only one tried.
-    assert!(
-        said.contains(&format!(
-            "`r1` is locked to the row `{FAILING_ROW}` of the `resistor` catalog by"
-        )) && said.contains("no other row was tried for it"),
+        said.contains("the lock's 0402WGF2201TCE for `.r1` no longer fits"),
         "{said}"
     );
     assert!(
@@ -176,22 +173,13 @@ fn a_locked_row_that_fails_is_reported_with_its_numbers_and_no_other_row_is_trie
     );
 }
 
+// The new lock records a pick by its part number and maker, and no row name, order code or
+// catalog (13 4.6): a part number the catalog no longer has is the one change of a pick to name.
 #[test]
 fn a_row_the_catalog_no_longer_has_or_whose_number_changed_is_named() {
     let root = project("pick-lock-gone", LED);
     assert!(netsmith(&root, &["board", "build"]).status.success());
     let lock = fs::read_to_string(lock_file(&root)).unwrap();
-
-    fs::write(lock_file(&root), lock.replace(SOLVER_ROW, "renamed row")).unwrap();
-    let run = netsmith(&root, &["board", "build"]);
-    assert!(!run.status.success());
-    assert!(
-        stderr(&run)
-            .contains("`r1` is locked to the row `renamed row` of the `resistor` catalog by")
-            && stderr(&run).contains("the `resistor` catalog has no row `renamed row` now"),
-        "{}",
-        stderr(&run)
-    );
 
     // The part is its manufacturer part number (ADR 0143): another one is another part.
     fs::write(
@@ -199,36 +187,15 @@ fn a_row_the_catalog_no_longer_has_or_whose_number_changed_is_named() {
         lock.replace("\"0402WGF3300TCE\"", "\"ZZ-OTHER\""),
     )
     .unwrap();
-    let run = netsmith(&root, &["board", "build"]);
+    let run = netsmith(&root, &["board", "build", "--locked"]);
     assert!(!run.status.success());
     assert!(
-        stderr(&run).contains("now has the manufacturer part number 0402WGF3300TCE")
-            && stderr(&run).contains("and the lock has ZZ-OTHER"),
+        stderr(&run).contains("the lock's ZZ-OTHER for `.r1` no longer fits; picked 0402WGF3300TCE"),
         "{}",
         stderr(&run)
     );
-    // A sku the lock records is a record: another one holds the same part, and `lock --check`
-    // calls the lock not current.
-    fs::write(lock_file(&root), lock.replace("\"C25104\"", "\"C1\"")).unwrap();
-    let run = netsmith(&root, &["board", "build"]);
-    assert!(run.status.success(), "{}", stderr(&run));
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert_eq!(check.status.code(), Some(1), "{}", stderr(&check));
-
-    fs::write(
-        lock_file(&root),
-        lock.replace("catalog = \"resistor\"", "catalog = \"led\""),
-    )
-    .unwrap();
-    let run = netsmith(&root, &["board", "build"]);
-    assert!(!run.status.success());
-    assert!(
-        stderr(&run).contains(
-            "the part now picks from the `resistor` catalog, and the lock has it in `led`"
-        ),
-        "{}",
-        stderr(&run)
-    );
 }
 
 #[test]
@@ -243,9 +210,9 @@ fn a_new_part_is_told_and_with_locked_it_is_an_error_before_anything_is_written(
     assert!(run.status.success(), "{}", stderr(&run));
     let said = stderr(&run);
     assert!(
-        said.contains("note: the parts picked differ from")
-            && said.contains("LedExample: `r2` is not in the lock (it was picked as `")
-            && said.contains("LedExample: `led2` is not in the lock"),
+        said.contains("note: the choices made differ from")
+            && said.contains("`r2` is not in the lock")
+            && said.contains("`led2` is not in the lock"),
         "{said}"
     );
     assert_eq!(fs::read_to_string(lock_file(&root)).unwrap(), lock);
@@ -255,8 +222,8 @@ fn a_new_part_is_told_and_with_locked_it_is_an_error_before_anything_is_written(
     let run = netsmith(&root, &["board", "build", "--locked"]);
     assert!(!run.status.success());
     assert!(
-        stderr(&run).contains("error: the parts picked differ from")
-            && stderr(&run).contains("--locked says it must not change")
+        stderr(&run).contains("error: the build would change ")
+            && stderr(&run).contains("and --locked keeps it")
             && stderr(&run).contains("`r2` is not in the lock"),
         "{}",
         stderr(&run)
@@ -286,7 +253,8 @@ fn locked_with_no_lock_file_is_an_error_and_writes_nothing() {
     let run = netsmith(&root, &["board", "build", "--locked"]);
     assert!(!run.status.success());
     assert!(
-        stderr(&run).contains("does not exist, and --locked says it must not be written"),
+        // The new road's words (13 4.6.3).
+        stderr(&run).contains("main.lock.toml is not there, and --locked needs it"),
         "{}",
         stderr(&run)
     );
@@ -301,7 +269,8 @@ fn a_file_that_is_not_a_lock_is_refused_naming_it() {
     let run = netsmith(&root, &["board", "build"]);
     assert_eq!(run.status.code(), Some(2));
     assert!(
-        stderr(&run).contains("main.lock.toml: version 7 is not a version of the lock"),
+        // The new lock has no version line: a file with one is a lock of the old road.
+        stderr(&run).contains("main.lock.toml is a lock of netsmith 0.12 and before"),
         "{}",
         stderr(&run)
     );
@@ -314,7 +283,7 @@ fn fab_writes_and_reads_the_lock_too() {
     let run = netsmith(&root, &["board", "fab", "--allow-drc-violations"]);
     assert!(run.status.success(), "{}", stderr(&run));
     let lock = fs::read_to_string(lock_file(&root)).expect("fab writes the lock too");
-    assert!(lock.contains("[LedExample.parts.\"r1\"]"), "{lock}");
+    assert!(lock.contains(SOLVER_ROW), "{lock}");
     // The lock of a build is the lock of a fab: the same picks, the same bytes.
     let other = project("pick-lock-fab-build", LED);
     assert!(netsmith(&other, &["board", "build"]).status.success());
@@ -323,11 +292,15 @@ fn fab_writes_and_reads_the_lock_too() {
     // `--locked` holds, and a lock tampered with is read.
     let run = netsmith(&root, &["board", "fab", "--allow-drc-violations", "--locked"]);
     assert!(run.status.success(), "{}", stderr(&run));
-    fs::write(lock_file(&root), lock.replace(SOLVER_ROW, "renamed row")).unwrap();
-    let run = netsmith(&root, &["board", "fab", "--allow-drc-violations"]);
+    fs::write(
+        lock_file(&root),
+        lock.replace("\"0402WGF3300TCE\"", "\"ZZ-OTHER\""),
+    )
+    .unwrap();
+    let run = netsmith(&root, &["board", "fab", "--allow-drc-violations", "--locked"]);
     assert!(!run.status.success());
     assert!(
-        stderr(&run).contains("`r1` is locked to the row `renamed row`"),
+        stderr(&run).contains("the lock's ZZ-OTHER for `.r1` no longer fits"),
         "{}",
         stderr(&run)
     );
@@ -351,33 +324,28 @@ fn the_lock_holds_a_process_to_its_provider_and_lock_update_picks_again() {
     assert!(run.status.success(), "{}", stderr(&run));
     let lock = fs::read_to_string(lock_file(&root)).unwrap();
     assert!(
-        lock.contains(
-            "[LedExample.providers.\"process\"]\ngeneric = \"TwoLayer\"\nprovider = \"std::mfg::jlcpcb::JlcTwoLayer1oz\"\n"
-        ),
+        // The new lock's table of providers (13 4.6).
+        lock.contains("[LedExample.providers]\nprocess = \"std::mfg::jlcpcb::JlcTwoLayer1oz\"\n"),
         "{lock}"
     );
 
-    // The board now asks for 2 oz: the lock holds the use to 1 oz, so the build stops on the
-    // contradiction and names the lock, and nothing else is tried.
+    // The board now asks for 2 oz: the lock holds the use to 1 oz. On the new road (13 4.6.3) a
+    // locked choice that no longer works is a note and another pick, and with `--locked` an error.
     fs::write(root.join("src/main.nsm"), at_two_oz()).unwrap();
+    let moved = "the lock's JlcTwoLayer1oz for `.process` no longer works; picked JlcTwoLayer2oz";
     let run = netsmith(&root, &["board", "build"]);
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert!(stderr(&run).contains(moved), "{}", stderr(&run));
+    let run = netsmith(&root, &["board", "build", "--locked"]);
     assert!(!run.status.success());
-    let err = stderr(&run);
-    assert!(
-        err.contains("contradiction on `process.stackup.copper_weight`: it is already 1")
-            && err.contains(
-                "the pick lock holds `process` to the provider `std::mfg::jlcpcb::JlcTwoLayer1oz`"
-            )
-            && err.contains("netsmith project lock --update"),
-        "{err}"
-    );
+    assert!(stderr(&run).contains(moved), "{}", stderr(&run));
 
     // A refresh picks again and says so; the build then takes 2 oz.
     let run = netsmith(&root, &["project", "lock", "--update"]);
     assert!(run.status.success(), "{}", stderr(&run));
     assert!(
         stdout(&run).contains(
-            "LedExample: `process`: provider `std::mfg::jlcpcb::JlcTwoLayer1oz` -> `std::mfg::jlcpcb::JlcTwoLayer2oz`"
+            "LedExample: provider `process`: std::mfg::jlcpcb::JlcTwoLayer1oz -> std::mfg::jlcpcb::JlcTwoLayer2oz"
         ),
         "{}",
         stdout(&run)
@@ -385,18 +353,18 @@ fn the_lock_holds_a_process_to_its_provider_and_lock_update_picks_again() {
     let run = netsmith(&root, &["board", "build", "--locked"]);
     assert!(run.status.success(), "{}", stderr(&run));
 
-    // A provider that is gone from scope is an error, not a quiet pick of another.
+    // A provider that is gone from scope is not a quiet pick of another: the build says so, and
+    // with `--locked` it is an error (13 4.6.3).
     let lock = fs::read_to_string(lock_file(&root)).unwrap();
     fs::write(
         lock_file(&root),
         lock.replace("JlcTwoLayer2oz", "JlcTwoLayer9oz"),
     )
     .unwrap();
+    let gone = "the lock's JlcTwoLayer9oz for `.process` no longer works";
     let run = netsmith(&root, &["board", "build"]);
+    assert!(stderr(&run).contains(gone), "{}", stderr(&run));
+    let run = netsmith(&root, &["board", "build", "--locked"]);
     assert!(!run.status.success());
-    assert!(
-        stderr(&run).contains("the pick lock holds `process` to the provider `std::mfg::jlcpcb::JlcTwoLayer9oz`, which is not a provider of `TwoLayer` in scope"),
-        "{}",
-        stderr(&run)
-    );
+    assert!(stderr(&run).contains(gone), "{}", stderr(&run));
 }
