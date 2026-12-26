@@ -271,18 +271,14 @@ fn of_design(args: &Args) -> Result<Made, ExitCode> {
                     let quality = netsmith_fabricate::net_quality::Quality::of_board(&board);
                     // The track-drop guideline of `fab`, on the copper of the routes file
                     // (issue #1540).
-                    // A board the reset road built has no old model to read the rails from.
-                    let mut drops = built
-                        .trace
-                        .old()
-                        .map(|t| netsmith_fabricate::track_drop::drops_of(&board, &t.model))
-                        .unwrap_or_default();
+                    // The language's road gives no rails to read the drops from yet, so there
+                    // are none.
+                    let drops = Vec::new();
                     let at = netsmith_fabricate::track_drop::drops_at(
                         &board.placed.designed,
                         &drops,
                         &args.at.at_current,
                     );
-                    drops.retain(|d| d.over);
                     Ok(Made {
                         board: built.label(),
                         checked,

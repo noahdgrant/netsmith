@@ -11,10 +11,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args as ClapArgs, Subcommand};
-use netsmith_check::PinFile;
 use netsmith_editor::api::{Analysis, BoardSummary, PinLock, PinMove, PinRequestInfo, Severity};
 use netsmith_editor::{ApiError, Backend};
 use netsmith_fabricate::project::Target as Source;
+use netsmith_pipeline::reset::old_files::PinFile;
 use netsmith_workspace::Workspace;
 use serde_json::{Value, json};
 

@@ -14,7 +14,10 @@ pub mod portable;
 pub mod power;
 pub mod providers;
 pub mod reset;
+pub mod resolve;
 pub mod solved;
+mod stock;
+pub mod values;
 
 use std::path::{Path, PathBuf};
 
@@ -33,8 +36,7 @@ use netsmith_solve::{Catalogs, PickLock, Solution, solve, solve_system};
 
 pub use inputs::{BuildPolicy, Loader};
 pub use libraries::Libraries;
-pub use netsmith_catalog::{picks, resolve, supply};
-use netsmith_catalog::{stock, values};
+pub use netsmith_catalog::{picks, supply};
 pub use netsmith_editor::api::PowerIssue;
 pub use providers::{MAX_PROVIDER_TRIALS, ProviderNote};
 

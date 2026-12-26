@@ -7,7 +7,7 @@ use netsmith_core::timings;
 use netsmith_pipeline::render_problems;
 use netsmith_tools::findings::{BoardOut, Finding, Format, NotesMode, Report, Severity};
 
-use super::common::{self, libraries, no_boards, sync_pins, target};
+use super::common::{self, libraries, no_boards, target};
 
 #[derive(Debug, PartialEq, ClapArgs)]
 #[command(
@@ -85,14 +85,9 @@ pub struct Args {
     pub output: common::Output,
 }
 
-/// Writes the pin file, then checks and solves each board and writes its schematic.
+/// Checks and solves each board and writes its schematic.
 pub fn run(args: Args) -> ExitCode {
     timings::stage("build.total", "", || {
-        // The pin file first: a request must have its pin before anything is built, and
-        // `--locked` stops here before the pick lock or any file is written.
-        if let Some(code) = sync_pins(args.file.as_deref(), args.locked) {
-            return code;
-        }
         run_build(&BuildRun {
             file: args.file.as_deref(),
             out: args.out.as_deref(),

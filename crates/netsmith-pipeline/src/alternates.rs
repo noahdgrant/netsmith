@@ -349,10 +349,10 @@ fn findings_of(made: &Made) -> Vec<Guideline> {
     let (solution, sources, board) = (&made.solution, &made.sources, made.member);
     let mut findings = made.designed.guidelines.clone();
     findings.extend(crate::open_circle_findings(solution, sources, board));
-    findings.extend(netsmith_catalog::values::unconstrained_pick_findings(
+    findings.extend(crate::values::unconstrained_pick_findings(
         solution, sources, board,
     ));
-    findings.extend(netsmith_catalog::values::unstated_value_findings(
+    findings.extend(crate::values::unstated_value_findings(
         solution, sources, board,
     ));
     findings.extend(crate::bus_roles::findings(solution, board));

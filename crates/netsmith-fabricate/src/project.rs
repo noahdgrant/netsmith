@@ -2325,13 +2325,6 @@ impl Target {
         }))
     }
 
-    /// The old checker's loader, which the old road read the pin file with (`pins::sync`). The
-    /// old road is gone, so there is none: always an error. Vestigial: its one caller, the
-    /// command line's `sync_pins`, goes with it in switch PR 2, step 3a.
-    pub fn old_loader(&self) -> Result<Loader, String> {
-        Err("the old road is gone: there is no old checker to read a pin file with".to_string())
-    }
-
     /// What `import` can reach beside std: the project's `src/` and its dependencies' if the
     /// files belong to a project, and the files beside each. Read again on each call, so a
     /// long-running `editor` sees new files.

@@ -219,10 +219,6 @@ pub struct FabOptions {
     /// placed. The solver holds parts to it through the catalogs, which the caller gives. `None`
     /// leaves the lock out of the run.
     pub lock: Option<netsmith_pipeline::pick_lock::Use>,
-    /// What `fab` does with the pins that pin requests got when a board does not route (ADR 0101,
-    /// `pin_swap`). `None` leaves the pins alone: a board that does not route is INCOMPLETE as
-    /// before. The command line gives `Some` unless an order is made.
-    pub pins: Option<PinsUse>,
     /// The name of the source file as the pin map for firmware names it (`<board>.pins.h` and
     /// `.pins.json`, which every board with pin requests gets in its output folder): the path
     /// from the project's root. `None` names the file as `fab` was given it.
@@ -321,61 +317,6 @@ pub enum Reuse {
     From(PathBuf),
 }
 
-/// Whether `fab` may move pins by itself, and where the pin file is.
-#[derive(Debug, Clone)]
-pub struct PinsUse {
-    pub mode: PinsMode,
-    /// The pin file beside the source (`<stem>.pins.toml`), which `auto` rewrites.
-    pub file: PathBuf,
-    /// What made the mode `locked`, for the messages: they name what the person gave and never
-    /// advise dropping a flag they did not pass. [`LockedBy::PinsFlag`] unless told.
-    pub locked_by: LockedBy,
-}
-
-/// What a person gave that makes [`PinsMode::Locked`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum LockedBy {
-    /// `--pins locked`.
-    #[default]
-    PinsFlag,
-    /// `--locked`, which implies it.
-    LockedFlag,
-    /// `pins = "locked"` in `netsmith.toml`.
-    Manifest,
-}
-
-impl PinsUse {
-    /// The mode and the file.
-    pub fn new(mode: PinsMode, file: PathBuf) -> PinsUse {
-        PinsUse {
-            mode,
-            file,
-            locked_by: LockedBy::default(),
-        }
-    }
-}
-
-/// `--pins`: what a routing failure may do to the pin map.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PinsMode {
-    /// Swap interchangeable pins, place and route again, and write the pin file.
-    Auto,
-    /// Change nothing. Write the swaps that would help to `pins.proposed.toml` in the output
-    /// folder, and fail as before.
-    Locked,
-}
-
-impl PinsMode {
-    /// `"auto"` or `"locked"`, as `--pins` and the manifest spell it.
-    pub fn parse(word: &str) -> Option<PinsMode> {
-        match word {
-            "auto" => Some(PinsMode::Auto),
-            "locked" => Some(PinsMode::Locked),
-            _ => None,
-        }
-    }
-}
-
 impl Default for FabOptions {
     fn default() -> Self {
         Self {
@@ -390,7 +331,6 @@ impl Default for FabOptions {
             only: None,
             strict_heights: false,
             lock: None,
-            pins: None,
             pin_map_source: None,
             track_margin: DEFAULT_TRACK_MARGIN,
             rip_rounds: netsmith_router::RIP_ROUNDS,

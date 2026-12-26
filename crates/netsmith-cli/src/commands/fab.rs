@@ -10,7 +10,7 @@ use netsmith_fabricate::order::OrderLocks;
 use netsmith_fabricate::project::Target;
 use netsmith_tools::findings::{BoardOut, Finding, Format, NotesMode, Report, Severity};
 
-use super::common::{self, libraries, no_boards, sync_pins, target_offline};
+use super::common::{self, libraries, no_boards, target_offline};
 
 #[derive(Debug, PartialEq, ClapArgs)]
 #[command(args_override_self = true)]
@@ -184,20 +184,11 @@ impl Args {
     pub fn constraints_warn(&self) -> Option<bool> {
         self.constraints.map(|c| c == Constraints::Warn)
     }
-
-    /// `Some(true)` leaves every pin and writes the proposal, `Some(false)` lets a board that does
-    /// not route have its unlocked pins swapped, `None` leaves it to the manifest.
-    pub fn pins_locked(&self) -> Option<bool> {
-        self.pins.map(|p| p == Pins::Locked)
-    }
 }
 
 /// Makes the fab package of each board.
 pub fn run(args: Args) -> ExitCode {
     let format: Format = args.output.format.into();
-    if let Some(code) = sync_pins(args.file.as_deref(), args.locked) {
-        return code;
-    }
     // `--format json` keeps stdout for its document and prints the progress only when it is
     // asked for as JSON too (issue #764).
     args.watching.tell_progress(
@@ -219,7 +210,7 @@ pub fn run(args: Args) -> ExitCode {
 
 /// `fab` of the files or the project's boards.
 fn run_chosen(args: &Args, format: Format) -> ExitCode {
-    let (constraints_warn, pins_locked) = (args.constraints_warn(), args.pins_locked());
+    let constraints_warn = args.constraints_warn();
     timings::stage("fab.total", "", || {
         run_fab(
             args.file.as_deref(),
@@ -233,7 +224,6 @@ fn run_chosen(args: &Args, format: Format) -> ExitCode {
             args.strict,
             args.locked,
             constraints_warn,
-            pins_locked,
             args.no_glb,
             args.no_step,
             args.no_pdf,
@@ -318,37 +308,6 @@ fn strict_heights(target: &Target, flag: Option<bool>) -> bool {
     )
 }
 
-/// What a board that does not route may do with its pins: `--locked` forbids any change, so it is
-/// `locked` whatever else is said; else `--pins` for this run, else `pins` in the manifest, else
-/// `auto` (ADR 0101). `--locked` keeps the working tree as it is, the pin file included. The
-/// second value is what made it `locked`, for the messages.
-fn pins_mode(
-    target: &Target,
-    flag: Option<bool>,
-    locked: bool,
-) -> (
-    netsmith_fabricate::fab::PinsMode,
-    netsmith_fabricate::fab::LockedBy,
-) {
-    use netsmith_fabricate::fab::{LockedBy, PinsMode};
-    if locked {
-        return (PinsMode::Locked, LockedBy::LockedFlag);
-    }
-    match flag {
-        Some(true) => (PinsMode::Locked, LockedBy::PinsFlag),
-        Some(false) => (PinsMode::Auto, LockedBy::PinsFlag),
-        None => match target
-            .project
-            .as_ref()
-            .and_then(|p| p.manifest.pins.as_deref())
-            .and_then(PinsMode::parse)
-        {
-            Some(PinsMode::Locked) => (PinsMode::Locked, LockedBy::Manifest),
-            Some(PinsMode::Auto) | None => (PinsMode::Auto, LockedBy::PinsFlag),
-        },
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn run_fab(
     file: Option<&str>,
@@ -362,7 +321,6 @@ fn run_fab(
     strict: bool,
     locked: bool,
     constraints_warn: Option<bool>,
-    pins_locked: Option<bool>,
     no_glb: bool,
     no_step: bool,
     no_pdf: bool,
@@ -436,7 +394,6 @@ fn run_fab(
         only: None,
         strict_heights: strict_heights(&target, constraints_warn),
         lock: None,
-        pins: None,
         pin_map_source: None,
         track_margin: track_margin(&target),
         rip_rounds: rip_rounds_of(&target, rip_rounds),
@@ -461,7 +418,6 @@ fn run_fab(
             netsmith_fabricate::fab::Reuse::Record
         },
     };
-    let (pins_mode, locked_by) = pins_mode(&target, pins_locked, locked);
     let mut code = ExitCode::SUCCESS;
     // Whether a board failed its check, which may be a spelling that changed (issue #740).
     let mut unchecked = false;
@@ -538,14 +494,6 @@ fn run_fab(
                 .and_then(|p| p.manifest.revision.clone()),
             lock: using,
             pin_map_source: Some(source.stable_name(target.project.as_ref())),
-            // `--all-refusals` moves no pin (issue #1707).
-            pins: (!all_refusals).then(|| netsmith_fabricate::fab::PinsUse {
-                locked_by,
-                ..netsmith_fabricate::fab::PinsUse::new(
-                    pins_mode,
-                    netsmith_fabricate::pins::pins_path(&source.path),
-                )
-            }),
             ..options.clone()
         };
         match fab_detailed(
@@ -968,8 +916,6 @@ pub(super) fn run_order(
         cross_check,
         strict_heights: strict_heights(&target, constraints_warn),
         lock: None,
-        // An order is a release: it never moves a pin by itself.
-        pins: None,
         pin_map_source: None,
         track_margin: track_margin(&target),
         rip_rounds: rip_rounds_of(&target, rip_rounds),
@@ -1325,9 +1271,9 @@ mod tests {
 
     #[test]
     fn fab_takes_pins_and_constraints_for_one_run() {
-        assert_eq!(fab(&["--pins", "locked"]).pins_locked(), Some(true));
-        assert_eq!(fab(&["--pins", "auto"]).pins_locked(), Some(false));
-        assert_eq!(fab(&[]).pins_locked(), None, "the manifest decides");
+        assert_eq!(fab(&["--pins", "locked"]).pins, Some(super::Pins::Locked));
+        assert_eq!(fab(&["--pins", "auto"]).pins, Some(super::Pins::Auto));
+        assert_eq!(fab(&[]).pins, None, "the manifest decides");
         assert_eq!(
             fab(&["--constraints", "warn"]).constraints_warn(),
             Some(true)

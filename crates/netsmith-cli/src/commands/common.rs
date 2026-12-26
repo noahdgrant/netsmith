@@ -362,38 +362,6 @@ impl From<Notes> for netsmith_tools::findings::NotesMode {
     }
 }
 
-/// Write the pin file beside each source that has pin requests, when a run changes it (ADR 0101),
-/// and say what was written and what is stale. `--locked` writes nothing and stops instead. The
-/// exit code of the command when it stops, `None` to go on.
-pub(super) fn sync_pins(file: Option<&str>, locked: bool) -> Option<ExitCode> {
-    // Only what the check needs: the catalogs are loaded, and timed, by the command itself.
-    let Ok(target) = resolve(file) else {
-        // The command says it again.
-        return None;
-    };
-    // The pin files are read by the old checker (ADR 0101), which only the old road builds with.
-    let Ok(loader) = target.old_loader() else {
-        return None;
-    };
-    for source in &target.files {
-        let Ok(text) = fs::read_to_string(&source.path) else {
-            return None;
-        };
-        match netsmith_fabricate::pins::sync(&source.name, &source.path, &text, &loader, locked) {
-            Ok(synced) => {
-                for note in synced.notes {
-                    eprintln!("note: {note}");
-                }
-            }
-            Err(message) => {
-                eprint!("{message}");
-                return Some(ExitCode::FAILURE);
-            }
-        }
-    }
-    None
-}
-
 /// [`Target::resolve`] for a command that builds or checks what it finds: a project written for
 /// another minor release than this netsmith is warned of, once in the run (issue #1657).
 pub(super) fn resolve(file: Option<&str>) -> Result<Target, String> {

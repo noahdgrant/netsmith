@@ -72,21 +72,6 @@ pub fn drops(board: &Routed, voltages: &[(String, f64)]) -> Vec<NetDrop> {
     drops
 }
 
-/// The track drops of a board as the old road measured them, from the rails' voltages of its
-/// checked model. The language's road has no such model, so no board has a drop to give here:
-/// it is empty. Vestigial: the command line's callers read it from a trace only the old road
-/// built, and go with it in switch PR 2, step 3c.
-pub fn drops_of<M: ?Sized>(_board: &Routed, _model: &M) -> Vec<NetDrop> {
-    Vec::new()
-}
-
-/// The voltage of each net's rail, as the old road read them from its checked model: what
-/// `routes tidy --widen-to-guideline` measures the drop against (issue #1611). No board of the
-/// language's road has them, so it is empty. Vestigial, as [`drops_of`] is.
-pub fn rail_voltages<M: ?Sized>(_model: &M) -> Vec<(String, f64)> {
-    Vec::new()
-}
-
 /// The drop of `d` against `budget` of `volts`, or `None` for a rail of no voltage.
 pub fn net_drop(d: TrackDrop, volts: f64, budget: f64) -> Option<NetDrop> {
     if volts <= 0.0 {
