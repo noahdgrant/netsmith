@@ -709,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-3d"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "i_overlay",
@@ -727,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-catalog"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-core",
@@ -740,7 +740,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-cli"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "clap",
@@ -774,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-core"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "flate2",
@@ -785,7 +785,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-draw"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "flate2",
@@ -796,14 +796,14 @@ dependencies = [
 
 [[package]]
 name = "netsmith-dxf"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
 ]
 
 [[package]]
 name = "netsmith-editor"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "axum",
@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-elaborate"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-semantics",
@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-fab"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "i_overlay",
@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-fabricate"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-3d",
@@ -880,7 +880,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-geom"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "i_overlay",
  "netsmith-core",
@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-kicad"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-core",
@@ -906,14 +906,14 @@ dependencies = [
 
 [[package]]
 name = "netsmith-lang"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
 ]
 
 [[package]]
 name = "netsmith-lint"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-pipeline",
@@ -924,7 +924,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-netlist"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-sexp",
@@ -934,7 +934,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-pcb"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-core",
@@ -954,7 +954,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-pipeline"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-3d",
@@ -979,7 +979,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-placer"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-core",
@@ -997,7 +997,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-realize"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-core",
@@ -1012,7 +1012,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-resolve"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-core",
@@ -1025,7 +1025,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-router"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-core",
@@ -1045,7 +1045,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-semantics"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-syntax",
@@ -1055,25 +1055,25 @@ dependencies = [
 
 [[package]]
 name = "netsmith-sexp"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "netsmith-syntax"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
 ]
 
 [[package]]
 name = "netsmith-testkit"
-version = "0.13.0"
+version = "0.13.1"
 
 [[package]]
 name = "netsmith-tools"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-3d",
@@ -1106,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-view"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-core",
@@ -1119,7 +1119,7 @@ dependencies = [
 
 [[package]]
 name = "netsmith-workspace"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "automod",
  "netsmith-3d",
