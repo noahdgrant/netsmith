@@ -16,10 +16,10 @@ use std::path::Path;
 use netsmith_fabricate::fab::{FabOptions, PinsMode, PinsUse, fab_with_options};
 
 use netsmith_pipeline::Libraries;
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_kicad::{Mapping, SymbolLib};
 use netsmith_pcb::FootprintLibrary;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::{TempDir, sample_footprints, sample_symbols};
 
 pub const KICAD_TOML: &str = "\
@@ -221,16 +221,8 @@ const HEIGHT: f64 = 11.0;
 const MCU_Y: f64 = 7.5;
 
 
-fn loader(pins: Option<&str>) -> Loader {
-    let mut loader = Loader::std().with_physical(
-        "swaps.nsm",
-        "swaps.physical.nsm",
-        &physical(WIDTH, HEIGHT, MCU_Y),
-    );
-    if let Some(text) = pins {
-        loader.attach_pins("swaps.nsm", "swaps.pins.toml", text);
-    }
-    loader
+fn loader() -> Loader {
+    Loader::new().with_physical("swaps.nsm", "swaps.physical.nsm", &physical(WIDTH, HEIGHT, MCU_Y))
 }
 
 
@@ -253,9 +245,9 @@ fn a_board_with_no_requests_is_made_exactly_as_before() {
         let result = fab_with_options(
             "swaps.nsm",
             &text,
-            &loader(None),
+            &loader(),
             &dir.join("fab"),
-            &Catalogs::jlcpcb(),
+            &BuildPolicy::new(),
             &libs,
             None,
             &FabOptions {

@@ -3,7 +3,7 @@
 
 use netsmith_pcb::place_options;
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 use crate::common::road::{self, Bench, RESISTOR_HEADER};
 
@@ -69,8 +69,8 @@ fn board() -> netsmith_pcb::stage::Routed {
     let built = build_with(
         &bench.name,
         SOURCE,
-        &netsmith_check::Loader::std().with_physical(&bench.name, "widget.physical.nsm", PHYSICAL),
-        &Catalogs::jlcpcb(),
+        &netsmith_pipeline::Loader::new().with_physical(&bench.name, "widget.physical.nsm", PHYSICAL),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"))

@@ -106,7 +106,7 @@ fn no_vet(_: Option<&str>, _: &[&str]) -> Result<Vec<String>, String> {
 
 /// The cells of every row of a CSV text, by column.
 fn table(text: &str) -> Vec<BTreeMap<String, String>> {
-    let records = netsmith_solve::parse_csv(text).expect("CSV");
+    let records = netsmith_core::csv::parse_csv(text).expect("CSV");
     let (_, header) = &records[0];
     records[1..]
         .iter()

@@ -11,7 +11,7 @@ use netsmith_pipeline::build_with;
 use netsmith_workspace::Workspace;
 use netsmith_fabricate::project::{Manifest, Project, Target};
 use netsmith_editor::Backend;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
 
@@ -45,7 +45,7 @@ fn build_project(root: &Path) -> Result<Vec<netsmith_pipeline::Built>, String> {
             &f.name,
             &text,
             &target.loader()?,
-            &Catalogs::jlcpcb(),
+            &BuildPolicy::new(),
             &netsmith_pipeline::Libraries::sample(),
         )?);
     }

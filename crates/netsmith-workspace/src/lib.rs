@@ -1395,7 +1395,13 @@ impl Backend for Workspace {
 
     fn bom(&self, board: &str) -> Result<Bom, ApiError> {
         let state = self.fresh();
-        let catalogs = self.target().catalogs().map_err(ApiError::internal)?;
+        let data = state.snapshot.board(board)?;
+        let policy = self.target().policy().map_err(ApiError::internal)?;
+        // A board of the old road resolves its generic parts against the old catalogs.
+        let old = match data.built.trace.old() {
+            Some(_) => Some(self.target().catalogs().map_err(ApiError::internal)?),
+            None => None,
+        };
         let today = netsmith_catalog::refresh::date_of(
             self.network
                 .now
@@ -1414,13 +1420,7 @@ impl Backend for Workspace {
             Some(project) => project.supply().map_err(ApiError::internal)?,
             None => netsmith_catalog::supply::Supply::none(),
         };
-        sourcing::bom(
-            state.snapshot.board(board)?,
-            &catalogs,
-            &supply,
-            &today,
-            own,
-        )
+        sourcing::bom(data, &policy, old.as_ref(), &supply, &today, own)
     }
 
     fn swap(&self, board: &str, refdes: &str) -> Result<netsmith_editor::api::Swap, ApiError> {
@@ -2001,6 +2001,7 @@ impl Backend for Workspace {
                     doc: found.doc,
                 }));
         }
+        let loader = self.target().old_loader().map_err(ApiError::internal)?;
         Ok(
             definition::find(&loader, &entry.path, text, offset).map(|found| Definition {
                 at: found.at,

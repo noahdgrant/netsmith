@@ -82,7 +82,7 @@ fn kicad_opens(name: &str) {
     };
     let target = target.unwrap_or_else(|e| panic!("{name}: {e}"));
     let loader = target.loader().unwrap_or_else(|e| panic!("{name}: {e}"));
-    let catalogs = target.catalogs().unwrap_or_else(|e| panic!("{name}: {e}"));
+    let policy = target.policy().unwrap_or_else(|e| panic!("{name}: {e}"));
     let root = target.project.as_ref().map(|_| source.as_path());
     let libraries = Libraries::for_project(root).unwrap_or_else(|e| panic!("{name}: {e}"));
     let out = dir.join("fab");
@@ -95,7 +95,7 @@ fn kicad_opens(name: &str) {
             &text,
             &loader,
             &out,
-            &catalogs,
+            &policy,
             &libraries,
             None,
             &FabOptions {

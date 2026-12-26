@@ -52,7 +52,7 @@ fn checked(root: &TempDir) -> netsmith_check::Checked {
     let target = Target::resolve_from(root, Some(&main)).unwrap();
     let file = &target.files[0];
     let text = fs::read_to_string(&file.path).unwrap();
-    netsmith_check::check(&file.name, &text, &target.loader().unwrap())
+    netsmith_check::check(&file.name, &text, &target.old_loader().unwrap())
 }
 
 #[test]

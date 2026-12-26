@@ -285,8 +285,8 @@ fn scene_of(source: impl AsRef<Path>) -> netsmith_3d::Scene {
         netsmith_fabricate::project::Target::resolve_from(&root, Some(path.to_str().unwrap())).unwrap();
     let file = &target.files[0];
     let text = std::fs::read_to_string(&file.path).unwrap();
-    let catalogs = target.catalogs().unwrap();
-    let (held, _) = netsmith_pipeline::pick_lock::open(&file.path, &catalogs, false, true).unwrap();
+    let policy = target.policy().unwrap();
+    netsmith_pipeline::pick_lock::open(&file.path, false, true).unwrap();
     let nowhere = netsmith_testkit::TempDir::new("render-no-kicad");
     let search = netsmith_kicad::Search::under(nowhere.path()).with_no_kicad();
     let root = target.project.as_ref().map(|p| p.root.as_path());
@@ -295,7 +295,7 @@ fn scene_of(source: impl AsRef<Path>) -> netsmith_3d::Scene {
         &file.name,
         &text,
         &target.loader().unwrap(),
-        held.as_ref().unwrap_or(&catalogs),
+        &policy,
         &libraries,
         Some(&netsmith_fabricate::layout::layout_path(&file.path)),
         None,

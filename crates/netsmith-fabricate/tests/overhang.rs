@@ -9,11 +9,11 @@ use std::time::Instant;
 
 use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::{FabFailure, FabOptions, Fabricated, fab_detailed};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_fab::KicadCliExe;
 use netsmith_kicad::{Mapping, SymbolLib};
 use netsmith_pcb::{FootprintLibrary, Overhang, place_options};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 /// The plug's footprint: a courtyard of 42 x 28 mm, a body (F.Fab) of 40 x 26 mm, and four
 /// pads at its +x end. Turned 90 degrees (counterclockwise on screen) the +x end is the top
@@ -90,7 +90,7 @@ impl Design {
     }
 
     fn loader(&self) -> Loader {
-        Loader::std().with_physical("widget.nsm", "widget.physical.nsm", &self.physical)
+        Loader::new().with_physical("widget.nsm", "widget.physical.nsm", &self.physical)
     }
 }
 
@@ -213,7 +213,7 @@ fn fab_with_footprint(
         &source.circuit,
         &source.loader(),
         &dir.join("fab"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libs,
         cli.as_ref().map(|c| c as &dyn netsmith_fab::KicadCli),
         &FabOptions {
@@ -564,7 +564,7 @@ fn placed(source: &Design, layout: Option<&netsmith_pcb::Layout>) -> (Result<net
         "widget.nsm",
         &source.circuit,
         &source.loader(),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libs,
     )
     .unwrap_or_else(|e| panic!("{e}"));

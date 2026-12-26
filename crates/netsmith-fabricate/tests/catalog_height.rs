@@ -6,9 +6,9 @@
 
 use netsmith_pipeline::heights::{CatalogHeight, Coverage, notes};
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_pcb::place_options;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 use crate::common::road::{self, Bench, RESISTOR_HEADER};
 
@@ -71,12 +71,12 @@ physical for Widget {{
 
 fn built(extra: &str) -> netsmith_pipeline::Built {
     let bench = bench();
-    let loader = Loader::std().with_physical(&bench.name, "widget.physical.nsm", &physical(extra));
+    let loader = Loader::new().with_physical(&bench.name, "widget.physical.nsm", &physical(extra));
     build_with(
         &bench.name,
         SOURCE,
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -180,7 +180,7 @@ fn a_board_with_a_limit_says_how_many_parts_have_a_height_and_from_where() {
 #[test]
 fn a_board_with_no_height_limit_reports_nothing_about_heights() {
     let bench = bench();
-    let loader = Loader::std().with_physical(
+    let loader = Loader::new().with_physical(
         &bench.name,
         "widget.physical.nsm",
         "import std::pcb::Outline
@@ -199,7 +199,7 @@ physical for Widget {
         &bench.name,
         SOURCE,
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"))

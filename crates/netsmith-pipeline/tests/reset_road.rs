@@ -5,13 +5,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use netsmith_check::Loader;
 use netsmith_pipeline::reset::{self, HeldModules, Road, Settings};
-use netsmith_pipeline::{Language, Libraries, Outcome, outcome_in, render_problems};
+use netsmith_pipeline::{BuildPolicy, Libraries, Loader, Outcome, legacy, outcome_in, render_problems};
 use netsmith_resolve::Preferences;
 use netsmith_resolve::model::{BoardLock, LockedFootprint, SourceLock};
 use netsmith_semantics::{ModulePath, SourceFile, SourceSet};
-use netsmith_solve::Catalogs;
 use netsmith_testkit::TempDir;
 
 fn root() -> PathBuf {
@@ -83,14 +81,12 @@ fn the_embedded_std_is_the_std_folder() {
 /// call naming its own, whatever the process chose.
 #[test]
 fn two_calls_of_one_process_take_two_roads() {
-    let old = outcome_in(
-        &Language::Old,
+    let old = legacy::outcome_with(
         "led.nsm",
         &led_example(),
-        &Loader::std(),
-        &Catalogs::jlcpcb(),
+        &netsmith_check::Loader::std(),
+        &netsmith_solve::Catalogs::jlcpcb(),
         None,
-        &|_| {},
     )
     .unwrap_or_else(|p| panic!("{}", render_problems(&p)));
     assert!(old.reset_lock.is_none());
@@ -101,14 +97,14 @@ fn two_calls_of_one_process_take_two_roads() {
     fs::create_dir_all(&folder).unwrap();
     let path = folder.join("led.nsm");
     fs::write(&path, led_port()).unwrap();
-    let mut loader = Loader::std();
+    let mut loader = Loader::new();
     loader.attach_path("led.nsm", &path);
     let reset = outcome_in(
-        &Language::Reset(Box::default()),
+        &Default::default(),
         "led.nsm",
         &led_port(),
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         None,
         &|_| {},
     )
@@ -337,17 +333,17 @@ fn a_build_that_reads_the_footprints_records_them() {
     fs::create_dir_all(&folder).unwrap();
     let path = folder.join("led.nsm");
     fs::write(&path, led_port()).unwrap();
-    let mut loader = Loader::std();
+    let mut loader = Loader::new();
     loader.attach_path("led.nsm", &path);
-    let language = Language::Reset(Box::default());
-    let catalogs = Catalogs::jlcpcb();
+    let settings = Default::default();
+    let policy = BuildPolicy::new();
     let libraries = Libraries::sample();
     let outcome = outcome_in(
-        &language,
+        &settings,
         "led.nsm",
         &led_port(),
         &loader,
-        &catalogs,
+        &policy,
         Some(&libraries),
         &|_| {},
     )
@@ -365,7 +361,7 @@ fn a_build_that_reads_the_footprints_records_them() {
     }
     // With no library read, the lock's own are kept.
     fs::write(reset::lock_path(&path), netsmith_resolve::write_lock(&lock)).unwrap();
-    let again = outcome_in(&language, "led.nsm", &led_port(), &loader, &catalogs, None, &|_| {})
+    let again = outcome_in(&settings, "led.nsm", &led_port(), &loader, &policy, None, &|_| {})
         .unwrap_or_else(|p| panic!("{}", render_problems(&p)));
     assert_eq!(&again.reset_lock.expect("a lock").boards["LedExample"].footprints, footprints);
 }

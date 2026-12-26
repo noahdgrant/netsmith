@@ -6,9 +6,9 @@ use std::fs;
 
 use netsmith_pipeline::Libraries;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_kicad::{skip_without_kicad_libraries};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 /// The generic declares its pins as members, and each provider's pin table gives them; each
@@ -124,7 +124,7 @@ fn fab_makes_the_package_with_the_picked_provider_and_needs_no_mapping_for_the_o
     fs::write(project.join("kicad.toml"), KICAD_TOML).unwrap();
     fs::write(project.join("libs/flat.pretty/Flat.kicad_mod"), FOOTPRINT).unwrap();
     let libraries = Libraries::for_project(Some(&project)).unwrap_or_else(|e| panic!("{e}"));
-    let mut loader = Loader::std().with_physical("widget.nsm", "widget.physical.nsm", PHYSICAL);
+    let mut loader = Loader::new().with_physical("widget.nsm", "widget.physical.nsm", PHYSICAL);
     loader.insert("src::tab", "src/tab.nsm", GENERIC);
     // The narrow provider is first by name in its file, so it is tried first and passed over.
     loader.insert("src::tabs", "src/tabs.nsm", TABS);
@@ -133,7 +133,7 @@ fn fab_makes_the_package_with_the_picked_provider_and_needs_no_mapping_for_the_o
         BOARD,
         &loader,
         &dir.join("fab"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
         None,
         &FabOptions::default(),
@@ -166,7 +166,7 @@ fn a_provider_with_no_mapping_that_is_picked_fails_at_export_naming_it() {
     let project = dir.join("project");
     fs::create_dir_all(&project).unwrap();
     let libraries = Libraries::for_project(Some(&project)).unwrap_or_else(|e| panic!("{e}"));
-    let mut loader = Loader::std().with_physical("widget.nsm", "widget.physical.nsm", PHYSICAL);
+    let mut loader = Loader::new().with_physical("widget.nsm", "widget.physical.nsm", PHYSICAL);
     loader.insert("src::tab", "src/tab.nsm", GENERIC);
     loader.insert("src::tabs", "src/tabs.nsm", TABS);
     let e = fab_with_options(
@@ -174,7 +174,7 @@ fn a_provider_with_no_mapping_that_is_picked_fails_at_export_naming_it() {
         BOARD,
         &loader,
         &dir.join("fab"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &libraries,
         None,
         &FabOptions::default(),

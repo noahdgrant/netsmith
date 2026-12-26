@@ -120,11 +120,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use netsmith_check::Loader;
 use netsmith_fab::{BomEntry, KicadCli, Package};
 use netsmith_pcb::ViasInPads;
 use netsmith_pcb::stage::Routed;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
+use netsmith_pipeline::Loader;
 use serde::{Deserialize, Serialize};
 use toml::Spanned;
 
@@ -1077,9 +1077,9 @@ impl Made {
 pub fn project_boards(
     target: &Target,
     loader: &Loader,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
 ) -> Result<Vec<(String, usize)>, String> {
-    Ok(boards_and_processes(target, loader, catalogs)?
+    Ok(boards_and_processes(target, loader, policy)?
         .into_iter()
         .map(|b| (b.label, b.file))
         .collect())
@@ -1098,7 +1098,7 @@ struct ProjectBoard {
 fn boards_and_processes(
     target: &Target,
     loader: &Loader,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
 ) -> Result<Vec<ProjectBoard>, String> {
     let mut found: Vec<ProjectBoard> = Vec::new();
     for (i, source) in target.files.iter().enumerate() {
@@ -1106,17 +1106,16 @@ fn boards_and_processes(
             fs::read_to_string(&source.path).map_err(|e| format!("{}: {e}\n", source.name))?;
         // Which boards a file builds is read with no lock: the lock of a file with no board in
         // the order is not read at all, and the boards' picks do not change their names.
-        let unlocked =
-            netsmith_pipeline::Language::Reset(Box::new(netsmith_pipeline::reset::Settings {
-                unlocked: true,
-                ..Default::default()
-            }));
+        let unlocked = netsmith_pipeline::reset::Settings {
+            unlocked: true,
+            ..Default::default()
+        };
         let outcome = netsmith_pipeline::outcome_in(
             &unlocked,
             &source.name,
             &text,
             loader,
-            catalogs,
+            policy,
             None,
             &|_| {},
         )
@@ -1171,9 +1170,9 @@ pub enum OrderLocks {
     Locked,
 }
 
-/// The catalogs to solve `source` with and what to do with its lock, for each file with
-/// boards in the order (`None` for the others, and for every file when the locks are ignored).
-type Opened = Option<(Option<Catalogs>, Use)>;
+/// What to do with the lock of `source`, for each file with boards in the order (`None` for the
+/// others, and for every file when the locks are ignored).
+type Opened = Option<Use>;
 
 /// With `--locked`, every lock of `files` is compared with the picks before anything is made,
 /// and every one that would change is said. Nothing is written.
@@ -1181,21 +1180,20 @@ fn refuse_changed_locks(
     files: &[(usize, &Opened)],
     target: &Target,
     loader: &Loader,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
 ) -> Result<(), String> {
     let mut problems = String::new();
     for (i, opened) in files {
-        let Some((held, using)) = opened else {
+        let Some(using) = opened else {
             continue;
         };
         let source = &target.files[*i];
         let text =
             fs::read_to_string(&source.path).map_err(|e| format!("{}: {e}\n", source.name))?;
-        let catalogs = held.as_ref().unwrap_or(catalogs);
-        match outcome_with(&source.name, &text, loader, catalogs, None) {
+        match outcome_with(&source.name, &text, loader, policy, None) {
             Err(found) => problems.push_str(&render_problems(&found)),
             Ok(outcome) => {
-                if let Err(e) = pick_lock::settle_built(using, catalogs.pick_lock(), &outcome) {
+                if let Err(e) = pick_lock::settle_built(using, &outcome) {
                     problems.push_str(&format!("{e}\n"));
                 }
             }
@@ -1217,14 +1215,14 @@ pub fn fab_order(
     order: &Order,
     target: &Target,
     loader: &Loader,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     libraries: &Libraries,
     kicad: Option<&dyn KicadCli>,
     options: &FabOptions,
     locks: OrderLocks,
     out: &Path,
 ) -> Result<Made, String> {
-    let boards = boards_and_processes(target, loader, catalogs)?;
+    let boards = boards_and_processes(target, loader, policy)?;
     let found: Vec<(String, usize)> = boards.iter().map(|b| (b.label.clone(), b.file)).collect();
     if let Some((label, _)) = found
         .iter()
@@ -1288,7 +1286,6 @@ pub fn fab_order(
             }
             OrderLocks::Held | OrderLocks::Locked => match pick_lock::open(
                 &source.path,
-                catalogs,
                 locks == OrderLocks::Locked,
                 target.locks(source),
             ) {
@@ -1308,7 +1305,7 @@ pub fn fab_order(
     }
     if locks == OrderLocks::Locked {
         let opened: Vec<(usize, &Opened)> = files.iter().map(|(i, _, o)| (*i, o)).collect();
-        match refuse_changed_locks(&opened, target, loader, catalogs) {
+        match refuse_changed_locks(&opened, target, loader, policy) {
             Err(e) if all => problems.push_str(&e),
             r => r?,
         }
@@ -1337,10 +1334,6 @@ pub fn fab_order(
         let source = &target.files[i];
         let text =
             fs::read_to_string(&source.path).map_err(|e| format!("{}: {e}\n", source.name))?;
-        let (held, using) = match opened {
-            Some((held, using)) => (held, Some(using)),
-            None => (None, None),
-        };
         let file_options = FabOptions {
             only: Some(mine),
             layout: Some(crate::layout::layout_path(&source.path)),
@@ -1352,7 +1345,7 @@ pub fn fab_order(
                 .project
                 .as_ref()
                 .and_then(|p| p.manifest.revision.clone()),
-            lock: using,
+            lock: opened,
             pin_map_source: Some(source.stable_name(target.project.as_ref())),
             // An order is a release: a seed that would change stops it (issue #458).
             ..options.clone()
@@ -1362,7 +1355,7 @@ pub fn fab_order(
             &text,
             loader,
             &dir,
-            held.as_ref().unwrap_or(catalogs),
+            policy,
             libraries,
             kicad,
             &file_options,

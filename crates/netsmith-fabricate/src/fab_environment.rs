@@ -34,7 +34,7 @@ pub(crate) struct Resolved {
 /// message each; the board has no environment: nothing is judged and nothing is said.
 pub(crate) fn judge_resolved(built: &Built, sourcing: &[Sourced]) -> Result<Resolved, Vec<String>> {
     // A board the reset road built has no environment of the old road's (std's checks judge it).
-    let (Some(designed), Some(trace)) = (&built.environment, built.trace.old()) else {
+    let (Some(designed), Some(trace)) = (&built.old.environment, built.trace.old()) else {
         return Ok(Resolved::default());
     };
     // The row of each generic part the design stage could not judge, or none for a part that no
@@ -210,6 +210,7 @@ C99001,ACME-R1,31.6kohm +/- 1%,62.5mW,0402,253.15K,343.15K,Basic,https://example
         let r1 = b.sourcing.iter().find(|s| s.kind == "Resistor").unwrap();
         assert!(r1.is_generic() && r1.sku.is_none(), "{r1:?}");
         let tally = b
+            .old
             .environment
             .as_ref()
             .expect("the board has an environment");
@@ -373,7 +374,7 @@ C99001,ACME-R1,31.6kohm +/- 1%,62.5mW,0402,253.15K,343.15K,Basic,https://example
     #[test]
     fn a_board_with_no_environment_says_nothing() {
         let b = built(&board(""));
-        assert!(b.environment.is_none());
+        assert!(b.old.environment.is_none());
         let (sourcing, _) = resolve_generics(&b.sourcing, &catalogs());
         let done = judge_resolved(&b, &sourcing).unwrap();
         assert!(done.notes.is_empty() && done.findings.is_empty() && done.replaced.is_empty());

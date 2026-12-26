@@ -9,10 +9,10 @@
 //! figure differs from it by the models' difference. The tolerance below is what the rows show
 //! and a limit on it: the figure is not JLCPCB's, and the test says by how much it is not.
 
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_core::Stackup;
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 const CSV: &str = include_str!("../../../data/jlcpcb/impedance_calculator.csv");
 const FOUR_LAYER: &str = include_str!("../../../examples/four_layer.nsm");
@@ -34,8 +34,8 @@ fn stackup(source: &str) -> Stackup {
     build_with(
         "example.nsm",
         source,
-        &Loader::std(),
-        &Catalogs::jlcpcb(),
+        &Loader::new(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"))

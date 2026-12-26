@@ -151,12 +151,12 @@ pub fn run(args: Args) -> ExitCode {
                             .unwrap_or_default();
                         let constraints = netsmith_pipeline::constraints::of_design(
                             &built.design,
-                            placed.catalogs.constraints_warn(),
+                            placed.policy.constraints_warn(),
                         );
                         let checked = netsmith_fabricate::drc::of_board(
                             board,
                             constraints,
-                            placed.catalogs.strict_guidelines(),
+                            placed.policy.strict_guidelines(),
                         )
                         .map_err(fail)?;
                         let counts = checked.report.counts();

@@ -235,7 +235,7 @@ pub fn run(args: Args) -> ExitCode {
                     let constraints = args.drc.then(|| {
                         netsmith_pipeline::constraints::of_design(
                             &built.design,
-                            placed.catalogs.constraints_warn(),
+                            placed.policy.constraints_warn(),
                         )
                     });
                     Ok(pcb_picture::draw(&board, &request, constraints.flatten())

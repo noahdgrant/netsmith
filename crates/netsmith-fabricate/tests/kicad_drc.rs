@@ -10,7 +10,7 @@ use std::process::Command;
 use netsmith_fab::KicadCliExe;
 use netsmith_pcb::{LayerId, Layout, PlaceOptions, Pt, Rect, Track, Via, apply_layout};
 use netsmith_router::route;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 use crate::drc_kit::{Report, check, copper_only, plane_drc};
@@ -32,8 +32,8 @@ fn board(example: &str) -> netsmith_pcb::stage::Routed {
 
 /// The standard library and, if there is one, the physical file `physical` paired with
 /// `path`.
-fn loader(path: &str, physical: Option<&str>) -> netsmith_check::Loader {
-    let mut loader = netsmith_check::Loader::std();
+fn loader(path: &str, physical: Option<&str>) -> netsmith_pipeline::Loader {
+    let mut loader = netsmith_pipeline::Loader::new();
     if let Some(physical) = physical {
         loader.attach_physical(path, "board.physical.nsm", physical);
     }
@@ -42,7 +42,7 @@ fn loader(path: &str, physical: Option<&str>) -> netsmith_check::Loader {
 
 /// A source that states its physical intent inside the board (see
 /// `netsmith_testkit::split_physical`) as the circuit source and its physical file.
-fn split(path: &str, text: &str) -> (String, netsmith_check::Loader) {
+fn split(path: &str, text: &str) -> (String, netsmith_pipeline::Loader) {
     let (circuit, physical) = split_source(text);
     let loader = loader(path, physical.as_deref());
     (circuit, loader)
@@ -79,7 +79,7 @@ fn board_with(path: &str, text: &str, physical: Option<&str>) -> netsmith_pcb::s
         path,
         text,
         &loader(path, physical),
-        &Catalogs::sample(),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap();
@@ -188,7 +188,7 @@ fn an_outline_too_small_for_the_parts_is_refused_with_the_overflow() {
     let libraries = netsmith_pipeline::Libraries::sample();
     let (text, loader) = split(path, &text);
     let built =
-        netsmith_pipeline::build_with(path, &text, &loader, &Catalogs::sample(), &libraries).unwrap();
+        netsmith_pipeline::build_with(path, &text, &loader, &BuildPolicy::new(), &libraries).unwrap();
     let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let err = netsmith_placer::board_from_design(
         &built[0].design,
@@ -779,7 +779,7 @@ fn laid(members: &str, layout_text: &str) -> netsmith_pcb::stage::Routed {
     let libraries = netsmith_pipeline::Libraries::sample();
     let (source, loader) = split(REGULATOR, &source);
     let built =
-        netsmith_pipeline::build_with(REGULATOR, &source, &loader, &Catalogs::sample(), &libraries).unwrap();
+        netsmith_pipeline::build_with(REGULATOR, &source, &loader, &BuildPolicy::new(), &libraries).unwrap();
     let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     let layout = layout(&layout_text.replace('@', &design.name));
@@ -827,7 +827,7 @@ fn a_layout_entry_still_places_its_part_when_the_designator_letters_change() {
     let libraries = netsmith_pipeline::Libraries::sample();
     let (source, loader) = split(REGULATOR, &source);
     let built =
-        netsmith_pipeline::build_with(REGULATOR, &source, &loader, &Catalogs::sample(), &libraries).unwrap();
+        netsmith_pipeline::build_with(REGULATOR, &source, &loader, &BuildPolicy::new(), &libraries).unwrap();
     let libraries = crate::common::road::mapped(&libraries, built.iter().map(|b| &b.design));
     let design = &built[0].design;
     let path = design.parts[1].path.clone();

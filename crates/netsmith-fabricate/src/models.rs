@@ -216,7 +216,7 @@ impl Places {
             if file == name {
                 return path.clone();
             }
-            if netsmith_check::physical_file_name(file) == name {
+            if netsmith_core::physical_file_name(file) == name {
                 return physical_path(path);
             }
         }

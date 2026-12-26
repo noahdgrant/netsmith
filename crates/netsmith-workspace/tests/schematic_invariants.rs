@@ -63,12 +63,12 @@ fn drawings(mut f: impl FnMut(&netsmith_pipeline::Built, &netsmith_view::Layout)
     }
     for target in targets {
         let target = target.unwrap_or_else(|e| panic!("{e}"));
-        let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
+        let (loader, policy) = (target.loader().unwrap(), target.policy().unwrap());
         let root = target.project.as_ref().map(|p| p.root.clone());
         let libraries = Libraries::for_project(root.as_deref()).unwrap_or_else(|e| panic!("{e}"));
         for source in &target.files {
             let text = std::fs::read_to_string(&source.path).unwrap();
-            let outcome = outcome_with(&source.name, &text, &loader, &catalogs, None)
+            let outcome = outcome_with(&source.name, &text, &loader, &policy, None)
                 .unwrap_or_else(|p| panic!("{}: {}", source.name, p[0].rendered));
             for built in &outcome.boards {
                 let layout = schematic_layout(built, &libraries).unwrap();

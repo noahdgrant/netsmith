@@ -93,10 +93,10 @@ pub fn catalog_kinds<'a>(
 
 impl Context {
     /// The project's (its sources, `kicad.toml` and libraries), or the standard library's with
-    /// no project.
+    /// no project, on the old road.
     pub fn of(project: Option<&Project>) -> Result<Context, String> {
         let (loader, libraries) = match project {
-            Some(p) => (p.loader()?, p.libraries()?),
+            Some(p) => (p.old_loader()?, p.libraries()?),
             None => (
                 netsmith_check::Loader::std(),
                 netsmith_pipeline::Libraries::for_project(None)?,
@@ -325,7 +325,7 @@ pub fn check_files(
 ) -> Result<Report, String> {
     let mut report = Report::default();
     for (catalog, shown, text) in files {
-        let records = netsmith_solve::parse_csv(text).map_err(|e| format!("{shown}: {e}"))?;
+        let records = netsmith_core::csv::parse_csv(text).map_err(|e| format!("{shown}: {e}"))?;
         let Some(((_, header), body)) = records.split_first() else {
             continue;
         };

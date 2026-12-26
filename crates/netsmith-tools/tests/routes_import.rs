@@ -2,10 +2,10 @@
 //! `blind` vias are kept with the two layers they end on, the upper first, as the routes file
 //! writes them, and a through via with none.
 
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_pcb::{LayerId, Pt, Via, ViaSpan};
 use netsmith_pipeline::{Libraries, build_with};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_tools::routes_import::{Options, ZoneReason, import_with};
 
 /// The six-layer HDI board of the guide's chapter on the process, placed.
@@ -14,8 +14,8 @@ fn hdi_board() -> netsmith_pcb::stage::Placed {
     let built = build_with(
         "hdi.nsm",
         source,
-        &Loader::std(),
-        &Catalogs::jlcpcb(),
+        &Loader::new(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"));

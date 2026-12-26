@@ -6,11 +6,11 @@
 
 use std::fs;
 
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
 use netsmith_pcb::{Pt, place_options};
 use netsmith_pipeline::{Built, Libraries, build_with};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 use crate::common::road::{self, Bench, RESISTOR_HEADER};
 use netsmith_testkit::TempDir;
@@ -81,12 +81,12 @@ const LID: &str = "    .lid: Keepout {
 
 fn built(extra: &str) -> Built {
     let bench = bench();
-    let loader = Loader::std().with_physical(&bench.name, "widget.physical.nsm", &physical(extra));
+    let loader = Loader::new().with_physical(&bench.name, "widget.physical.nsm", &physical(extra));
     build_with(
         &bench.name,
         SOURCE,
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -184,7 +184,7 @@ fn a_board_with_no_part_of_unknown_height_under_anything_has_no_height_unknown()
 fn fab_says_height_unknown_once_in_its_notes_and_still_passes() {
     let bench = bench();
     let dir = TempDir::unused("height-unknown-fab");
-    let loader = Loader::std().with_physical(
+    let loader = Loader::new().with_physical(
         &bench.name,
         "widget.physical.nsm",
         &physical(&format!(
@@ -197,7 +197,7 @@ fn fab_says_height_unknown_once_in_its_notes_and_still_passes() {
         SOURCE,
         &loader,
         &dir.join("fab"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
         None,
         &FabOptions::default(),

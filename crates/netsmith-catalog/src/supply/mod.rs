@@ -109,7 +109,7 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use netsmith_solve::Availability;
+use netsmith_core::supply::Availability;
 
 pub use cache::Cache;
 pub use file::FileProvider;

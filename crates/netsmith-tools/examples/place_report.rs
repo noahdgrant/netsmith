@@ -33,7 +33,7 @@ fn main() -> ExitCode {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
-    let (loader, catalogs) = match (target.loader(), target.catalogs()) {
+    let (loader, policy) = match (target.loader(), target.policy()) {
         (Ok(l), Ok(c)) => (l, c),
         (Err(e), _) | (_, Err(e)) => return fail(e),
     };
@@ -44,7 +44,7 @@ fn main() -> ExitCode {
     };
     for source in &target.files {
         let text = fs::read_to_string(&source.path).expect("the source is readable");
-        let boards = match build_with(&source.name, &text, &loader, &catalogs, &libraries) {
+        let boards = match build_with(&source.name, &text, &loader, &policy, &libraries) {
             Ok(b) => b,
             Err(e) => return fail(e),
         };

@@ -6,9 +6,9 @@
 
 use std::fs;
 
-use netsmith_pipeline::{Language, outcome_in};
+use netsmith_pipeline::outcome_in;
 use netsmith_fabricate::project::Target;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 const RF: &str = "\
@@ -58,11 +58,11 @@ fn picked(root: &TempDir, spelling: &str) -> String {
     let file = &target.files[0];
     let text = fs::read_to_string(&file.path).unwrap();
     let outcome = outcome_in(
-        &Language::Reset(Box::default()),
+        &Default::default(),
         &file.name,
         &text,
         &target.loader().unwrap(),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         None,
         &|_| {},
     )

@@ -50,7 +50,7 @@ fn the_board_builds_with_no_kicad_and_has_about_sixty_parts() {
         &name,
         &text,
         &target.loader().unwrap(),
-        &target.catalogs().unwrap(),
+        &target.policy().unwrap(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));
@@ -81,7 +81,7 @@ fn range(solution: &netsmith_solve::Solution, path: &str) -> Quantity {
 fn it_solves_and_the_dc_analysis_settles_what_each_regulator_draws() {
     let target = Target::resolve_from(&old_project(), None).unwrap_or_else(|e| panic!("{e}"));
     let (name, text) = source(&old_project());
-    let loader = target.loader().unwrap();
+    let loader = target.old_loader().unwrap();
     let checked = check(&name, &text, &loader);
     assert!(checked.is_ok(), "{}", checked.render());
     let board = checked.standalone_boards().next().expect("one board");
@@ -131,7 +131,7 @@ fn the_two_buck_example_passes_erc() {
         &file.name,
         &text,
         &target.loader().unwrap(),
-        &target.catalogs().unwrap(),
+        &target.policy().unwrap(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));

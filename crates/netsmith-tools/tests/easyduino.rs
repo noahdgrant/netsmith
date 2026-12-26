@@ -53,7 +53,7 @@ fn rows() -> Vec<crate::common::port::OrderRow> {
     }
     for family in ["capacitor", "ldo", "led", "schottky"] {
         let text = read(&format!("catalogs/{family}.csv"));
-        let records = netsmith_solve::parse_csv(&text).unwrap();
+        let records = netsmith_core::csv::parse_csv(&text).unwrap();
         let header = &records[0].1;
         let at = |name: &str| header.iter().position(|h| h == name).unwrap();
         for (_, cells) in &records[1..] {
@@ -454,11 +454,11 @@ fn the_license_is_the_cern_ohl_p_text_with_its_notice() {
 #[test]
 fn the_board_checks_and_solves() {
     let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-    let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
+    let (loader, policy) = (target.loader().unwrap(), target.policy().unwrap());
     assert_eq!(target.files.len(), 1);
     let source = &target.files[0];
     let text = fs::read_to_string(&source.path).unwrap();
-    let outcome = outcome_with(&source.name, &text, &loader, &catalogs, None)
+    let outcome = outcome_with(&source.name, &text, &loader, &policy, None)
         .unwrap_or_else(|p| panic!("{}: {}", source.name, p[0].rendered));
     let names: Vec<_> = outcome
         .boards
@@ -525,7 +525,7 @@ board InterfaceBare {
             &project().join("src/interface.nsm").display().to_string(),
             FIXTURE,
             &target.loader().unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries(),
         )
         .unwrap_or_else(|e| panic!("{e}"))
@@ -997,7 +997,7 @@ board InterfaceBare {
         // `catalogs/led.csv`, std's family file.
         let led = {
             let text = read("catalogs/led.csv");
-            let records = netsmith_solve::parse_csv(&text).unwrap();
+            let records = netsmith_core::csv::parse_csv(&text).unwrap();
             assert_eq!(records.len(), 2, "catalogs/led.csv: one row");
             let header = &records[0].1;
             let cells = &records[1].1;
@@ -1067,7 +1067,7 @@ board InterfaceBare {
             }
         }
         let target = Target::resolve_from(&project(), None).unwrap();
-        assert!(target.catalogs().is_ok());
+        assert!(target.policy().is_ok());
     }
 }
 
@@ -1170,7 +1170,7 @@ board IcsFixture {
             &project().join("src/ics.nsm").display().to_string(),
             FIXTURE,
             &target.loader().unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries(),
         )
         .unwrap_or_else(|e| panic!("{e}"))
@@ -1310,7 +1310,7 @@ board IcsFixture {
     #[test]
     fn the_fixture_builds_with_no_kicad_and_every_part_is_sourced() {
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-        assert!(target.catalogs().is_ok(), "the project's catalogs load");
+        assert!(target.policy().is_ok(), "the project's catalogs load");
         let built = built();
         // The build ran `validate_pinout` on each part (a pad of the pin table that the
         // footprint lacks, or a footprint pad that no pin names, stops it).
@@ -1985,7 +1985,7 @@ mod board {
             &source.name,
             text,
             &target.loader_with(&unsaved).unwrap(),
-            &target.catalogs().unwrap(),
+            &target.policy().unwrap(),
             &libraries(),
         )
         .map(|mut boards| boards.remove(0))
@@ -2605,13 +2605,13 @@ mod board {
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
         let source = &target.files[0];
         let text = std::fs::read_to_string(&source.path).unwrap();
-        let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
+        let (loader, policy) = (target.loader().unwrap(), target.policy().unwrap());
         let libraries = libraries();
         let outcome =
-            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, Some(&libraries))
+            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &policy, Some(&libraries))
                 .unwrap_or_else(|p| panic!("{}", p[0].rendered));
         let requests = outcome
-            .pins
+            .old.pins
             .spaces
             .get("EasyduinoEsp32s3")
             .map_or(0, |parts| {
@@ -2620,13 +2620,13 @@ mod board {
         assert_eq!(requests, 0, "the board asks for a pin somewhere");
         assert!(
             outcome
-                .pins
+                .old.pins
                 .file
                 .boards
                 .get("EasyduinoEsp32s3")
                 .is_none_or(|e| e.is_empty())
         );
-        assert!(outcome.pins.unserved.values().all(|u| u.is_empty()));
+        assert!(outcome.old.pins.unserved.values().all(|u| u.is_empty()));
         assert!(
             !project().join("src/main.pins.toml").exists(),
             "a pin file would keep an answer for a request"

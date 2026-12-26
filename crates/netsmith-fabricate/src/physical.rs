@@ -98,8 +98,9 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use netsmith_check::{Loader, physical_file_name};
+use netsmith_core::physical_file_name;
 use netsmith_lang::floor_boundary;
+use netsmith_pipeline::Loader;
 
 /// The physical file of a source file: `led.nsm` has `led.physical.nsm`.
 pub fn physical_path(source: &Path) -> PathBuf {
@@ -121,17 +122,37 @@ pub fn attach(
     path: &Path,
     unsaved: &HashMap<PathBuf, String>,
 ) -> Result<(), String> {
-    let file = physical_path(path);
-    let text = match unsaved.get(&file) {
-        Some(text) => text.clone(),
-        None => match fs::read_to_string(&file) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(format!("{}: {e}", file.display())),
-        },
-    };
-    loader.attach_physical(name, &physical_file_name(name), &text);
+    if let Some(text) = beside(path, unsaved)? {
+        loader.attach_physical(name, &physical_file_name(name), &text);
+    }
     Ok(())
+}
+
+/// [`attach`] for the old road's loader, which goes with the old road.
+pub fn attach_old(
+    loader: &mut netsmith_check::Loader,
+    name: &str,
+    path: &Path,
+    unsaved: &HashMap<PathBuf, String>,
+) -> Result<(), String> {
+    if let Some(text) = beside(path, unsaved)? {
+        loader.attach_physical(name, &physical_file_name(name), &text);
+    }
+    Ok(())
+}
+
+/// The text of the physical file beside `path`, from `unsaved` or from disk; `None` when there
+/// is none.
+fn beside(path: &Path, unsaved: &HashMap<PathBuf, String>) -> Result<Option<String>, String> {
+    let file = physical_path(path);
+    match unsaved.get(&file) {
+        Some(text) => Ok(Some(text.clone())),
+        None => match fs::read_to_string(&file) {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{}: {e}", file.display())),
+        },
+    }
 }
 
 // ---- writing the file ------------------------------------------------------------------

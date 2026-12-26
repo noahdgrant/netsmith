@@ -19,10 +19,9 @@ mod levels;
 pub mod lock;
 mod mated;
 pub mod migrate;
-pub mod offers;
+pub use netsmith_core::offers;
 mod ohm;
 mod place;
-mod preferred;
 mod radio;
 mod scenario;
 mod sequence;
@@ -45,8 +44,8 @@ pub use generic::{
 pub use jlcpcb::built_in_files;
 pub use levels::NotEvaluated;
 pub use lock::{Designators, Footprints, LockedFootprint, LockedProvider, LockedRow, PickLock};
+pub use netsmith_core::Preferred;
 pub use place::{PlaceOffset, Window, offsets, window};
-pub use preferred::Preferred;
 pub use solve::{
     CurrentBound, DcSummary, HandPick, HeldBy, NetCurrent, OpenCircle, OrderCodeBy, Passed,
     PassedWhy, Pick, Seeded, Solution, UnconstrainedPick, Unpicked, Unresolved, UnsolvedNet,

@@ -194,7 +194,7 @@ struct Member {
 pub fn add(
     boards: &mut [Built],
     systems: &[SolvedSystem],
-    loader: &netsmith_check::Loader,
+    loader: &netsmith_pipeline::Loader,
     layout: Option<&Path>,
     libraries: &Libraries,
 ) -> Vec<(String, String)> {

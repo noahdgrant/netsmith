@@ -304,7 +304,7 @@ fn catalog_add_from_digikey_checks_digikeys_own_record_and_writes_only_its_offer
         "{row}"
     );
     let offers = fs::read_to_string(root.join("offers/digikey.csv")).unwrap();
-    let mut loaded = netsmith_solve::offers::Offers::empty();
+    let mut loaded = netsmith_core::offers::Offers::empty();
     loaded.add_file("digikey", "offers/digikey.csv", &offers).unwrap();
     assert!(offers.lines().nth(1).unwrap().starts_with("Acme Passives,TESTCAP-100N,TEST-DK-1,,"), "{offers}");
     assert!(!root.join("offers/lcsc.csv").exists() && !root.join("offers/mouser.csv").exists());

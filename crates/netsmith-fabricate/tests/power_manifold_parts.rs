@@ -186,7 +186,7 @@ fn target() -> Target {
 
 /// The project's loader, with the fixture `name` as a file of the project's `src/`: the reset
 /// road reads the rows of the project's `catalogs/` beside the folder of the file.
-fn loader(name: &str) -> netsmith_check::Loader {
+fn loader(name: &str) -> netsmith_pipeline::Loader {
     let mut loader = target().loader().unwrap();
     loader.attach_path(name, &project().join("src").join(name));
     loader
@@ -198,7 +198,7 @@ fn built() -> netsmith_pipeline::Built {
         "parts.nsm",
         FIXTURE,
         &loader("parts.nsm"),
-        &target.catalogs().unwrap(),
+        &target.policy().unwrap(),
         &libraries(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -211,7 +211,7 @@ fn built_generics() -> netsmith_pipeline::Built {
         "generics.nsm",
         GENERICS,
         &loader("generics.nsm"),
-        &target.catalogs().unwrap(),
+        &target.policy().unwrap(),
         &libraries(),
     )
     .unwrap_or_else(|e| panic!("{e}"))

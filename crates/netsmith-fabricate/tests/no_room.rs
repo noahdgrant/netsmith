@@ -7,12 +7,12 @@
 
 use std::cell::Cell;
 
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options, precheck_board};
 use netsmith_fabricate::layout_edit::{Severity, check};
 use netsmith_pcb::{parts_without_room, place_options};
 use netsmith_pipeline::{Built, Libraries, build_with};
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 const SOURCE: &str = "import std::parts::connector::Header1x4
@@ -60,7 +60,7 @@ physical for Widget {{
 }
 
 fn loader(width: u32) -> Loader {
-    Loader::std().with_physical("widget.nsm", "widget.physical.nsm", &physical(width))
+    Loader::new().with_physical("widget.nsm", "widget.physical.nsm", &physical(width))
 }
 
 fn built(width: u32) -> Built {
@@ -68,7 +68,7 @@ fn built(width: u32) -> Built {
         "widget.nsm",
         SOURCE,
         &loader(width),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::sample(),
     )
     .unwrap_or_else(|e| panic!("{e}"))
@@ -184,7 +184,7 @@ fn strict_fab_stops_at_it_before_the_placer_starts() {
         SOURCE,
         &loader(8),
         &dir.join("fab"),
-        &Catalogs::jlcpcb().with_strict_guidelines(true),
+        &BuildPolicy::new().with_strict_guidelines(true),
         &Libraries::sample(),
         None,
         &FabOptions {

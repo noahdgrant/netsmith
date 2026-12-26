@@ -12,7 +12,7 @@ use std::io::Read as _;
 use netsmith_fabricate::fab::{FabOptions, fab_with_options};
 use netsmith_kicad::Sexp;
 use netsmith_pipeline::Libraries;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 const SOURCE: &str = include_str!("../../../examples/outline_and_pours.nsm");
@@ -163,13 +163,13 @@ fn fab_example(dir: &TempDir, routes: Option<&str>) -> (std::path::PathBuf, Stri
     let made = fab_with_options(
         "outline_and_pours.nsm",
         SOURCE,
-        &netsmith_check::Loader::std().with_physical(
+        &netsmith_pipeline::Loader::new().with_physical(
             "outline_and_pours.nsm",
             "outline_and_pours.physical.nsm",
             PHYSICAL,
         ),
         &dir.join("fab"),
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         &Libraries::standard(),
         None,
         &FabOptions {

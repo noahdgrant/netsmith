@@ -6,7 +6,7 @@
 //! name one. When a generic part is resolved, the rows that fit and that the file names come
 //! first, in the order of the file; the rest follow in the order of the project's supply
 //! channels, each channel's by its own rule (`jlcpcb-assembly`: Basic, then Preferred, then
-//! Extended; a retail channel: in stock, then the lowest price; [`crate::Rule`]), then the file
+//! Extended; a retail channel: in stock, then the lowest price; [`crate::supply::Rule`]), then the file
 //! order. A listed row that a provider says has no stock is still passed over. The file changes
 //! nothing else: the solver's order of a catalog's rows, and so every pick it makes from rows, is
 //! the file order as before (ADR 0022), so a design and its pick lock stay as they are.
@@ -17,9 +17,8 @@
 //! format does not have are refused with the file and line. A part the file names that no
 //! catalog has is not an error: it is never a row that fits, so it changes nothing.
 
-use crate::catalog::Candidate;
+use crate::csv::parse_csv;
 use crate::offers::{Offers, SUPPLIERS};
-use crate::table::parse_csv;
 
 /// The parts a project prefers, in the order of its file.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -108,11 +107,11 @@ impl Preferred {
         Ok(Preferred { parts })
     }
 
-    /// Where a row stands in the file (0 is the first line of parts), or `None` if the file
-    /// does not name it: the first line that names it by its `mpn` (and `manufacturer`,
-    /// [`Entry::names`]).
-    pub fn position(&self, row: &Candidate) -> Option<usize> {
-        self.parts.iter().position(|p| p.names(row))
+    /// Where a row of `manufacturer` and `mpn` stands in the file (0 is the first line of
+    /// parts), or `None` if the file does not name it: the first line that names it by its
+    /// `mpn` (and `manufacturer`, [`Entry::names`]).
+    pub fn position(&self, manufacturer: Option<&str>, mpn: Option<&str>) -> Option<usize> {
+        self.parts.iter().position(|p| p.names(manufacturer, mpn))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -127,9 +126,9 @@ impl Preferred {
 impl Entry {
     /// Whether the line names the row: by the `mpn`, with the manufacturer when both name one
     /// (ADR 0143).
-    fn names(&self, row: &Candidate) -> bool {
-        row.mpn.as_deref() == Some(self.mpn.as_str())
-            && match (&self.manufacturer, &row.manufacturer) {
+    fn names(&self, manufacturer: Option<&str>, mpn: Option<&str>) -> bool {
+        mpn == Some(self.mpn.as_str())
+            && match (self.manufacturer.as_deref(), manufacturer) {
                 (Some(w), Some(h)) => w == h,
                 _ => true,
             }

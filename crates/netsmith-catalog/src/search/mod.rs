@@ -48,7 +48,7 @@ pub use crate::supply::{PriceBreak, SupplyError};
 
 /// The suppliers a found part's offers are kept for: those netsmith reads an offers file of
 /// (ADR 0143), in their order.
-pub use netsmith_solve::offers::SUPPLIERS;
+pub use netsmith_core::offers::SUPPLIERS;
 
 /// The age in days after which a kept answer is called stale (ADR 0047).
 pub const STALE_DAYS: u64 = 90;

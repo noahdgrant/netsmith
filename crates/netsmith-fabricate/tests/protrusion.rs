@@ -125,9 +125,9 @@ fn fab(
     let made = fab_with_options(
         "widget.nsm",
         CIRCUIT,
-        &Loader::std().with_physical("widget.nsm", "widget.physical.nsm", physical),
+        &netsmith_pipeline::Loader::new().with_physical("widget.nsm", "widget.physical.nsm", physical),
         &dir.join("fab"),
-        &Catalogs::jlcpcb(),
+        &netsmith_pipeline::BuildPolicy::new(),
         &libraries,
         None,
         &FabOptions::default(),

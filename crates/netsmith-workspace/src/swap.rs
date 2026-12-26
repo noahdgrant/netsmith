@@ -63,10 +63,11 @@ struct Found {
 impl Workspace {
     pub(super) fn swap_of(&self, board: &str, refdes: &str) -> Result<Swap, ApiError> {
         let data = self.fresh().snapshot.board_handle(board)?;
-        let catalogs = self.target().catalogs().map_err(ApiError::internal)?;
         if let Some(trace) = data.built.trace.reset() {
-            return self.reset_swap_of(&data, trace, &catalogs, refdes);
+            let policy = self.target().policy().map_err(ApiError::internal)?;
+            return self.reset_swap_of(&data, trace, &policy, refdes);
         }
+        let catalogs = self.target().catalogs().map_err(ApiError::internal)?;
         Ok(find(&data, &catalogs, refdes)?.swap)
     }
 
@@ -87,10 +88,11 @@ impl Workspace {
                 "the source does not build, so the board shown is the last good one: fix the problems first",
             ));
         }
-        let catalogs = self.target().catalogs().map_err(ApiError::internal)?;
         if let Some(trace) = data.built.trace.reset() {
-            return self.reset_swap_apply(&data, trace, &catalogs, edit);
+            let policy = self.target().policy().map_err(ApiError::internal)?;
+            return self.reset_swap_apply(&data, trace, &policy, edit);
         }
+        let catalogs = self.target().catalogs().map_err(ApiError::internal)?;
         let found = find(&data, &catalogs, &edit.refdes)?;
         let alternative = found
             .swap
@@ -134,7 +136,7 @@ impl Workspace {
             site.cut.text(value),
             &disk[site.cut.end..]
         );
-        let lock = self.pick_again(&data, &catalogs, &path, &text, &found.swap.path)?;
+        let lock = self.pick_again(&data, &path, &text, &found.swap.path)?;
         files::write_atomic(&path, &text)
             .map_err(|e| ApiError::internal(format!("{}: {e}", source.name)))?;
         let lock = match lock {
@@ -160,7 +162,6 @@ impl Workspace {
     fn pick_again(
         &self,
         data: &BoardData,
-        catalogs: &Catalogs,
         edited: &PathBuf,
         text: &str,
         part: &str,
@@ -190,12 +191,13 @@ impl Workspace {
                 .map_err(|e| ApiError::internal(format!("{}: {e}", file.name)))?
         };
         let loader = target.loader_with(&unsaved).map_err(ApiError::internal)?;
+        let policy = target.policy().map_err(ApiError::internal)?;
         let refresh = netsmith_pipeline::pick_lock::refresh_parts(
             &file.path,
             &file.name,
             &top,
             &loader,
-            catalogs,
+            &policy,
             &netsmith_pipeline::pick_lock::Parts::Only(vec![part.to_string()]),
         )
         .map_err(|e| {
@@ -258,7 +260,7 @@ fn find(data: &BoardData, catalogs: &Catalogs, refdes: &str) -> Result<Found, Ap
         },
         _ => None,
     });
-    let checks = built.rechecks.get(catalogs);
+    let checks = built.old.rechecks.get(catalogs);
     let (site, refused) = match place {
         Ok(site) => (Some(site), None),
         Err(why) => (None, Some(why)),

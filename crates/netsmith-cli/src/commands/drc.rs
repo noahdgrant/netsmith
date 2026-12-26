@@ -263,10 +263,10 @@ fn of_design(args: &Args) -> Result<Made, ExitCode> {
                             .map_err(&fail)?;
                     let constraints = netsmith_pipeline::constraints::of_design(
                         &built.design,
-                        placed.catalogs.constraints_warn(),
+                        placed.policy.constraints_warn(),
                     );
                     let checked =
-                        drc::of_board(&board, constraints, placed.catalogs.strict_guidelines())
+                        drc::of_board(&board, constraints, placed.policy.strict_guidelines())
                             .map_err(&fail)?;
                     let quality = netsmith_fabricate::net_quality::Quality::of_board(&board);
                     // The track-drop guideline of `fab`, on the copper of the routes file

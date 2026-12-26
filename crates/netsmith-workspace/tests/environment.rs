@@ -397,7 +397,7 @@ fn project(name: &str, line: &str, main: &str) -> TempDir {
 
 fn built(root: &TempDir, main: &str) -> Result<netsmith_pipeline::Built, String> {
     let target = Target::resolve_from(root, None)?;
-    let loader = target.loader()?;
+    let loader = target.old_loader()?;
     let catalogs = target.project.as_ref().expect("a project").old_catalogs()?;
     outcome_with("src/main.nsm", main, &loader, &catalogs, None)
         .map(|o| o.boards.into_iter().next().expect("one board"))
@@ -979,7 +979,7 @@ fn the_manifest_may_name_the_environment_of_a_dependency_by_its_module() {
     fs::write(app.join("src/main.nsm"), &main).unwrap();
     fs::write(app.join("catalogs/resistor.csv"), UNJUDGED_ROW).unwrap();
     let target = Target::resolve_from(&app, None).unwrap();
-    let loader = target.loader().unwrap();
+    let loader = target.old_loader().unwrap();
     let catalogs = target.project.as_ref().expect("a project").old_catalogs().unwrap();
     let b = outcome_with("src/main.nsm", &main, &loader, &catalogs, None)
         .map(|o| o.boards.into_iter().next().expect("one board"))

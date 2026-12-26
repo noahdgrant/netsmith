@@ -209,11 +209,11 @@ fn the_license_is_the_cern_ohl_p_text_with_its_notice() {
 #[test]
 fn the_board_checks_and_solves() {
     let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
-    let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
+    let (loader, policy) = (target.loader().unwrap(), target.policy().unwrap());
     assert_eq!(target.files.len(), 1);
     let source = &target.files[0];
     let text = fs::read_to_string(&source.path).unwrap();
-    let outcome = outcome_with(&source.name, &text, &loader, &catalogs, None)
+    let outcome = outcome_with(&source.name, &text, &loader, &policy, None)
         .unwrap_or_else(|p| panic!("{}: {}", source.name, p[0].rendered));
     let names: Vec<_> = outcome
         .boards
@@ -257,12 +257,12 @@ mod board {
     fn built() -> netsmith_pipeline::Built {
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
         let source = &target.files[0];
-        let catalogs = target.catalogs().unwrap();
+        let policy = target.policy().unwrap();
         build_with(
             &source.name,
             &read("src/main.nsm"),
             &target.loader().unwrap(),
-            &catalogs,
+            &policy,
             &libraries(),
         )
         .map(|mut boards| boards.remove(0))
@@ -539,13 +539,13 @@ mod board {
         let target = Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"));
         let source = &target.files[0];
         let text = std::fs::read_to_string(&source.path).unwrap();
-        let (loader, catalogs) = (target.loader().unwrap(), target.catalogs().unwrap());
+        let (loader, policy) = (target.loader().unwrap(), target.policy().unwrap());
         let libraries = libraries();
         let outcome =
-            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &catalogs, Some(&libraries))
+            netsmith_pipeline::outcome_with(&source.name, &text, &loader, &policy, Some(&libraries))
                 .unwrap_or_else(|p| panic!("{}", p[0].rendered));
         let requests = outcome
-            .pins
+            .old.pins
             .spaces
             .get("PowerManifoldCharger")
             .map_or(0, |parts| {
@@ -554,7 +554,7 @@ mod board {
         assert_eq!(requests, 0, "the board asks for a pin somewhere");
         assert!(
             outcome
-                .pins
+                .old.pins
                 .file
                 .boards
                 .get("PowerManifoldCharger")

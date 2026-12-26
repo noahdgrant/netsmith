@@ -14,9 +14,11 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use netsmith_check::Loader;
-use netsmith_solve::{Catalogs, Preferred, Series};
+use netsmith_core::{Preferred, Series};
+use netsmith_pipeline::{BuildPolicy, Loader};
 use serde::{Deserialize, Serialize};
+
+mod old_road;
 
 use crate::order::{self, Order, RawOrders, RenderedOrder};
 use netsmith_pipeline::supply::{Cache, Channel, FileProvider, Supply};
@@ -664,36 +666,6 @@ impl SupplyConfig {
         Ok(())
     }
 
-    /// The entries of `[supply.parts]` (ADR 0143 item 4), each with what a message calls it:
-    /// `netsmith.toml: [supply.parts.Board] "u3"`. The words were checked by `validate`.
-    pub fn part_channels(&self) -> Vec<netsmith_solve::PartChannel> {
-        let entry = |unit: Option<&str>, path: &str, word: &str| {
-            let table = unit.map_or("[supply.parts]".to_string(), |u| {
-                format!("[supply.parts.{u}]")
-            });
-            netsmith_solve::PartChannel {
-                unit: unit.map(str::to_string),
-                path: path.to_string(),
-                named: netsmith_solve::NamedChannel {
-                    channel: Channel::parse(word).expect("the manifest was validated"),
-                    key: format!("{MANIFEST}: {table} {path:?}"),
-                },
-            }
-        };
-        let mut out = Vec::new();
-        for (key, value) in self.parts.iter().flatten() {
-            match value {
-                PartsEntry::Part(word) => out.push(entry(None, key, word)),
-                PartsEntry::Board(parts) => {
-                    for (path, word) in parts {
-                        out.push(entry(Some(key), path, word));
-                    }
-                }
-            }
-        }
-        out
-    }
-
     /// The channels the table names, in order: `channels`, or `channel` as a list of one; empty
     /// when it names none, which is [`Channel::DEFAULT`].
     pub fn channel_list(&self) -> Vec<Channel> {
@@ -717,7 +689,7 @@ fn default_catalog_dirs() -> Vec<String> {
 }
 
 fn default_offer_dirs() -> Vec<String> {
-    vec![netsmith_solve::offers::FOLDER.to_string()]
+    vec![netsmith_core::offers::FOLDER.to_string()]
 }
 
 fn is_default_offer_dirs(dirs: &[String]) -> bool {
@@ -1077,7 +1049,7 @@ pub fn is_project_name(name: &str) -> bool {
 /// A path in the manifest stays inside the project: relative, and no `..`.
 /// The E-series of generic resistors a manifest's `series` asks for: E24 unless it says
 /// another or `"none"` (the manifest was validated).
-fn series_of(word: Option<&str>) -> Option<Series> {
+pub(crate) fn series_of(word: Option<&str>) -> Option<Series> {
     match word {
         None => Some(Series::E24),
         Some("none") => None,
@@ -1587,13 +1559,13 @@ impl Project {
             self.csvs_in("offer_dirs", &self.manifest.offer_dirs)?
         {
             let supplier = file_name.strip_suffix(".csv").expect("a .csv");
-            if supplier == netsmith_solve::offers::MERGED_INTO_LCSC {
-                return Err(netsmith_solve::offers::merge_into_lcsc(&file));
+            if supplier == netsmith_core::offers::MERGED_INTO_LCSC {
+                return Err(netsmith_core::offers::merge_into_lcsc(&file));
             }
-            if !netsmith_solve::offers::is_supplier(supplier) {
+            if !netsmith_core::offers::is_supplier(supplier) {
                 return Err(format!(
                     "{MANIFEST}: {file} in the offer_dirs folder {folder:?} is not an offers file: an offers file is named for its supplier, {}. Rename it, or move it out of the folder (a folder's sub-folders are not read)",
-                    netsmith_solve::offers::supplier_files()
+                    netsmith_core::offers::supplier_files()
                 ));
             }
             found.push(OfferFile {
@@ -1637,7 +1609,7 @@ impl Project {
     }
 
     fn own_curve_files(&self) -> Result<Vec<CurveFile>, String> {
-        let curves = netsmith_solve::curve::FOLDER;
+        let curves = netsmith_core::curve::FOLDER;
         // The folders to read, as (shown name, path, the one catalog to read or every one).
         let mut roots: Vec<(String, PathBuf, Option<String>)> = Vec::new();
         for dir in &self.manifest.catalog_dirs {
@@ -1764,108 +1736,6 @@ impl Project {
         paths
     }
 
-    /// The standard JLCPCB catalogs and the project's own catalog files
-    /// ([`Project::catalog_files`]), with the standard offers and the project's
-    /// ([`Project::all_offer_files`]), read again on each call. A problem names the file and
-    /// line.
-    ///
-    /// The project's catalog, curve and offers files are not read: they are in page 08's format,
-    /// which the road reads itself from the folders of `catalog_dirs`.
-    pub fn catalogs(&self) -> Result<Catalogs, String> {
-        let mut catalogs = Catalogs::jlcpcb()
-            .with_default_assembly(self.manifest.assembly.as_deref())
-            .with_strict_guidelines(self.manifest.guidelines.as_deref() == Some("error"))
-            .with_constraints_warn(self.manifest.constraints.as_deref() == Some("warn"))
-            .with_series(series_of(self.manifest.series.as_deref()));
-        if let Some(config) = &self.manifest.supply {
-            catalogs = catalogs.with_channels(config.channel_list());
-        }
-        Ok(catalogs)
-    }
-
-    /// [`Project::catalogs`] on the old road, with the project's catalog, curve and offers
-    /// files, for the old road's own tests until it is deleted.
-    pub fn old_catalogs(&self) -> Result<Catalogs, String> {
-        let mut catalogs = Catalogs::jlcpcb()
-            .with_default_assembly(self.manifest.assembly.as_deref())
-            .with_strict_guidelines(self.manifest.guidelines.as_deref() == Some("error"))
-            .with_constraints_warn(self.manifest.constraints.as_deref() == Some("warn"))
-            .with_series(series_of(self.manifest.series.as_deref()));
-        for CatalogFile {
-            name, file, path, ..
-        } in self.all_catalog_files()?
-        {
-            let text = fs::read_to_string(&path).map_err(|e| format!("{MANIFEST}: {file}: {e}"))?;
-            catalogs.add_file(&name, &file, &text)?;
-        }
-        for CurveFile {
-            catalog,
-            row,
-            file,
-            path,
-        } in self.all_curve_files()?
-        {
-            let text = fs::read_to_string(&path).map_err(|e| format!("{MANIFEST}: {file}: {e}"))?;
-            catalogs.add_curve(&catalog, &row, &file, &text)?;
-        }
-        for OfferFile {
-            supplier,
-            file,
-            path,
-        } in self.all_offer_files()?
-        {
-            let text = fs::read_to_string(&path).map_err(|e| format!("{MANIFEST}: {file}: {e}"))?;
-            catalogs.add_offers_file(&supplier, &file, &text)?;
-        }
-        if let Some(preferred) = self.preferred_with(Some(catalogs.offers()))? {
-            catalogs = catalogs.with_preferred(preferred);
-        }
-        if let Some(config) = &self.manifest.supply {
-            catalogs = catalogs.with_channels(config.channel_list());
-            let entries = config.part_channels();
-            if !entries.is_empty() {
-                catalogs = catalogs.with_part_channels(netsmith_solve::PartChannels {
-                    entries,
-                    declared: self.declared_units(),
-                });
-            }
-            if config.provider.is_some() {
-                catalogs = catalogs.with_availability(self.supply()?.into_availability());
-            }
-        }
-        Ok(catalogs)
-    }
-
-    /// The names of the boards and systems the project's top-level files declare, read from
-    /// their syntax alone: what an entry of `[supply.parts]` is checked against by the build of
-    /// one file, which sees only its own. A file that cannot be read or parsed adds none; its
-    /// own build says why.
-    fn declared_units(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        for file in &self.manifest.top_level {
-            let Ok(text) = fs::read_to_string(self.root.join(file)) else {
-                continue;
-            };
-            let Ok(parsed) = netsmith_lang::parse(&text) else {
-                continue;
-            };
-            out.extend(
-                parsed
-                    .definitions
-                    .iter()
-                    .filter(|d| {
-                        matches!(
-                            d.kind,
-                            netsmith_lang::ast::DefKind::Board
-                                | netsmith_lang::ast::DefKind::System
-                        )
-                    })
-                    .map(|d| d.name.name.clone()),
-            );
-        }
-        out
-    }
-
     /// The project's preferred parts, `preferred.csv` beside the manifest (issue #802), or
     /// `None` when the project has no such file. A problem names the file and line.
     pub fn preferred(&self) -> Result<Option<Preferred>, String> {
@@ -1874,9 +1744,9 @@ impl Project {
 
     /// [`Self::preferred`], with the offers that name the `mpn` of each number of a file that
     /// still has an `lcsc` column, in the message that refuses it (ADR 0143).
-    fn preferred_with(
+    pub(crate) fn preferred_with(
         &self,
-        offers: Option<&netsmith_solve::offers::Offers>,
+        offers: Option<&netsmith_core::offers::Offers>,
     ) -> Result<Option<Preferred>, String> {
         let path = self.root.join(PREFERRED);
         if !path.is_file() {
@@ -1911,7 +1781,7 @@ impl Project {
         Ok(supply)
     }
 
-    /// The standard library and this project's modules.
+    /// This project's modules and the files beside them, as the build reads them.
     pub fn loader(&self) -> Result<Loader, String> {
         self.loader_with(&HashMap::new())
     }
@@ -1919,7 +1789,7 @@ impl Project {
     /// [`Project::loader`], reading a module's text from `unsaved` instead of from disk
     /// where an editor holds a newer copy.
     pub fn loader_with(&self, unsaved: &HashMap<PathBuf, String>) -> Result<Loader, String> {
-        let mut loader = Loader::std();
+        let mut loader = Loader::new();
         for m in self.modules()? {
             let text = match unsaved.get(&m.path) {
                 Some(text) => text.clone(),
@@ -1932,9 +1802,6 @@ impl Project {
             loader.attach_path(&name, &m.path);
             crate::physical::attach(&mut loader, &name, &m.path, unsaved)?;
         }
-        for dependency in self.dependencies()? {
-            loader.add_dependency(&dependency.name);
-        }
         // A dependency's file is given no path (`Loader::attach_path`): the layout file beside
         // it is not the project's to write, so a board of it keeps the system's (issue #1327).
         for (m, name) in self.dependency_modules()? {
@@ -1946,15 +1813,31 @@ impl Project {
             crate::physical::attach(&mut loader, &name, &m.path, unsaved)?;
         }
         if let Some(spelled) = &self.manifest.environment {
-            let (module, name) = environment_key(spelled, &self.manifest.dependencies)?;
-            if !loader.modules().iter().any(|(key, _, _)| *key == module) {
+            let (module, _) = environment_key(spelled, &self.manifest.dependencies)?;
+            // The old std's modules, as when this loader held them: the build then says that
+            // `environment` is gone.
+            if !old_road::OLD_STD_MODULES.contains(&module.as_str())
+                && !loader.modules().iter().any(|(key, _, _)| *key == module)
+            {
                 return Err(format!(
                     "{MANIFEST}: environment = {spelled:?} names the module `{module}`, which is not a module of the standard library, a file of `src/` or a module of a dependency"
                 ));
             }
-            loader = loader.with_default_environment(&module, &name);
         }
         Ok(loader)
+    }
+
+    /// What the manifest says a build does with what it finds: the supply channels, and
+    /// whether a guideline finding or a placement requirement stops it. Read again on each
+    /// call.
+    pub fn policy(&self) -> Result<BuildPolicy, String> {
+        let mut policy = BuildPolicy::new()
+            .with_strict_guidelines(self.manifest.guidelines.as_deref() == Some("error"))
+            .with_constraints_warn(self.manifest.constraints.as_deref() == Some("warn"));
+        if let Some(config) = &self.manifest.supply {
+            policy = policy.with_channels(config.channel_list());
+        }
+        Ok(policy)
     }
 }
 
@@ -2145,7 +2028,7 @@ fn normal_folder(path: &str) -> String {
 /// dependency by its import path: `shared::env::Lab` is the definition `Lab` of the module
 /// `shared::env`, the dependency's `src/env.nsm` (issue #1012). A dependency's files are named by
 /// module path and not by file, since a dependency by `git` has no folder in the project.
-fn environment_key(
+pub(crate) fn environment_key(
     spelled: &str,
     dependencies: &BTreeMap<String, Dependency>,
 ) -> Result<(String, String), String> {
@@ -2435,9 +2318,9 @@ impl Target {
         }))
     }
 
-    /// What `import` can reach: the standard library, and the project's `src/` if the
-    /// files belong to a project. Read again on each call, so a long-running `editor` sees
-    /// new files.
+    /// What `import` can reach beside std: the project's `src/` and its dependencies' if the
+    /// files belong to a project, and the files beside each. Read again on each call, so a
+    /// long-running `editor` sees new files.
     pub fn loader(&self) -> Result<Loader, String> {
         self.loader_with(&HashMap::new())
     }
@@ -2446,22 +2329,12 @@ impl Target {
     pub fn loader_with(&self, unsaved: &HashMap<PathBuf, String>) -> Result<Loader, String> {
         let mut loader = match &self.project {
             Some(project) => project.loader_with(unsaved)?,
-            None => Loader::std(),
+            None => Loader::new(),
         };
         // A top-level file may stand outside `src/`: it has its physical file all the same.
         for file in &self.files {
             loader.attach_path(&file.name, &file.path);
             crate::physical::attach(&mut loader, &file.name, &file.path, unsaved)?;
-            crate::pins::attach(&mut loader, &file.name, &file.path, unsaved)?;
-            // Its module path is the project's, not the spelling it was typed with: the
-            // providers in it sort the same whichever way a person names the file (ADR 0068).
-            if let Some(key) = self
-                .project
-                .as_ref()
-                .and_then(|project| project.key_of(&file.path))
-            {
-                loader.attach_root_key(&file.name, &key);
-            }
         }
         Ok(loader)
     }
@@ -2488,12 +2361,12 @@ impl Target {
         self.project.as_ref().is_some_and(|p| p.offline)
     }
 
-    /// The catalogs a build picks parts from: the standard ones, and the project's own if
-    /// the files belong to a project. Read again on each call, like [`Self::loader`].
-    pub fn catalogs(&self) -> Result<Catalogs, String> {
+    /// What the manifest says a build does with what it finds ([`Project::policy`]); with no
+    /// project, the default.
+    pub fn policy(&self) -> Result<BuildPolicy, String> {
         match &self.project {
-            Some(project) => project.catalogs(),
-            None => Ok(Catalogs::jlcpcb().with_series(series_of(None))),
+            Some(project) => project.policy(),
+            None => Ok(BuildPolicy::new()),
         }
     }
 

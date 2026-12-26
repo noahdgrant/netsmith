@@ -44,7 +44,7 @@ fn small_catalog() -> String {
 /// Write the catalog `catalogs/<name>.csv` of `root` from a text with the old columns, as the
 /// migration moves it, with its offers in `offers/`; the path of the LCSC offers file.
 fn project(root: &Path, name: &str, text: &str) -> PathBuf {
-    netsmith_solve::migrate::write_to(root, &format!("catalogs/{name}.csv"), text).unwrap();
+    netsmith_core::migrate::write_to(root, &format!("catalogs/{name}.csv"), text).unwrap();
     root.join("offers/lcsc.csv")
 }
 

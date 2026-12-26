@@ -63,7 +63,7 @@ enum Picked<'a> {
 /// when it is written, 1 when the board does not build, 2 when the command cannot start, the
 /// board or the sheet is not there, or the file cannot be written.
 pub fn run(args: Args) -> ExitCode {
-    let (target, loader, catalogs) = match target(args.file.as_deref(), false) {
+    let (target, loader, policy) = match target(args.file.as_deref(), false) {
         Ok(t) => t,
         Err(code) => return code,
     };
@@ -84,38 +84,27 @@ pub fn run(args: Args) -> ExitCode {
             }
         };
         // The pick lock holds the parts it names to their rows, as for `fab`; it is not written.
-        let held = match netsmith_pipeline::pick_lock::open(
-            &source.path,
-            &catalogs,
-            false,
-            target.locks(source),
-        ) {
-            Ok((held, _)) => held,
-            Err(e) => {
-                eprintln!("{e}");
-                return ExitCode::from(2);
-            }
-        };
+        if let Err(e) =
+            netsmith_pipeline::pick_lock::open(&source.path, false, target.locks(source))
+        {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
         // The drawing needs no KiCad schematic: the libraries are read for the symbols only,
         // as the editor reads them.
-        let outcome = match netsmith_pipeline::outcome_with(
-            &source.name,
-            &text,
-            &loader,
-            held.as_ref().unwrap_or(&catalogs),
-            None,
-        ) {
-            Ok(o) => o,
-            Err(problems) => {
-                eprint!("{}", netsmith_pipeline::render_problems(&problems));
-                return ExitCode::FAILURE;
-            }
-        };
+        let outcome =
+            match netsmith_pipeline::outcome_with(&source.name, &text, &loader, &policy, None) {
+                Ok(o) => o,
+                Err(problems) => {
+                    eprint!("{}", netsmith_pipeline::render_problems(&problems));
+                    return ExitCode::FAILURE;
+                }
+            };
         let names: Vec<String> = outcome
             .boards
             .iter()
             .map(Built::label)
-            .chain(outcome.systems.iter().map(|s| s.name.clone()))
+            .chain(outcome.old.systems.iter().map(|s| s.name.clone()))
             .collect();
         let picked = match args.board.as_deref() {
             Some(name) => pick(&outcome, name),
@@ -167,7 +156,7 @@ pub fn run(args: Args) -> ExitCode {
 }
 
 fn pick<'a>(outcome: &'a netsmith_pipeline::Outcome, name: &str) -> Option<Picked<'a>> {
-    if let Some(system) = outcome.systems.iter().find(|s| s.name == name) {
+    if let Some(system) = outcome.old.systems.iter().find(|s| s.name == name) {
         let members = netsmith_fabricate::system3d::members(system, &outcome.boards);
         return Some(Picked::System(system, members));
     }

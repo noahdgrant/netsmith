@@ -80,7 +80,14 @@ fn main() {
         let designed = design_board(b, &solution).expect("designs");
         let t_design = t.elapsed();
         let t = Instant::now();
-        let outcome = outcome_with("big.nsm", &text, &loader, &catalogs, None).expect("builds");
+        let outcome = outcome_with(
+            "big.nsm",
+            &text,
+            &netsmith_pipeline::Loader::new(),
+            &netsmith_pipeline::BuildPolicy::new(),
+            None,
+        )
+        .expect("builds");
         let t_all = t.elapsed();
         println!(
             "round {round}: parts {}  check {:?}  solve {:?}  design {:?}  outcome_with {:?}",

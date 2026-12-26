@@ -18,7 +18,7 @@
 //! assembly stock and LCSC's retail stock are two channels of the `lcsc` numbers (ADR 0039, ADR
 //! 0047), so `jlcpcb-assembly` takes the `lcsc` offers that have a `class` and `lcsc-retail`
 //! takes all of them; `digikey-retail` and `mouser-retail` read `digikey.csv` and `mouser.csv`
-//! ([`crate::Channel`]). A file named for another supplier is an error, as a catalog file whose name
+//! (`netsmith_core::supply::Channel`). A file named for another supplier is an error, as a catalog file whose name
 //! is not a catalog's is (ADR 0022), and `jlcpcb.csv`, the file JLCPCB's classes were once in, is
 //! one whose message says to merge it into `lcsc.csv`. A new supplier is a new offers file and a
 //! new provider (ADR 0143), added here with its rule for `class`.
@@ -29,10 +29,10 @@
 //! (`2026-11-02`), a `manufacturer` with no `mpn`, and a supplier that offers one part twice or
 //! one `sku` for two parts. One part is the same `mpn`, and the same `manufacturer` when both
 //! offers name one: an offer with no manufacturer is its `mpn` whoever makes it, as a catalog row
-//! with none is ([`crate::table`]). Two offers of one part from one supplier are refused across
+//! with none is (`netsmith_solve`'s `table`). Two offers of one part from one supplier are refused across
 //! the standard file and a project's too, so a project cannot give a standard part another
 //! number. An offer whose part is in no catalog is not an error: the build says so in a note
-//! ([`crate::Catalogs::offer_notes`]), since the catalog that has it may be a dependency's that is
+//! (`netsmith_solve::Catalogs::offer_notes`), since the catalog that has it may be a dependency's that is
 //! not read yet, or a row that was removed.
 //!
 //! **Where they are.** The standard files are `data/offers/<supplier>.csv`, embedded by
@@ -48,9 +48,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::catalog::Library;
-use crate::channel::Channel;
-use crate::table::{is_date, parse_csv};
+use crate::csv::{is_date, parse_csv};
+use crate::supply::{Channel, Library};
 
 /// The suppliers an offers file may be named for: the ones a channel reads ([`Channel::ALL`]).
 pub const SUPPLIERS: [&str; 3] = ["lcsc", "digikey", "mouser"];
@@ -166,7 +165,7 @@ impl Offers {
     }
 
     /// [`Self::add_file`] of a file that ships in the binary (`data/offers/`).
-    pub(crate) fn add_built_in_file(
+    pub fn add_built_in_file(
         &mut self,
         supplier: &str,
         file: &str,
@@ -396,7 +395,7 @@ fn class(supplier: &str, cell: Option<&str>) -> Result<Option<Library>, String> 
 /// that offer, and the sku for every channel that has an offer of it, by the channel's word, in
 /// the order of [`Channel::ALL`] (what a pick lock records).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct Bought {
+pub struct Bought {
     pub sku: Option<String>,
     pub library: Option<Library>,
     pub channel: Option<Channel>,
@@ -405,11 +404,11 @@ pub(crate) struct Bought {
 
 /// What the part `manufacturer` and `mpn` is bought by, read from its offers (ADR 0143): the one
 /// function the solver's, a generic's resolution's and the pick lock's reading of them goes
-/// through ([`crate::table`]). The first of `channels` (the project's, in its order) that takes
+/// through (`netsmith_solve`'s `table`). The first of `channels` (the project's, in its order) that takes
 /// an offer of the part ([`Channel::takes`]) buys it: the number is that offer's `sku` and the
 /// class its `class`. A part no channel has an offer of, or a row with no `mpn` (a made-up part),
 /// is bought by nothing.
-pub(crate) fn bought_by(
+pub fn bought_by(
     offers: &Offers,
     channels: &[Channel],
     manufacturer: Option<&str>,

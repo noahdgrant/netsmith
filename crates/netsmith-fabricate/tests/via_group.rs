@@ -6,7 +6,7 @@ use netsmith_core::NetCurrent;
 use netsmith_fabricate::routes::{Edit, Refusal, edit_all, via_row};
 use netsmith_pipeline::Libraries;
 use netsmith_pcb::Routes;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 
 /// The board of the HDI fixture (`netsmith-tools/tests/fixtures/hdi_dense.nsm`) on JLCPCB's
 /// six-layer process: no part of std provides an HDI process on the reset road, and a group of
@@ -35,8 +35,8 @@ fn board() -> netsmith_pcb::stage::Routed {
     let built = netsmith_pipeline::build_with(
         "dense.nsm",
         DENSE,
-        &netsmith_check::Loader::std(),
-        &Catalogs::jlcpcb(),
+        &netsmith_pipeline::Loader::new(),
+        &BuildPolicy::new(),
         &libraries,
     )
     .unwrap_or_else(|e| panic!("{e}"));

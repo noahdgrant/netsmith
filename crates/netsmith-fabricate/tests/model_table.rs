@@ -6,18 +6,18 @@
 
 use std::{fs, path::Path};
 
-use netsmith_check::Loader;
+use netsmith_pipeline::Loader;
 use netsmith_core::Design;
 use netsmith_fabricate::models::{Located, ModelRow, Places, locate};
 use netsmith_kicad::Mapping;
-use netsmith_solve::Catalogs;
+use netsmith_pipeline::BuildPolicy;
 use netsmith_testkit::TempDir;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
 
 /// The LED board, with `physical` as its physical file.
 fn design(physical: &str) -> Design {
-    let mut loader = Loader::std();
+    let mut loader = Loader::new();
     loader.attach_physical(
         "src/main.nsm",
         "src/main.physical.nsm",
@@ -27,7 +27,7 @@ fn design(physical: &str) -> Design {
         "src/main.nsm",
         LED,
         &loader,
-        &Catalogs::jlcpcb(),
+        &BuildPolicy::new(),
         None,
     )
     .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)));

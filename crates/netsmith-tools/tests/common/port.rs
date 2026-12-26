@@ -497,7 +497,7 @@ pub fn order_rows(project: &std::path::Path, file: &str, part: &str) -> Vec<Orde
             let file = project.join("catalogs").join(format!("{family}.csv"));
             let text = std::fs::read_to_string(&file)
                 .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-            let records = netsmith_solve::parse_csv(&text).unwrap_or_else(|e| panic!("{e}"));
+            let records = netsmith_core::csv::parse_csv(&text).unwrap_or_else(|e| panic!("{e}"));
             let header = records[0].1.clone();
             let at = |name: &str| header.iter().position(|h| h == name);
             records[1..]

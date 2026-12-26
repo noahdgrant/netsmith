@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use netsmith_check::{Loader, PartSpace, PinFile};
+use netsmith_check::{PartSpace, PinFile};
 use netsmith_core::{Assembly, Sourced};
 use netsmith_core::{PanelSpec, timings};
 use netsmith_fab::{
@@ -24,12 +24,11 @@ use netsmith_fab::{
 use netsmith_kicad::Mapping;
 use netsmith_pcb::stage::{Designed, Placed, Routed};
 use netsmith_pcb::{Trim, place_options, render_svg};
+use netsmith_pipeline::{BuildPolicy, Loader};
 use netsmith_router::{RouteOptions, route_with};
-use netsmith_solve::Catalogs;
 
 use crate::order::{BoardFacts, PanelFacts};
 use crate::pin_swap::{self, Score};
-use netsmith_pipeline::resolve::resolve_generics;
 
 use netsmith_pipeline::{Built, Libraries, outcome_with, render_problems};
 
@@ -132,11 +131,11 @@ pub fn fab(
     name: &str,
     text: &str,
     out: &Path,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     libraries: &Libraries,
     kicad: Option<&dyn KicadCli>,
 ) -> Result<Vec<Fabricated>, String> {
-    fab_with(name, text, &Loader::std(), out, catalogs, libraries, kicad)
+    fab_with(name, text, &Loader::new(), out, policy, libraries, kicad)
 }
 
 /// How much work the router may do on a board unless told otherwise, in its unit of work
@@ -534,7 +533,7 @@ pub fn fab_with(
     text: &str,
     loader: &Loader,
     out: &Path,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     libraries: &Libraries,
     kicad: Option<&dyn KicadCli>,
 ) -> Result<Vec<Fabricated>, String> {
@@ -543,7 +542,7 @@ pub fn fab_with(
         text,
         loader,
         out,
-        catalogs,
+        policy,
         libraries,
         kicad,
         &FabOptions::default(),
@@ -557,12 +556,12 @@ pub fn fab_with_options(
     text: &str,
     loader: &Loader,
     out: &Path,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     libraries: &Libraries,
     kicad: Option<&dyn KicadCli>,
     options: &FabOptions,
 ) -> Result<Vec<Fabricated>, String> {
-    fab_detailed(name, text, loader, out, catalogs, libraries, kicad, options).map_err(|f| f.text)
+    fab_detailed(name, text, loader, out, policy, libraries, kicad, options).map_err(|f| f.text)
 }
 
 /// Why a fab run stopped: the text the command line prints, and the problems of the build when
@@ -748,7 +747,7 @@ pub fn fab_detailed(
     text: &str,
     loader: &Loader,
     out: &Path,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     libraries: &Libraries,
     kicad: Option<&dyn KicadCli>,
     options: &FabOptions,
@@ -760,7 +759,7 @@ pub fn fab_detailed(
     };
     let mut made = Vec::new();
     let outcome =
-        outcome_with(name, text, loader, catalogs, Some(libraries)).map_err(|problems| {
+        outcome_with(name, text, loader, policy, Some(libraries)).map_err(|problems| {
             FabFailure {
                 text: render_problems(&problems),
                 problems,
@@ -783,7 +782,7 @@ pub fn fab_detailed(
     // the file's (issue #1707).
     let mut refusals: Vec<Refusals> = Vec::new();
     if let Some(using) = &options.lock {
-        match netsmith_pipeline::pick_lock::settle_built(using, catalogs.pick_lock(), &outcome) {
+        match netsmith_pipeline::pick_lock::settle_built(using, &outcome) {
             Ok(settled) => {
                 if let Some(file) = settled.wrote {
                     say(format!("wrote {}", file.display()));
@@ -801,8 +800,8 @@ pub fn fab_detailed(
             Err(e) => return Err(format!("{e}\n").into()),
         }
     }
-    let mut pin_state = PinState::new(&outcome.pins);
-    let (mut built_boards, panels, systems) = (outcome.boards, outcome.panels, outcome.systems);
+    let mut pin_state = PinState::new(&outcome.old.pins);
+    let (mut built_boards, panels, systems) = (outcome.boards, outcome.panels, outcome.old.systems);
     // The STEP models parts are drawn from and the case models, found on disk (ADR 0108,
     // ADR 0109).
     if let Some(places) = &options.models {
@@ -921,7 +920,7 @@ pub fn fab_detailed(
             crate::reuse::key(&crate::reuse::Inputs {
                 built,
                 libraries,
-                catalogs,
+                policy,
                 options,
                 layout: layout.as_ref().map(|l| &l.0),
                 pin_map: format!(
@@ -965,7 +964,7 @@ pub fn fab_detailed(
             libraries,
             kicad,
             options,
-            catalogs,
+            policy,
             &say,
         ) {
             Ok(run) => run,
@@ -1005,7 +1004,7 @@ pub fn fab_detailed(
             out,
             libraries,
             options,
-            catalogs.strict_guidelines(),
+            policy.strict_guidelines(),
             &say,
         ) {
             if !options.all_refusals {
@@ -1041,7 +1040,7 @@ pub fn fab_detailed(
             libraries,
             kicad,
             options,
-            catalogs,
+            policy,
             &say,
         )
         .and_then(|run| {
@@ -1457,7 +1456,7 @@ fn fab_board(
     libraries: &Libraries,
     kicad: Option<&dyn KicadCli>,
     options: &FabOptions,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     say: &dyn Fn(String),
     stuck: &mut Option<Stuck>,
     pin_notes: &[String],
@@ -1465,7 +1464,7 @@ fn fab_board(
 ) -> Result<BoardRun, FabFailure> {
     let mut tally = Tally::default();
     let result = fab_board_tallied(
-        built, out, layout, libraries, kicad, options, catalogs, say, stuck, pin_notes, pin_map_of,
+        built, out, layout, libraries, kicad, options, policy, say, stuck, pin_notes, pin_map_of,
         &mut tally,
     );
     if !options.all_refusals {
@@ -1522,7 +1521,7 @@ fn fab_board_tallied(
     libraries: &Libraries,
     kicad: Option<&dyn KicadCli>,
     options: &FabOptions,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     say: &dyn Fn(String),
     stuck: &mut Option<Stuck>,
     pin_notes: &[String],
@@ -1558,35 +1557,20 @@ fn fab_board_tallied(
         // collides in C is an error here, before anything is placed.
         let pin_map = pin_map_of.render(built)?;
 
-        // A generic part (ADR 0047) becomes the row that stands for it now; one that no row
-        // stands for cannot be ordered, and is refused by name with the nearest rows.
+        // The language's road resolves every part to its row before the design (page 08), so
+        // the sourcing is the board's as it was built.
         let label = built.label();
-        let (sourcing, unresolved) = timings::stage("fab.resolve", &label, || {
-            resolve_generics(&built.sourcing, catalogs)
-        });
-        let unresolved: Vec<String> = unresolved
-            .iter()
-            .filter(|u| {
-                built
-                    .sourcing
-                    .iter()
-                    .any(|s| s.refdes == u.refdes && s.needs_part_number())
-            })
-            .map(|u| fail(u.line(&built.rechecks, catalogs)))
-            .collect();
+        let sourcing = built.sourcing.clone();
         // Every part to assemble needs a supplier part number. All that lack one are named
         // together, now and not after the routing, with what to write to say that the board
         // house is not to assemble them.
         let unnumbered = crate::no_supplier::find(built, &sourcing);
-        if !unnumbered.is_empty() || !unresolved.is_empty() {
-            let mut errors = unresolved.concat();
-            if !unnumbered.is_empty() {
-                errors.push_str(&fail(crate::no_supplier::message(
-                    &built.board,
-                    &unnumbered,
-                    catalogs.channels(),
-                )));
-            }
+        if !unnumbered.is_empty() {
+            let errors = fail(crate::no_supplier::message(
+                &built.board,
+                &unnumbered,
+                policy.channels(),
+            ));
             refuse(tally, options, &label, "part", errors)?;
         }
 
@@ -1613,8 +1597,8 @@ fn fab_board_tallied(
                 built,
                 layout.as_ref(),
                 libraries,
-                catalogs.constraints_warn(),
-                catalogs.strict_guidelines(),
+                policy.constraints_warn(),
+                policy.strict_guidelines(),
             )
         });
         for warning in &precheck.warnings {
@@ -1674,7 +1658,7 @@ fn fab_board_tallied(
                     &built.design,
                     layout.as_ref(),
                     libraries,
-                    catalogs.constraints_warn(),
+                    policy.constraints_warn(),
                     crate::layout::Seeding {
                         seeds: options.place_seeds,
                         budget: options.place_budget,
@@ -1764,7 +1748,7 @@ fn fab_board_tallied(
         // `--for-review` goes on: the check after routing finds them, and they are waived there.
         if layout.is_none()
             && let Some(report) = unmet.filter(|r| !r.unmet.is_empty())
-            && !catalogs.constraints_warn()
+            && !policy.constraints_warn()
             && !options.for_review
         {
             return Err(FabFailure {
@@ -1794,7 +1778,7 @@ fn fab_board_tallied(
         // A part nearer a part with a `soft margin` than the margin asks (issue 1310): the placer
         // kept it out where it could. A warning, and an error when the run is strict.
         let broken = board.soft_margins_broken();
-        if catalogs.strict_guidelines() && !broken.is_empty() {
+        if policy.strict_guidelines() && !broken.is_empty() {
             refuse(
                 tally,
                 options,
@@ -1817,7 +1801,7 @@ fn fab_board_tallied(
         // on where parts go, which stops `fab` as one the check after routing finds does, unless
         // constraints are only warnings for this run; `--for-review` lists it under FOR REVIEW.
         let apart = board.kept_apart_broken();
-        if !apart.is_empty() && !catalogs.constraints_warn() && !options.for_review {
+        if !apart.is_empty() && !policy.constraints_warn() && !options.for_review {
             return Err(FabFailure {
                 text: apart.iter().map(|b| fail(b.to_string())).collect(),
                 requirements: apart.iter().map(netsmith_pcb::ApartBroken::miss).collect(),
@@ -2237,7 +2221,7 @@ fn fab_board_tallied(
                 .into_iter()
                 .map(|m| format!("{}: {IMPEDANCE_RULE} guideline: {m}", built.label())),
         );
-        if catalogs.strict_guidelines() && !drops.is_empty() {
+        if policy.strict_guidelines() && !drops.is_empty() {
             refuse(
                 tally,
                 options,
@@ -2471,7 +2455,7 @@ fn fab_board_tallied(
             pictures: pictures.iter().map(|(file, _)| file.clone()).collect(),
             drc: netsmith_geom::DrcExtras {
                 // A guideline of the check that a strict run makes an error (issue #1509).
-                strict_guidelines: catalogs.strict_guidelines(),
+                strict_guidelines: policy.strict_guidelines(),
                 ..drc_extras(&board)
             },
             trim: board.placed().trims().iter().map(Trim::note).collect(),
@@ -2490,7 +2474,7 @@ fn fab_board_tallied(
             // the package, or a warning with `constraints = "warn"`.
             constraints: netsmith_pipeline::constraints::of_design(
                 &built.design,
-                catalogs.constraints_warn(),
+                policy.constraints_warn(),
             ),
             // The board's diff pairs with their skew limits: a pair over its limit is a
             // `pair_skew` finding, as `board drc` has it (issue #1597).
@@ -3148,7 +3132,7 @@ fn fab_board_pinned(
     libraries: &Libraries,
     kicad: Option<&dyn KicadCli>,
     options: &FabOptions,
-    catalogs: &Catalogs,
+    policy: &BuildPolicy,
     say: &dyn Fn(String),
 ) -> Result<BoardRun, FabFailure> {
     let mut first_stuck = None;
@@ -3160,7 +3144,7 @@ fn fab_board_pinned(
         libraries,
         kicad,
         options,
-        catalogs,
+        policy,
         say,
         &mut first_stuck,
         &[],
@@ -3226,11 +3210,6 @@ fn fab_board_pinned(
     }
 
     // `--pins auto`: rounds of search, place and route.
-    let pin_file_name = pass
-        .loader
-        .pin_file(pass.name)
-        .map(|(file, _)| file.to_string())
-        .unwrap_or_else(|| crate::pins::file_name(pass.name));
     // How many connections the files on disk leave: the first pass's, then each later pass's.
     let mut on_disk_left = Some(first_stuck.left);
     let mut best_stuck = first_stuck;
@@ -3256,13 +3235,14 @@ fn fab_board_pinned(
             proposal.after
         ));
         let map = proposal.applied_to(&best_map, &board);
-        let mut loader = pass.loader.clone();
-        loader.attach_pins(pass.name, &pin_file_name, &map.to_text());
+        // The language's road reads no pin file (the pins are in the lock, page 13), and its
+        // outcome has no pin spaces, so no round is reached on it: the rounds go with the old
+        // road, whose pin file this was (ADR 0101).
         let Ok(again) = netsmith_pipeline::outcome_with(
             pass.name,
             pass.text,
-            &loader,
-            catalogs,
+            pass.loader,
+            policy,
             Some(libraries),
         ) else {
             say(format!(
@@ -3271,7 +3251,13 @@ fn fab_board_pinned(
             best_is_last = true;
             break;
         };
-        let spaces_again = again.pins.spaces.get(&board).cloned().unwrap_or_default();
+        let spaces_again = again
+            .old
+            .pins
+            .spaces
+            .get(&board)
+            .cloned()
+            .unwrap_or_default();
         let Some(next) = again.boards.into_iter().find(|b| b.label() == label) else {
             break;
         };
@@ -3285,7 +3271,7 @@ fn fab_board_pinned(
             libraries,
             kicad,
             options,
-            catalogs,
+            policy,
             say,
             &mut stuck,
             &notes,
@@ -3342,7 +3328,7 @@ fn fab_board_pinned(
             libraries,
             kicad,
             options,
-            catalogs,
+            policy,
             say,
             &mut again,
             &notes,
@@ -5098,8 +5084,8 @@ mod tests {
         netsmith_pipeline::build_with(
             "t.nsm",
             &source,
-            &netsmith_check::Loader::std(),
-            &netsmith_solve::Catalogs::jlcpcb(),
+            &netsmith_pipeline::Loader::new(),
+            &netsmith_pipeline::BuildPolicy::new(),
             &netsmith_pipeline::Libraries::sample(),
         )
         .unwrap_or_else(|e| panic!("{e}"))
