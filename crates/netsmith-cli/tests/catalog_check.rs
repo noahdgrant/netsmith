@@ -21,8 +21,8 @@ const SOURCE: &str = r#"part Ldo2 {
         .b passive "B" "2"
         .c passive "C" "3"
     }
-    .package: Package
-    catalog ldo2 { .package }
+    // The rows are in the project's catalog file `ldo2.csv` (page 08).
+    order (.mpn, .package) from "ldo2"
 }
 
 board Demo {

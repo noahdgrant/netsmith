@@ -252,6 +252,12 @@ pub fn run(channels: usize, editor: bool) -> Times {
         |b| format!("schematic {} kB", b[0].schematic.len() / 1000),
     );
     let built = &built[0];
+    // The parts are mapped as the build's export maps them (`reset::add_packages`).
+    let libraries = Libraries {
+        mapping: netsmith_pipeline::reset::add_packages(&libraries.mapping, [&built.design])
+            .unwrap(),
+        ..libraries
+    };
 
     let board = t.time(
         "board in rows (no placer)",

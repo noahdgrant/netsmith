@@ -85,6 +85,11 @@ pub struct Solution {
     pub draws: Vec<f64>,
     /// Each implicit element on, aligned with `Island::implicit`.
     pub states: Vec<bool>,
+    /// Whether each implicit element's state agrees with the solution, aligned with
+    /// `Island::implicit`: a conducting diode carries no less than zero, a blocking one has no
+    /// more than its drop across it, and a MOS switch's gate drive is on its state's side of
+    /// the threshold (either, when nothing sets its gate).
+    pub agrees: Vec<bool>,
     /// The matrix was singular, and GMIN was added.
     pub gmin: bool,
     /// A regulator whose input fell to nothing, and the input voltage it fell to.
@@ -757,7 +762,7 @@ fn attempt(
         .collect();
     // The states: what each implicit element's solution says of it.
     let joined = joined(netlist, island, &branches, &conductances);
-    let mut consistent = true;
+    let mut agrees = Vec::with_capacity(isl.implicit.len());
     for (j, &e) in isl.implicit.iter().enumerate() {
         let i = isl.elements.iter().position(|&x| x == e).unwrap_or(0);
         let state = states.get(j).copied().unwrap_or(false);
@@ -793,8 +798,9 @@ fn attempt(
             }
             _ => true,
         };
-        consistent &= ok;
+        agrees.push(ok);
     }
+    let mut consistent = agrees.iter().all(|&ok| ok);
     if let Some(g) = ground {
         let res = leaving.get(&g).copied().unwrap_or(0.0);
         let scale = leaving.values().fold(0.0f64, |m, c| m.max(c.abs()));
@@ -810,6 +816,7 @@ fn attempt(
             driven,
             draws,
             states: states.to_vec(),
+            agrees,
             gmin,
             collapse,
         },

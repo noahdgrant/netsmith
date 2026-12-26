@@ -134,6 +134,23 @@ pub fn run(args: Args) -> ExitCode {
         found.extend(names);
         let Some(picked) = picked else { continue };
         let inputs = Inputs::of(&source.path, target.project.as_ref());
+        // The parts the mapping has no row for are drawn from the package table, as `fab`
+        // draws them, so the two drawings are the same.
+        let mapping = match netsmith_pipeline::reset::add_packages(
+            &libraries.mapping,
+            outcome.boards.iter().map(|b| &b.design),
+        ) {
+            Ok(mapping) => mapping,
+            Err(e) => {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
+            }
+        };
+        let libraries = netsmith_pipeline::Libraries {
+            mapping,
+            symbols: libraries.symbols.clone(),
+            footprints: libraries.footprints.clone(),
+        };
         return write(&args, &picked, &libraries, &inputs);
     }
     match args.board.as_deref() {

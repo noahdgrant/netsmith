@@ -13,8 +13,8 @@
 //! - **The pours of the process** (`.top.net`, `.bottom.net`, `.inner1.net`, `.inner2.net`)
 //!   wait for the areas (P9 4.8, std-next/GAPS.md, step 10): the port states the process's
 //!   build-up only, and a process of four layers has no layout on the reset road yet.
-//! - **The programming pads' package** is std-next's `TC2030-NL`, which `ProgrammingPads6`
-//!   fixes; the example narrowed today's `TC2030-NL-connect`.
+//! - **The programming pads** are the port's `Tc2030Connect` (`src/tc2030_connect.nsm`): std's
+//!   `ProgrammingPads6` fixes its package to `TC2030-NL`; the example's is `TC2030-NL-connect`.
 //! - **The converter's power ground and the receptacle's ground** are joined to the board's:
 //!   the example's are on nets that `Rail`'s default names `GND`, which today's language made
 //!   one net, and two nets of one name are an error (05 4.5).
@@ -38,7 +38,6 @@
 //! board states no request that the pin optimizer (ADR 0101) could move.
 
 import std::mfg::jlcpcb::FourLayer
-import std::parts::connector::ProgrammingPads6
 import std::parts::diode::Tvs
 import std::parts::mechanical::TestPoint
 import std::parts::passive::{Capacitor, Color, FerriteBead, Fuse, Inductor, Led, Resistor}
@@ -50,6 +49,7 @@ import src::gt_usb_7004::GtUsb7004
 import src::lp2985::Lp2985
 import src::pcie_x1_edge_fingers::PcieX1EdgeFingers
 import src::stm32g071c8::Stm32G071C8
+import src::tc2030_connect::Tc2030Connect
 import src::tcpp02_m18::Tcpp02M18
 import src::tlv7022::Tlv7022
 import src::tps55288::Tps55288
@@ -109,7 +109,7 @@ board PowerManifoldCharger {
     /// J4: USB_C_Receptacle_USB2.0_14P
     .usb: GtUsb7004
     /// J2: TC2030
-    .swd: ProgrammingPads6
+    .swd: Tc2030Connect
     /// J1: TX
     .tp_tx: TestPoint
     /// J5: GND

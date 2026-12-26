@@ -52,7 +52,24 @@ pub(crate) fn parse(file: &Path, text: &str) -> Result<SourceLock, String> {
     if is_old(text) {
         return Err(old_format(file));
     }
-    netsmith_resolve::read_lock(text).map_err(|e| format!("{}: {e}", file.display()))
+    let lock = netsmith_resolve::read_lock(text).map_err(|e| format!("{}: {e}", file.display()))?;
+    // A designator is capital letters and a number from 1 (13 4.6), as the old lock's were.
+    for (unit, board) in &lock.boards {
+        for (path, designator) in &board.designators {
+            let digits = designator.trim_start_matches(|c: char| c.is_ascii_uppercase());
+            let fine = digits.len() < designator.len()
+                && !digits.is_empty()
+                && !digits.starts_with('0')
+                && digits.chars().all(|c| c.is_ascii_digit());
+            if !fine {
+                return Err(format!(
+                    "{}: [{unit}.designators] `{path}` is \"{designator}\", which is not a designator: capital letters and a number from 1, such as \"R1\" or \"TP12\"",
+                    file.display()
+                ));
+            }
+        }
+    }
+    Ok(lock)
 }
 
 /// The new lock of an old one (B2): each part's `mpn`, manufacturer and `held` reason, keyed by
@@ -193,12 +210,78 @@ pub fn refresh(
             lines.extend(fold_pins(pins, &learned, &mut given));
         }
     }
+    // The picks kept (held on purpose, or not named for a new pick) are held to their rows: a
+    // row that no longer passes stops the refresh and says how to move it, as `lock --help`
+    // says, instead of the build picking another (#1908).
+    let kept = !converted && given.boards.values().any(|b| !b.picks.is_empty());
+    if kept {
+        let held = given
+            .boards
+            .values()
+            .any(|b| b.picks.values().any(|p| p.held.is_some()));
+        let strict = super::outcome_locked(
+            source.name,
+            source.text,
+            source.loader,
+            source.catalogs,
+            &Settings {
+                locked: true,
+                ..settings.clone()
+            },
+            Some(&given),
+            libraries,
+            &|_| {},
+        );
+        if let Err(problems) = strict {
+            let how = if held {
+                "the parts held on purpose (`held` in the lock) and the parts not named for a new pick are held to the rows of {}, which no longer pass: name the part with `--update --part` to take a new pick, or remove its `held` line"
+            } else {
+                "the parts not named for a new pick are held to the rows of {}, which no longer pass: name them to take a new pick"
+            };
+            return Err(format!(
+                "{}{}\n",
+                render_problems(&problems),
+                how.replace("{}", &file.display().to_string())
+            ));
+        }
+    }
     let outcome = build(&given, libraries)?;
-    let reported = moved_picks(&outcome);
+    let mut reported = moved_picks(&outcome);
+    let present = present_parts(&outcome);
     let mut now = outcome.reset_lock.unwrap_or_default();
+    // The build keeps the designator of a part that is gone, so that no new part takes its
+    // number; a refresh drops it (13 4.6), and the lock is the one a fresh build writes.
+    for (unit, board) in &mut now.boards {
+        if let Some((paths, designators)) = present.get(unit) {
+            board
+                .designators
+                .retain(|key, d| paths.contains(key) || designators.contains(d));
+        }
+    }
     // A source with no part to pick needs no lock.
     if now.boards.values().all(|b| b.picks.is_empty()) {
         now = SourceLock::default();
+    }
+
+    // A pick of the file that the build moved is said in the resolve's words, as `build` says
+    // it: the file's lock is built with, and its `13-lock-moved` notes are what no longer
+    // passes (#1908).
+    if !converted && let Some(before) = &before {
+        let moved = now.boards.iter().any(|(unit, board)| {
+            before.boards.get(unit).is_some_and(|was| {
+                was.picks
+                    .iter()
+                    .any(|(key, pick)| board.picks.get(key).is_some_and(|p| p.mpn != pick.mpn))
+            })
+        });
+        if moved && let Ok(with_file) = build(before, None) {
+            for line in moved_picks(&with_file).lines() {
+                if !reported.contains(line) {
+                    reported.push_str(line);
+                    reported.push('\n');
+                }
+            }
+        }
     }
 
     let mut held = Vec::new();
@@ -272,6 +355,24 @@ pub fn refresh(
         reset: Some(now),
         folded: pin_file.is_some().then_some(pin_path),
     })
+}
+
+/// The parts each unit of `outcome` has, by unit: their paths in the unit and their
+/// designators.
+fn present_parts(outcome: &Outcome) -> BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> {
+    let mut present: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
+    for built in &outcome.boards {
+        let Trace::Reset(trace) = &built.trace else {
+            continue;
+        };
+        let unit = built.system.clone().unwrap_or_else(|| built.board.clone());
+        let (paths, designators) = present.entry(unit).or_default();
+        for &origin in &trace.origins {
+            paths.insert(trace.resolved.elaborated.board.inst(origin).path.0.clone());
+        }
+        designators.extend(built.design.parts.iter().map(|p| p.refdes.clone()));
+    }
+    present
 }
 
 /// Folds the entries of a pin file into `given`'s pins: each on the line of the request's path
@@ -372,7 +473,14 @@ pub fn differences(before: &SourceLock, now: &SourceLock) -> Vec<String> {
                 _ => false,
             };
             if !same {
-                lines.push(line(unit, "pick", &key, a, b));
+                let mut said = line(unit, "pick", &key, a, b);
+                // A held pick that takes a new one says what held it (`--part`).
+                if let (Some(x), Some(y)) = (was.picks.get(&key), is.picks.get(&key))
+                    && let (Some(why), None) = (&x.held, &y.held)
+                {
+                    said.push_str(&format!(" (no longer held: {why})"));
+                }
+                lines.push(said);
             }
         }
         for (section, x, y) in [

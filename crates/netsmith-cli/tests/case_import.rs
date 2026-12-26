@@ -30,7 +30,7 @@ fn case_import_prints_the_source_to_stdout() {
         text.contains("by `netsmith import case model`.")
             && text.contains("polygon (60mm, 38mm)")
             && text.contains(".cutout2: Cutout {")
-            && text.contains(".hole2: MountingHole { .diameter &= 3.2mm }"),
+            && text.contains(".hole2: MountingHole { .package &= \"3.2mm drill\" }"),
         "{text}"
     );
     assert!(out.stderr.is_empty(), "{out:?}");

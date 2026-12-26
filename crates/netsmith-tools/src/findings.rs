@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use netsmith_core::Cause;
 use serde::Serialize;
 
-use netsmith_pipeline::{Built, Problem, Stage};
+use netsmith_pipeline::{Built, Problem, Stage, Trace};
 
 /// How a command prints the notes of a board.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -415,10 +415,10 @@ pub fn warnings(built: &Built) -> Vec<Finding> {
         .guidelines
         .iter()
         .map(|g| Finding {
-            path: g
-                .at
-                .zip(built.trace.old())
-                .map(|(at, trace)| trace.model.path_of(at)),
+            path: match &built.trace {
+                Trace::Old(trace) => g.at.map(|at| trace.model.path_of(at)),
+                Trace::Reset(trace) => reset_path(trace, &g.message),
+            },
             ..Finding::plain(
                 Severity::Warning,
                 stage_code(Stage::Guideline),
@@ -427,6 +427,24 @@ pub fn warnings(built: &Built) -> Vec<Finding> {
             .on(&label)
         })
         .collect()
+}
+
+/// The path from the board of the instance the new road's warning `message` judged: the judge's
+/// finding of that message (a guideline of the new road is one, `reset::guidelines`).
+fn reset_path(trace: &netsmith_pipeline::ResetTrace, message: &str) -> Option<String> {
+    let finding = trace
+        .resolved
+        .judged
+        .findings
+        .iter()
+        .find(|f| f.message == message)?;
+    let root = &trace.resolved.elaborated.board.inst(trace.root).path.0;
+    let path = &finding.inst.0;
+    let path = match root.is_empty() {
+        true => path.as_str(),
+        false => path.strip_prefix(root.as_str())?.strip_prefix('.')?,
+    };
+    Some(path.to_string()).filter(|p| !p.is_empty())
 }
 
 /// The notes of a board that built, each with its cause: the solver's and the design stage's,

@@ -5,54 +5,38 @@
 use netsmith_testkit::TempDir;
 use std::{fs, path::Path, process::Command};
 
-/// A 2 A supply and load on a `5V` / `GND` pair, with the rail drawn `width` wide.
-fn board(width: &str) -> String {
-    format!(
-        "import std::mfg::jlcpcb::TwoLayer
+/// A 2 A load on a `5V` / `GND` pair supplied from outside through a header: the load is a
+/// second header whose pins draw it (a board's rail is where current enters it, 12 4.2). No
+/// width is stated: a rail's own least track width (`Rail.min_track`) is shipped without in
+/// 0.13.0 (#1911), and its tests of the IPC-2221 guideline with it.
+const BOARD: &str = "import std::mfg::jlcpcb::TwoLayer
 import std::parts::connector::Header1x2
 import std::sources::Rail
 
-board Heater {{
-    .process: TwoLayer {{
+board Heater {
+    .process: TwoLayer {
         .stackup.thickness &= 1.6mm
-    }}
-    .load: Rail {{
+    }
+    .source: Rail {
         .pos.net &= \"5V\"
         .neg.net &= \"GND\"
-        .current &= 0A..2A
-        .min_track &= {width}..
-    }}
-    .source: Rail {{
-        .pos.net &= \"5V\"
-        .neg.net &= \"GND\"
-        .current &= -2A..0A
-    }}
+        .voltage &= 5V
+    }
     .supply: Header1x2
     .out: Header1x2
     .supply.p1 ~ .source.pos
     .supply.p2 ~ .source.neg
-    .out.p1 ~ .load.pos
-    .out.p2 ~ .load.neg
-}}
-"
-    )
+    .out.p1 ~ .source.pos
+    .out.p2 ~ .source.neg
+    .out.p1.current &= 0A..2A
+    .out.p2.current &= -2A..0A
 }
+";
 
 fn dir(name: &str) -> TempDir {
     let dir = TempDir::new(&format!("guidelines-test-{name}"));
     fs::create_dir_all(dir.join("src")).unwrap();
     dir
-}
-
-fn project(name: &str, manifest_line: &str, width: &str) -> TempDir {
-    let root = dir(name);
-    fs::write(
-        root.join("netsmith.toml"),
-        format!("[project]\nname = \"heater\"\n{manifest_line}\n"),
-    )
-    .unwrap();
-    fs::write(root.join("src/main.nsm"), board(width)).unwrap();
-    root
 }
 
 fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
@@ -69,76 +53,9 @@ fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
-#[test]
-fn the_command_line_warns_by_default_and_refuses_with_strict_or_the_manifest_key() {
-    let root = project("cli", "", "0.2mm");
-    let run = netsmith(&root, &["board", "build"]);
-    let said = String::from_utf8_lossy(&run.stderr);
-    assert!(run.status.success(), "{said}");
-    assert!(
-        said.contains("warning: Heater: IPC-2221 guideline: net `5V` carries up to 2 A"),
-        "{said}"
-    );
-
-    // `--strict` is for one run: the next run without it warns again.
-    let run = netsmith(&root, &["board", "build", "--strict"]);
-    let said = String::from_utf8_lossy(&run.stderr);
-    assert!(!run.status.success(), "{said}");
-    assert!(
-        said.contains("error: Heater: IPC-2221 guideline: net `5V`"),
-        "{said}"
-    );
-    assert!(netsmith(&root, &["board", "build"]).status.success());
-
-    let root = project("cli-error", "guidelines = \"error\"", "0.2mm");
-    let run = netsmith(&root, &["board", "build"]);
-    assert!(!run.status.success());
-    assert!(String::from_utf8_lossy(&run.stderr).contains("IPC-2221 guideline"));
-
-    // A board that meets the guideline builds under either.
-    let root = project("cli-ok", "guidelines = \"error\"", "1mm");
-    let run = netsmith(&root, &["board", "build"]);
-    assert!(
-        run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
-    );
-    assert!(!String::from_utf8_lossy(&run.stderr).contains("guideline"));
-}
-
-#[test]
-fn fab_puts_the_finding_in_the_notes_for_the_person_ordering() {
-    let root = project("fab", "", "0.2mm");
-    let run = netsmith(&root, &["board", "fab", "--allow-drc-violations"]);
-    let said = String::from_utf8_lossy(&run.stderr);
-    assert!(
-        run.status.success(),
-        "{said}\n{}",
-        String::from_utf8_lossy(&run.stdout)
-    );
-    let notes = fs::read_to_string(root.join("fab/Heater/fab-notes.txt")).unwrap();
-    assert!(
-        notes.contains("warning: Heater: IPC-2221 guideline: net `5V` carries up to 2 A"),
-        "{notes}"
-    );
-    // With `--strict` nothing is made.
-    let run = netsmith(
-        &root,
-        &[
-            "board", "fab",
-            "--allow-drc-violations",
-            "--strict",
-            "--out",
-            "strict",
-        ],
-    );
-    assert!(!run.status.success());
-    assert!(!root.join("strict").exists());
-}
-
 // ---- the router sizes every net (issue #4, ADR 0036 amendment) -----------------------
 
-/// The heater with no `.min_track` anywhere, so that the width is the router's to work out.
+/// The heater, whose width is the router's to work out.
 fn unstated_project(name: &str, manifest_line: &str) -> TempDir {
     let root = dir(name);
     fs::write(
@@ -146,9 +63,7 @@ fn unstated_project(name: &str, manifest_line: &str) -> TempDir {
         format!("[project]\nname = \"heater\"\n{manifest_line}\n"),
     )
     .unwrap();
-    let src = board("0.2mm").replace("        .min_track &= 0.2mm..\n", "");
-    assert!(!src.contains("min_track"));
-    fs::write(root.join("src/main.nsm"), src).unwrap();
+    fs::write(root.join("src/main.nsm"), BOARD).unwrap();
     root
 }
 

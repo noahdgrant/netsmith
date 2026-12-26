@@ -21,6 +21,17 @@ fn read(path: &str) -> String {
     fs::read_to_string(project().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
+/// The value a part's label names: its first word (a capacitor's label names its rating after
+/// it, `10uF 10V`). The new road prints a capacitor's centre as a range of one value
+/// (`1uF..1uF 25V`, #1927): such a range is its one value.
+fn label_value(label: &str) -> &str {
+    let word = label.split_whitespace().next().unwrap_or_default();
+    match word.split_once("..") {
+        Some((low, high)) if low == high => low,
+        _ => word,
+    }
+}
+
 fn parsed(text: &str) -> toml::Table {
     text.parse::<toml::Table>()
         .unwrap_or_else(|e| panic!("the table is not TOML: {e}"))
@@ -269,12 +280,29 @@ mod board {
             netsmith_pcb::Layout::parse("version = 1\n[PowerManifoldCharger]\nseed = 3\n", &file)
                 .unwrap();
         let built = built();
-        // One seed: the test is of seed 3 itself, not of the search (#458).
-        let Ok(netsmith_fabricate::layout::Placing { board, .. }) =
-            netsmith_fabricate::layout::place(&built.design, Some(&(layout, file)), &libraries(), false, 1)
-        else {
-            panic!("seed 3 does not place");
+        // The parts the mapping has no row for are mapped by the package table, as `fab` maps
+        // them (`reset::add_packages`).
+        let libraries = libraries();
+        let libraries = Libraries {
+            mapping: netsmith_pipeline::reset::add_packages(&libraries.mapping, [&built.design])
+                .unwrap_or_else(|e| panic!("{e}")),
+            symbols: libraries.symbols.clone(),
+            footprints: libraries.footprints.clone(),
         };
+        // One seed: the test is of seed 3 itself, not of the search (#458).
+        let netsmith_fabricate::layout::Placing { board, .. } =
+            netsmith_fabricate::layout::place(&built.design, Some(&(layout, file)), &libraries, false, 1)
+                .unwrap_or_else(|e| {
+                    let why = match e {
+                        netsmith_fabricate::layout::PlaceFailure::Board(e) => e.to_string(),
+                        netsmith_fabricate::layout::PlaceFailure::Layout(e)
+                        | netsmith_fabricate::layout::PlaceFailure::Hung(e) => e,
+                        netsmith_fabricate::layout::PlaceFailure::Unplaced { error, .. } => {
+                            error.to_string()
+                        }
+                    };
+                    panic!("seed 3 does not place: {why}")
+                });
         let problems: Vec<String> = board
             .check_placement()
             .iter()
@@ -366,7 +394,8 @@ mod board {
                 "1R" => "1".to_string(),
                 other => other.to_string(),
             };
-            if normalize_value(&part.value, true) != normalize_value(&value, true) {
+            let ours = crate::power_manifold::label_value(&part.value);
+            if normalize_value(ours, true) != normalize_value(&value, true) {
                 wrong.push(format!(
                     "{name}: value {} against {}",
                     part.value, theirs.value
@@ -537,10 +566,9 @@ mod board {
     /// checks"). The microcontroller's and the comparator's supply windows are checked against
     /// the 3.3 V rail and the protector's against the 5 V rail; the port switch's gate drive is
     /// the protector's (#473) and its trip current is checked against the MOSFETs and the
-    /// shunt. The converter is a switching regulator at DC, but nothing on the board sources
-    /// the slot's 24 V and Q1's drain on its input is not modelled, so its input window is
-    /// still listed as not evaluated, as are the switching MOSFETs Q1 and Q2. This pins the
-    /// listed ones: when a part states what is missing, this fails and the README is to be
+    /// shunt. The converter is a switching regulator at DC, but Q1's drain on its input is not
+    /// modelled, so the currents of its input net and the switching MOSFETs' drain-source
+    /// voltage are listed as not evaluated. This pins the listed ones: when a part states what is missing, this fails and the README is to be
     /// rewritten.
     #[test]
     fn the_power_path_is_checked_as_far_as_the_parts_state_and_the_rest_is_listed() {
@@ -560,22 +588,27 @@ mod board {
             "{:?}",
             built.notes
         );
-        // Not evaluated: the converter's input window and the switching MOSFETs.
-        assert!(listed("not evaluated: converter.vin.voltage >= 2.7V"));
+        // Not evaluated: the switching MOSFETs, whose drain the analysis does not reach, and
+        // the currents of the converter's input net. The new road lists a relation it could not
+        // evaluate with the pick that reads it; the converter's input window
+        // (`.vin.voltage >= 2.7V` of `src/tps55288.nsm`), which reads no column of its row, is
+        // not listed at all (the old road's `not evaluated: converter.vin.voltage >= 2.7V`), #1930.
         assert!(listed(
-            "not evaluated: q_high.gate_source_voltage >= q_high.gate_threshold"
+            "`.q_high.drain_source_voltage <= .q_high.max_drain_source_voltage` is not evaluated"
         ));
         assert!(listed(
-            "the balance on net `EMI_VIN` is incomplete: `q_high.drain` is not modelled"
+            "`.converter.vin.pos`, `.input_inductor.b`, `.q_high.drain` is not evaluated, so the \
+             tracks of net `EMI_VIN` are the process's least"
         ));
+        // 54: a board with no environment notes it once (`std/env.nsm`), not each part's
+        // temperature check, which were 22 of the 76 before.
         assert_eq!(
             built
                 .notes
                 .iter()
-                .filter(|n| n.contains("not evaluated: "))
+                .filter(|n| n.contains("was picked while") && n.contains("is not evaluated"))
                 .count(),
-            // 71 since the LDO's `.output_current` (issue #1259), which waits on its load.
-            71,
+            54,
             "{:#?}",
             built.notes
         );

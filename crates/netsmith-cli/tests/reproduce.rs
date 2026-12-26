@@ -781,3 +781,50 @@ fn measured_copper_of_the_three_boards() {
         print!("  {}", made.zones);
     }
 }
+
+/// The nets a routes file keys its copper by: the `[Board.nets.<name>]` tables.
+fn routed_nets(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|l| l.starts_with('[') && !l.starts_with("[["))
+        .filter_map(|l| l.trim_matches(|c| c == '[' || c == ']').split_once(".nets."))
+        .map(|(_, name)| name.trim_matches('"').to_string())
+        .collect()
+}
+
+/// Switch plan 2.1: every net that a port's `reference/agent/*.routes.toml` names is a net of the
+/// design the example builds now (its committed `src/main.design.json`, which CI's `designs` job
+/// holds current), so a rename of a derived net cannot leave the reference's copper behind.
+#[test]
+fn every_net_of_a_ports_reference_routes_is_a_net_of_its_design() {
+    for port in [&RP2350, &ORBIT, &EASYDUINO] {
+        let dir = example(port);
+        let design: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("src/main.design.json")).unwrap())
+                .unwrap();
+        let nets: Vec<&str> = design
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|board| board["nets"].as_array().unwrap())
+            .map(|net| net["name"].as_str().unwrap())
+            .collect();
+        let mut files = 0;
+        for entry in fs::read_dir(dir.join("reference/agent")).unwrap() {
+            let path = entry.unwrap().path();
+            if !path.to_string_lossy().ends_with(".routes.toml") {
+                continue;
+            }
+            files += 1;
+            let routed = routed_nets(&fs::read_to_string(&path).unwrap());
+            assert!(!routed.is_empty(), "{} names no net", path.display());
+            let missing: Vec<&String> =
+                routed.iter().filter(|n| !nets.contains(&n.as_str())).collect();
+            assert!(
+                missing.is_empty(),
+                "{} keys copper by nets the design does not have: {missing:?}",
+                path.display()
+            );
+        }
+        assert!(files > 0, "{} has no routes file", dir.display());
+    }
+}

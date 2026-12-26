@@ -77,9 +77,9 @@ pub const EXAMPLE_ICS: [ExampleIc; 4] = [
     ExampleIc {
         project: "",
         file: "linear_regulator.nsm",
-        kind: "LinearRegulator",
+        kind: "CatalogLdo",
         title: "LinearRegulator",
-        note: "A three-pin regulator, from the pin table of examples/linear_regulator.nsm: power in on the left, power out on the right, ground below. KiCad's AP1117-15 is a three-pin regulator of the same kind.",
+        note: "A three-pin regulator, from the pin table of std's CatalogLdo, the regulator examples/linear_regulator.nsm picks: power in on the left, power out on the right, ground below. KiCad's AP1117-15 is a three-pin regulator of the same kind.",
         kicad: Some("Regulator_Linear:AP1117-15"),
         no_kicad: "",
     },

@@ -1,6 +1,5 @@
 //! `netsmith board build --emit-design <file>` writes the designs of the boards it builds (issue #609),
-//! and nothing when a board fails. On the reset road (switch plan, track H): the sources are the
-//! reset language's, and each run takes the road with `--reset`.
+//! and nothing when a board fails. The sources are the new language's.
 
 use std::{fs, path::Path, process::Command};
 

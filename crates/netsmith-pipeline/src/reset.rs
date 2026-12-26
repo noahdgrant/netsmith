@@ -63,6 +63,9 @@ pub struct Settings {
     /// `--locked` (13 4.6.3): a locked choice that no longer works is an error, and so is a lock
     /// that the build would change or that is not there.
     pub locked: bool,
+    /// A source the project leaves out of the locks (`lock` in netsmith.toml): the lock beside
+    /// it is not read, and is built as if there were none (#1908).
+    pub unlocked: bool,
 }
 
 /// The folder of std in a checkout, loaded as the module root [`STD`].
@@ -107,7 +110,8 @@ pub fn embedded_std() -> &'static SourceSet {
         for &(family, text) in STD_CATALOGS {
             set.catalogs.push(netsmith_semantics::CatalogFile {
                 family: family.to_string(),
-                name: format!("catalogs/{family}.csv"),
+                // std's file, named apart from a project's file of the family (08 4.1).
+                name: format!("{STD_DIR}/catalogs/{family}.csv"),
                 text: text.to_string(),
                 origin: CatalogOrigin::Std,
             });
@@ -125,6 +129,9 @@ pub fn std_set(root: &Path) -> Result<SourceSet, String> {
     let catalogs = dir.join("catalogs");
     set.add_catalogs(&catalogs, CatalogOrigin::Std)
         .map_err(|e| format!("the reset road's std: {}: {e}", catalogs.display()))?;
+    for file in &mut set.catalogs {
+        file.name = format!("{STD_DIR}/catalogs/{}.csv", file.family);
+    }
     Ok(set)
 }
 
@@ -331,11 +338,33 @@ fn add_project(set: &mut SourceSet, root: &Path) -> Result<(), String> {
             set.modules.insert(path, file);
         }
     }
-    for dir in &manifest.catalog_dirs {
-        let dir = root.join(dir);
-        if dir.is_dir() {
-            add_rows(set, &dir)?;
+    // A family has at most one project file (13 4.6): the same stem in two folders is refused,
+    // naming both.
+    let mut families: BTreeMap<String, String> = BTreeMap::new();
+    for name in &manifest.catalog_dirs {
+        let dir = root.join(name);
+        if !dir.is_dir() {
+            continue;
         }
+        let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let mut stems: Vec<String> = entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "csv") && p.is_file())
+            .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+            .collect();
+        stems.sort();
+        let folder = name.trim_end_matches('/');
+        for family in stems {
+            let here = format!("{folder}/{family}.csv");
+            if let Some(first) = families.get(&family) {
+                return Err(format!(
+                    "the {family} family has two project files, {first} and {here}; keep one"
+                ));
+            }
+            families.insert(family, here);
+        }
+        add_rows(set, &dir)?;
     }
     Ok(())
 }
@@ -478,10 +507,19 @@ pub fn settle_lock_file(file: &Path, lock: &SourceLock, locked: bool) -> Result<
         netsmith_resolve::write_lock(&lock)
     };
     let differs = without_footprints(lock) != without_footprints(&before);
+    let parts = differing_parts(&before, lock);
     if locked && differs {
+        // The resolve's `13-lock-moved` is a warning a caller may not print before this error,
+        // so the picks that moved are named here too.
+        let moved = moved_picks(&before, lock);
         return Err(format!(
-            "error: the build would change {}, and --locked keeps it",
-            file.display()
+            "error: the build would change {}, and --locked keeps it{}",
+            file.display(),
+            moved
+                .iter()
+                .chain(&parts)
+                .map(|l| format!("\n  {l}"))
+                .collect::<String>()
         ));
     }
     if locked && !notes.is_empty() {
@@ -492,15 +530,65 @@ pub fn settle_lock_file(file: &Path, lock: &SourceLock, locked: bool) -> Result<
         ));
     }
     if differs {
-        notes.insert(
-            0,
-            format!(
-                "the choices made differ from {}; remove it to record them",
-                file.display()
-            ),
-        );
+        let mut said = vec![format!(
+            "the choices made differ from {}; `netsmith project lock --update` records them",
+            file.display()
+        )];
+        said.extend(parts);
+        notes.splice(0..0, said);
     }
     Ok(Settled { wrote: None, notes })
+}
+
+/// A line for each part whose pick in `before` is another row in `now`.
+fn moved_picks(before: &SourceLock, now: &SourceLock) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (unit, is) in &now.boards {
+        let Some(was) = before.boards.get(unit) else {
+            continue;
+        };
+        for (key, pick) in &is.picks {
+            if let Some(old) = was.picks.get(key)
+                && (old.mpn != pick.mpn || old.manufacturer != pick.manufacturer)
+            {
+                lines.push(format!(
+                    "{unit}: `{key}` is in the lock as `{}`; the build picks `{}`",
+                    old.mpn, pick.mpn
+                ));
+            }
+        }
+    }
+    lines
+}
+
+/// What a build's lock `now` changes of the file's `before`, a line for each part: a part the
+/// lock has no pick for, a part the lock picks that the board no longer has, and a part the
+/// lock has no designator for. A pick that moved is the resolve's own `13-lock-moved`.
+fn differing_parts(before: &SourceLock, now: &SourceLock) -> Vec<String> {
+    let empty = netsmith_resolve::model::BoardLock::default();
+    let mut lines = Vec::new();
+    let units: BTreeSet<&String> = before.boards.keys().chain(now.boards.keys()).collect();
+    for unit in units {
+        let was = before.boards.get(unit).unwrap_or(&empty);
+        let is = now.boards.get(unit).unwrap_or(&empty);
+        for key in is.picks.keys().filter(|k| !was.picks.contains_key(*k)) {
+            lines.push(format!("{unit}: `{key}` is not in the lock"));
+        }
+        for (key, pick) in was.picks.iter().filter(|(k, _)| !is.picks.contains_key(*k)) {
+            lines.push(format!(
+                "{unit}: `{key}` is in the lock as `{}`, and is no longer a part of the board",
+                pick.mpn
+            ));
+        }
+        for (key, designator) in &is.designators {
+            if !was.designators.contains_key(key) && !is.picks.contains_key(key) {
+                lines.push(format!(
+                    "{unit}: `{key}` has no designator in the lock (it is numbered {designator})"
+                ));
+            }
+        }
+    }
+    lines
 }
 
 /// `mapping` with a row for each part of `designs` that it cannot map and either a std generic
@@ -613,7 +701,10 @@ pub fn outcome_at(
     let path = loader
         .path_of(name)
         .map_or_else(|| PathBuf::from(name), Path::to_path_buf);
-    let lock = read_lock_beside(&path).map_err(general)?;
+    let lock = match settings.unlocked {
+        true => None,
+        false => read_lock_beside(&path).map_err(general)?,
+    };
     outcome_locked(
         name,
         text,

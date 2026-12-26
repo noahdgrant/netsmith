@@ -80,6 +80,18 @@ fn placed(sheet: &Sexp) -> Vec<(String, String, String)> {
     out
 }
 
+/// The sample libraries with the board's parts that no row maps drawn from the package table,
+/// as `fab` maps them (`reset::add_packages`).
+fn mapped(b: &netsmith_pipeline::Built) -> Libraries {
+    let libraries = Libraries::sample();
+    Libraries {
+        mapping: netsmith_pipeline::reset::add_packages(&libraries.mapping, [&b.design])
+            .unwrap_or_else(|e| panic!("{e}")),
+        symbols: libraries.symbols,
+        footprints: libraries.footprints,
+    }
+}
+
 #[test]
 fn each_module_of_the_board_is_a_sheet_and_each_part_is_placed_once() {
     let b = built();
@@ -156,7 +168,7 @@ fn each_module_of_the_board_is_a_sheet_and_each_part_is_placed_once() {
 #[test]
 fn each_footprint_names_its_symbol_and_the_sheet_it_is_on() {
     let b = built();
-    let libraries = Libraries::sample();
+    let libraries = mapped(&b);
     let board =
         netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(&b.design, &libraries.mapping, &libraries.footprints)
             .unwrap_or_else(|e| panic!("{e}")));
@@ -238,7 +250,7 @@ fn write(dir: &Path, name: &str, root: &str, sheets: &[(String, String)]) -> std
 #[test]
 fn kicads_netlist_of_the_sheets_is_the_netlist_of_one_sheet() {
     let b = built();
-    let libraries = Libraries::sample();
+    let libraries = mapped(&b);
     let Some(from_sheets) = sheets_are_one_sheet_to_kicad(&b, &libraries) else {
         return;
     };
@@ -257,7 +269,7 @@ fn kicads_netlist_of_the_sheets_is_the_netlist_of_one_sheet() {
 #[test]
 fn the_sheets_read_from_their_files_are_the_netlist_of_one_sheet_and_of_the_design() {
     let b = built();
-    let libraries = Libraries::sample();
+    let libraries = mapped(&b);
     let hierarchy = TempDir::new("module-sheets-read");
     let sheets = write(&hierarchy, &b.design.name, &b.schematic, &b.sheets);
     let from_sheets = Netlist::from_kicad_schematic(&sheets).unwrap_or_else(|e| panic!("{e}"));

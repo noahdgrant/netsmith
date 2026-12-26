@@ -235,8 +235,11 @@ fn design_of(path: &str, board: Option<&str>) -> Result<(Design, Mapping), Strin
     }
 }
 
-/// The netlist of a built design, with the footprints the board would use.
+/// The netlist of a built design, with the footprints the board would use: `mapping`'s, and for
+/// a part it cannot map, the row the build's export adds (`reset::add_packages`: a generic the
+/// part provides, or its package).
 pub fn netlist_of_design(design: &Design, mapping: &Mapping) -> Result<Netlist, String> {
+    let mapping = &netsmith_pipeline::reset::add_packages(mapping, [design])?;
     let mut components = Vec::new();
     // Silkscreen text is not in the circuit.
     for p in design.parts.iter().filter(|p| !p.is_artwork()) {

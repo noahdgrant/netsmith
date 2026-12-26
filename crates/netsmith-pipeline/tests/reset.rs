@@ -601,6 +601,7 @@ fn built_on_its_own(path: &Path, text: &str) -> Result<Outcome, String> {
             settings: &Settings {
                 process: None,
                 locked: false,
+                unlocked: false,
             },
         },
         None,
@@ -787,6 +788,7 @@ fn four_layer() -> Outcome {
             settings: &Settings {
                 process: None,
                 locked: false,
+                unlocked: false,
             },
         },
         None,
@@ -943,6 +945,7 @@ fn four_layer_with(edit: impl Fn(&str) -> String) -> Result<Outcome, String> {
             settings: &Settings {
                 process: None,
                 locked: false,
+                unlocked: false,
             },
         },
         None,

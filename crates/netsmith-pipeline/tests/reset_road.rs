@@ -266,6 +266,7 @@ fn a_board_that_states_no_process_has_none() {
         &Settings {
             process: Some(process.clone()),
             locked: false,
+            unlocked: false,
         },
     )
     .unwrap_or_else(|e| panic!("{e}"));

@@ -18,13 +18,15 @@ board Lamp {
 }
 ";
 
-/// `SOURCE` formatted.
-const FORMATTED: &str = "import std::parts::passive::{Led, Resistor}
-import std::sources::Rail
+/// `SOURCE` formatted. The new language's layout (page 13 4.7) keeps the imports in the order
+/// written and the spaces inside braces on one line as written: one space after `,` and around
+/// `&=` and `+/-`.
+const FORMATTED: &str = "import std::sources::Rail
+import std::parts::passive::{Resistor, Led}
 
 board Lamp {
     .supply: Rail { .voltage &= 3.3V +/- 5%; .pos.net &= \"3V3\" }
-    .r: Resistor { .resistance &= 330ohm +/- 5% }
+    .r: Resistor {.resistance &= 330ohm +/- 5%}
     .led: Led  // the lamp
     .supply.pos ~> .r ~> .led ~> .supply.neg
 }
@@ -117,8 +119,9 @@ fn a_file_that_does_not_parse_is_left_and_named_and_the_others_are_formatted() {
     fs::write(root.join("src/broken.nsm"), broken).unwrap();
     let (code, _, err) = netsmith(&root, &["project", "fmt", "src/broken.nsm", "src/main.nsm"]);
     assert_eq!(code, 2, "{err}");
+    // The new parser reads `/*` as tokens: the place is the `*` it finds where a unit goes.
     assert!(
-        err.contains("src/broken.nsm:2:11: block comments do not exist"),
+        err.contains("src/broken.nsm:2:12: expected a unit, found `*`"),
         "{err}"
     );
     assert_eq!(fs::read_to_string(root.join("src/broken.nsm")).unwrap(), broken);
@@ -149,8 +152,8 @@ fn a_new_project_is_formatted() {
     assert_eq!(code, 0, "{out}{err}");
 }
 
-/// `--reset` (hidden) lays out a file of the reset language in `netsmith_syntax::format`'s
-/// layout (the spec's page 13, 4.7), and a physical file in the old one.
+/// A file of the new language is laid out in `netsmith_syntax::format`'s layout (the spec's page
+/// 13, 4.7), and so is a physical file.
 #[test]
 fn reset_formats_the_new_language_and_leaves_the_physical_file_s_layout() {
     let root = project("fmt-reset");

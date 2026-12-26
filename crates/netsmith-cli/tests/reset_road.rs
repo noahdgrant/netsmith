@@ -1,5 +1,5 @@
-//! `board build --reset` as the real thing (switch plan, item A): the binary builds a project of
-//! the reset language with the std it embeds, records each part's footprint in the new lock and
+//! `board build` (switch plan, item A): the binary builds a project of the new language with
+//! the std it embeds, records each part's footprint in the new lock and
 //! says when one changed (ADR 0145), and says when a file is in the old language.
 
 use std::{fs, path::Path, process::Command};
@@ -7,8 +7,8 @@ use std::{fs, path::Path, process::Command};
 use netsmith_testkit::TempDir;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
-/// Its `panel` is of the old language only.
-const OLD_PANEL: &str = include_str!("../../../examples/led_panel.nsm");
+/// The example as it was before the switch: its `panel` is of the old language only.
+const OLD_PANEL: &str = include_str!("fixtures/old-examples/led_panel.nsm");
 
 /// The board's resistor is drawn with the project's own footprint.
 const KICAD_TOML: &str = "\

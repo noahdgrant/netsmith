@@ -581,172 +581,172 @@
 <circle class="hole" cx="96.02" cy="14.89" r="0.3"/>
 <circle class="hole" cx="96.02" cy="9.11" r="0.3"/>
 <g class="part" data-ref="C1">
-<rect x="33.72" y="6.37" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 34 6.68)"/>
-<rect x="33.72" y="5.41" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 34 5.72)"/>
+<rect x="26.74" y="7.19" width="0.56" height="0.62" rx="0.28" transform="rotate(0 27.02 7.5)"/>
+<rect x="27.7" y="7.19" width="0.56" height="0.62" rx="0.28" transform="rotate(0 27.98 7.5)"/>
 </g>
 <g class="part" data-ref="C2">
-<rect x="33.49" y="2.69" width="0.56" height="0.62" rx="0.28" transform="rotate(0 33.77 3)"/>
-<rect x="34.45" y="2.69" width="0.56" height="0.62" rx="0.28" transform="rotate(0 34.73 3)"/>
+<rect x="24.7" y="8.84" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 24.98 9.15)"/>
+<rect x="23.74" y="8.84" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 24.02 9.15)"/>
 </g>
 <g class="part" data-ref="C3">
-<rect x="11.9" y="19.79" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 12.18 20.1)"/>
-<rect x="10.94" y="19.79" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 11.22 20.1)"/>
+<rect x="29.8" y="19.34" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 30.08 19.65)"/>
+<rect x="28.84" y="19.34" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 29.12 19.65)"/>
 </g>
 <g class="part" data-ref="C4">
-<rect x="90.77" y="13.66" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 91.05 13.97)"/>
-<rect x="90.77" y="14.62" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 91.05 14.93)"/>
+<rect x="91.32" y="18.47" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 91.6 18.78)"/>
+<rect x="91.32" y="17.51" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 91.6 17.82)"/>
 </g>
 <g class="part" data-ref="C5">
-<rect x="94.7" y="21.14" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 94.98 21.45)"/>
-<rect x="93.74" y="21.14" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 94.02 21.45)"/>
+<rect x="87.74" y="18.49" width="0.56" height="0.62" rx="0.28" transform="rotate(0 88.02 18.8)"/>
+<rect x="88.7" y="18.49" width="0.56" height="0.62" rx="0.28" transform="rotate(0 88.98 18.8)"/>
 </g>
 <g class="part" data-ref="C6">
-<rect x="71.54" y="0.69" width="0.56" height="0.62" rx="0.28" transform="rotate(0 71.82 1)"/>
-<rect x="72.5" y="0.69" width="0.56" height="0.62" rx="0.28" transform="rotate(0 72.78 1)"/>
+<rect x="22.35" y="6.04" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 22.63 6.35)"/>
+<rect x="21.39" y="6.04" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 21.67 6.35)"/>
 </g>
 <g class="part" data-ref="C7">
-<rect x="52.85" y="0.84" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 53.13 1.15)"/>
-<rect x="51.89" y="0.84" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 52.17 1.15)"/>
+<rect x="20.4" y="3.19" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 20.68 3.5)"/>
+<rect x="19.44" y="3.19" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 19.72 3.5)"/>
 </g>
 <g class="part" data-ref="C8">
-<rect x="59.99" y="4.64" width="0.56" height="0.62" rx="0.28" transform="rotate(0 60.27 4.95)"/>
-<rect x="60.95" y="4.64" width="0.56" height="0.62" rx="0.28" transform="rotate(0 61.23 4.95)"/>
+<rect x="40.09" y="4.49" width="0.56" height="0.62" rx="0.28" transform="rotate(0 40.37 4.8)"/>
+<rect x="41.05" y="4.49" width="0.56" height="0.62" rx="0.28" transform="rotate(0 41.33 4.8)"/>
 </g>
 <g class="part" data-ref="C9">
-<rect x="41.19" y="7.99" width="0.56" height="0.62" rx="0.28" transform="rotate(0 41.47 8.3)"/>
-<rect x="42.15" y="7.99" width="0.56" height="0.62" rx="0.28" transform="rotate(0 42.43 8.3)"/>
+<rect x="36.82" y="6.07" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 37.1 6.38)"/>
+<rect x="36.82" y="5.11" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 37.1 5.42)"/>
 </g>
 <g class="part" data-ref="C10">
-<rect x="54.35" y="9.7" width="3.5" height="1.6" rx="0.8" transform="rotate(0 56.1 10.5)"/>
-<rect x="59.75" y="9.7" width="3.5" height="1.6" rx="0.8" transform="rotate(0 61.5 10.5)"/>
+<rect x="55.9" y="7.05" width="3.5" height="1.6" rx="0.8" transform="rotate(-90 57.65 7.85)"/>
+<rect x="55.9" y="1.65" width="3.5" height="1.6" rx="0.8" transform="rotate(-90 57.65 2.45)"/>
 </g>
 <g class="part" data-ref="C11">
-<rect x="47.325" y="7.975" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 47.9 8.875)"/>
-<rect x="47.325" y="5.025" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 47.9 5.925)"/>
+<rect x="37.45" y="1.35" width="1.15" height="1.8" rx="0.575" transform="rotate(-180 38.025 2.25)"/>
+<rect x="34.5" y="1.35" width="1.15" height="1.8" rx="0.575" transform="rotate(-180 35.075 2.25)"/>
 </g>
 <g class="part" data-ref="C12">
-<rect x="26.475" y="3.275" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 27.05 4.175)"/>
-<rect x="26.475" y="0.325" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 27.05 1.225)"/>
+<rect x="32.7" y="1.25" width="1.15" height="1.8" rx="0.575" transform="rotate(-180 33.275 2.15)"/>
+<rect x="29.75" y="1.25" width="1.15" height="1.8" rx="0.575" transform="rotate(-180 30.325 2.15)"/>
 </g>
 <g class="part" data-ref="C13">
-<rect x="43.425" y="8.525" width="0.9" height="0.95" rx="0.45" transform="rotate(0 43.875 9)"/>
-<rect x="44.975" y="8.525" width="0.9" height="0.95" rx="0.45" transform="rotate(0 45.425 9)"/>
+<rect x="35.275" y="10.325" width="0.9" height="0.95" rx="0.45" transform="rotate(-180 35.725 10.8)"/>
+<rect x="33.725" y="10.325" width="0.9" height="0.95" rx="0.45" transform="rotate(-180 34.175 10.8)"/>
 </g>
 <g class="part" data-ref="C14">
-<rect x="17.19" y="15.94" width="0.56" height="0.62" rx="0.28" transform="rotate(0 17.47 16.25)"/>
-<rect x="18.15" y="15.94" width="0.56" height="0.62" rx="0.28" transform="rotate(0 18.43 16.25)"/>
+<rect x="22.87" y="19.86" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 23.15 20.17)"/>
+<rect x="22.87" y="20.82" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 23.15 21.13)"/>
 </g>
 <g class="part" data-ref="C15">
-<rect x="10.37" y="21.91" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 10.65 22.22)"/>
-<rect x="10.37" y="22.87" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 10.65 23.18)"/>
+<rect x="26.27" y="20.82" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 26.55 21.13)"/>
+<rect x="26.27" y="19.86" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 26.55 20.17)"/>
 </g>
 <g class="part" data-ref="C16">
-<rect x="16.79" y="5.34" width="0.56" height="0.62" rx="0.28" transform="rotate(0 17.07 5.65)"/>
-<rect x="17.75" y="5.34" width="0.56" height="0.62" rx="0.28" transform="rotate(0 18.03 5.65)"/>
+<rect x="17.02" y="3.07" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 17.3 3.38)"/>
+<rect x="17.02" y="2.11" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 17.3 2.42)"/>
 </g>
 <g class="part" data-ref="C17">
-<rect x="67.84" y="2.34" width="0.56" height="0.62" rx="0.28" transform="rotate(0 68.12 2.65)"/>
-<rect x="68.8" y="2.34" width="0.56" height="0.62" rx="0.28" transform="rotate(0 69.08 2.65)"/>
+<rect x="93.29" y="18.94" width="0.56" height="0.62" rx="0.28" transform="rotate(0 93.57 19.25)"/>
+<rect x="94.25" y="18.94" width="0.56" height="0.62" rx="0.28" transform="rotate(0 94.53 19.25)"/>
 </g>
 <g class="part" data-ref="C18">
-<rect x="75.05" y="16.59" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 75.33 16.9)"/>
-<rect x="74.09" y="16.59" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 74.37 16.9)"/>
+<rect x="57.34" y="12.04" width="0.56" height="0.62" rx="0.28" transform="rotate(0 57.62 12.35)"/>
+<rect x="58.3" y="12.04" width="0.56" height="0.62" rx="0.28" transform="rotate(0 58.58 12.35)"/>
 </g>
 <g class="part" data-ref="C19">
-<rect x="88.07" y="21.36" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 88.35 21.67)"/>
-<rect x="88.07" y="22.32" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 88.35 22.63)"/>
+<rect x="76.24" y="21.04" width="0.56" height="0.62" rx="0.28" transform="rotate(0 76.52 21.35)"/>
+<rect x="77.2" y="21.04" width="0.56" height="0.62" rx="0.28" transform="rotate(0 77.48 21.35)"/>
 </g>
 <g class="part" data-ref="C20">
-<rect x="51.77" y="16.46" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 52.05 16.77)"/>
-<rect x="51.77" y="17.42" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 52.05 17.73)"/>
+<rect x="45.34" y="22.54" width="0.56" height="0.62" rx="0.28" transform="rotate(0 45.62 22.85)"/>
+<rect x="46.3" y="22.54" width="0.56" height="0.62" rx="0.28" transform="rotate(0 46.58 22.85)"/>
 </g>
 <g class="part" data-ref="C21">
-<rect x="4.39" y="18.09" width="0.56" height="0.62" rx="0.28" transform="rotate(0 4.67 18.4)"/>
-<rect x="5.35" y="18.09" width="0.56" height="0.62" rx="0.28" transform="rotate(0 5.63 18.4)"/>
+<rect x="11.52" y="3.21" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 11.8 3.52)"/>
+<rect x="11.52" y="4.17" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 11.8 4.48)"/>
 </g>
 <g class="part" data-ref="C22">
-<rect x="12" y="6.99" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 12.28 7.3)"/>
-<rect x="11.04" y="6.99" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 11.32 7.3)"/>
+<rect x="43.49" y="22.54" width="0.56" height="0.62" rx="0.28" transform="rotate(0 43.77 22.85)"/>
+<rect x="44.45" y="22.54" width="0.56" height="0.62" rx="0.28" transform="rotate(0 44.73 22.85)"/>
 </g>
 <g class="part" data-ref="C23">
-<rect x="10.05" y="0.84" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 10.33 1.15)"/>
-<rect x="9.09" y="0.84" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 9.37 1.15)"/>
+<rect x="85.97" y="21.26" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 86.25 21.57)"/>
+<rect x="85.97" y="22.22" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 86.25 22.53)"/>
 </g>
 <g class="part" data-ref="C24">
-<rect x="14.7" y="1.625" width="1" height="1.45" rx="0.5" transform="rotate(-180 15.2 2.35)"/>
-<rect x="12.8" y="1.625" width="1" height="1.45" rx="0.5" transform="rotate(-180 13.3 2.35)"/>
+<rect x="79.3" y="14.125" width="1" height="1.45" rx="0.5" transform="rotate(-270 79.8 14.85)"/>
+<rect x="79.3" y="16.025" width="1" height="1.45" rx="0.5" transform="rotate(-270 79.8 16.75)"/>
 </g>
 <g class="part" data-ref="C25">
-<rect x="51.1" y="18.4" width="0.9" height="0.95" rx="0.45" transform="rotate(-270 51.55 18.875)"/>
-<rect x="51.1" y="19.95" width="0.9" height="0.95" rx="0.45" transform="rotate(-270 51.55 20.425)"/>
+<rect x="74.7" y="14.15" width="0.9" height="0.95" rx="0.45" transform="rotate(-270 75.15 14.625)"/>
+<rect x="74.7" y="15.7" width="0.9" height="0.95" rx="0.45" transform="rotate(-270 75.15 16.175)"/>
 </g>
 <g class="part" data-ref="C26">
-<rect x="3.15" y="6.34" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 3.43 6.65)"/>
-<rect x="2.19" y="6.34" width="0.56" height="0.62" rx="0.28" transform="rotate(-180 2.47 6.65)"/>
+<rect x="2.62" y="5.01" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 2.9 5.32)"/>
+<rect x="2.62" y="5.97" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 2.9 6.28)"/>
 </g>
 <g class="part" data-ref="C27">
-<rect x="1.675" y="4.975" width="0.9" height="0.95" rx="0.45" transform="rotate(0 2.125 5.45)"/>
-<rect x="3.225" y="4.975" width="0.9" height="0.95" rx="0.45" transform="rotate(0 3.675 5.45)"/>
+<rect x="3.65" y="6.6" width="0.9" height="0.95" rx="0.45" transform="rotate(-90 4.1 7.075)"/>
+<rect x="3.65" y="5.05" width="0.9" height="0.95" rx="0.45" transform="rotate(-90 4.1 5.525)"/>
 </g>
 <g class="part" data-ref="C28">
-<rect x="16.9" y="20.4" width="0.9" height="0.95" rx="0.45" transform="rotate(-90 17.35 20.875)"/>
-<rect x="16.9" y="18.85" width="0.9" height="0.95" rx="0.45" transform="rotate(-90 17.35 19.325)"/>
+<rect x="11.725" y="6.375" width="0.9" height="0.95" rx="0.45" transform="rotate(0 12.175 6.85)"/>
+<rect x="13.275" y="6.375" width="0.9" height="0.95" rx="0.45" transform="rotate(0 13.725 6.85)"/>
 </g>
 <g class="part" data-ref="C29">
-<rect x="91.625" y="9.675" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 92.2 10.575)"/>
-<rect x="91.625" y="6.725" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 92.2 7.625)"/>
+<rect x="91.625" y="9.725" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 92.2 10.625)"/>
+<rect x="91.625" y="6.775" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 92.2 7.675)"/>
 </g>
 <g class="part" data-ref="C30">
-<rect x="88.02" y="17.66" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 88.3 17.97)"/>
-<rect x="88.02" y="18.62" width="0.56" height="0.62" rx="0.28" transform="rotate(-270 88.3 18.93)"/>
+<rect x="71.39" y="22.34" width="0.56" height="0.62" rx="0.28" transform="rotate(0 71.67 22.65)"/>
+<rect x="72.35" y="22.34" width="0.56" height="0.62" rx="0.28" transform="rotate(0 72.63 22.65)"/>
 </g>
 <g class="part" data-ref="C31">
-<rect x="85.34" y="1.44" width="0.56" height="0.62" rx="0.28" transform="rotate(0 85.62 1.75)"/>
-<rect x="86.3" y="1.44" width="0.56" height="0.62" rx="0.28" transform="rotate(0 86.58 1.75)"/>
+<rect x="20.99" y="10.89" width="0.56" height="0.62" rx="0.28" transform="rotate(0 21.27 11.2)"/>
+<rect x="21.95" y="10.89" width="0.56" height="0.62" rx="0.28" transform="rotate(0 22.23 11.2)"/>
 </g>
 <g class="part" data-ref="C32">
-<rect x="80.15" y="0.775" width="1" height="1.45" rx="0.5" transform="rotate(0 80.65 1.5)"/>
-<rect x="82.05" y="0.775" width="1" height="1.45" rx="0.5" transform="rotate(0 82.55 1.5)"/>
+<rect x="27.9" y="13.925" width="1" height="1.45" rx="0.5" transform="rotate(-270 28.4 14.65)"/>
+<rect x="27.9" y="15.825" width="1" height="1.45" rx="0.5" transform="rotate(-270 28.4 16.55)"/>
 </g>
 <g class="part" data-ref="C33">
-<rect x="47.325" y="3.325" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 47.9 4.225)"/>
-<rect x="47.325" y="0.375" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 47.9 1.275)"/>
+<rect x="37.175" y="11.125" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 37.75 12.025)"/>
+<rect x="37.175" y="8.175" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 37.75 9.075)"/>
 </g>
 <g class="part" data-ref="C34">
-<rect x="49.625" y="3.425" width="1.15" height="1.8" rx="0.575" transform="rotate(-270 50.2 4.325)"/>
-<rect x="49.625" y="6.375" width="1.15" height="1.8" rx="0.575" transform="rotate(-270 50.2 7.275)"/>
+<rect x="28.75" y="3.95" width="1.15" height="1.8" rx="0.575" transform="rotate(-180 29.325 4.85)"/>
+<rect x="25.8" y="3.95" width="1.15" height="1.8" rx="0.575" transform="rotate(-180 26.375 4.85)"/>
 </g>
 <g class="part" data-ref="C35">
-<rect x="36.5" y="5.2" width="1.15" height="1.8" rx="0.575" transform="rotate(0 37.075 6.1)"/>
-<rect x="39.45" y="5.2" width="1.15" height="1.8" rx="0.575" transform="rotate(0 40.025 6.1)"/>
+<rect x="29" y="10.3" width="1.15" height="1.8" rx="0.575" transform="rotate(0 29.575 11.2)"/>
+<rect x="31.95" y="10.3" width="1.15" height="1.8" rx="0.575" transform="rotate(0 32.525 11.2)"/>
 </g>
 <g class="part" data-ref="C36">
-<rect x="29.975" y="3.675" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 30.55 4.575)"/>
-<rect x="29.975" y="0.725" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 30.55 1.625)"/>
+<rect x="27.025" y="11.025" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 27.6 11.925)"/>
+<rect x="27.025" y="8.075" width="1.15" height="1.8" rx="0.575" transform="rotate(-90 27.6 8.975)"/>
 </g>
 <g class="part" data-ref="C37">
-<rect x="66.15" y="4.1" width="3.5" height="2.5" rx="1.25" transform="rotate(-270 67.9 5.35)"/>
-<rect x="66.15" y="10.6" width="3.5" height="2.5" rx="1.25" transform="rotate(-270 67.9 11.85)"/>
+<rect x="61.45" y="7.7" width="3.5" height="2.5" rx="1.25" transform="rotate(0 63.2 8.95)"/>
+<rect x="67.95" y="7.7" width="3.5" height="2.5" rx="1.25" transform="rotate(0 69.7 8.95)"/>
 </g>
 <g class="part" data-ref="C38">
-<rect x="4.14" y="13.79" width="0.56" height="0.62" rx="0.28" transform="rotate(0 4.42 14.1)"/>
-<rect x="5.1" y="13.79" width="0.56" height="0.62" rx="0.28" transform="rotate(0 5.38 14.1)"/>
+<rect x="22.62" y="14.97" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 22.9 15.28)"/>
+<rect x="22.62" y="14.01" width="0.56" height="0.62" rx="0.28" transform="rotate(-90 22.9 14.32)"/>
 </g>
 <g class="part" data-ref="D1">
-<rect x="71.275" y="22.375" width="0.875" height="0.95" rx="0.438" transform="rotate(0 71.713 22.85)"/>
-<rect x="72.85" y="22.375" width="0.875" height="0.95" rx="0.438" transform="rotate(0 73.287 22.85)"/>
+<rect x="2.025" y="13.925" width="0.875" height="0.95" rx="0.438" transform="rotate(0 2.462 14.4)"/>
+<rect x="3.6" y="13.925" width="0.875" height="0.95" rx="0.438" transform="rotate(0 4.038 14.4)"/>
 </g>
 <g class="part" data-ref="D2">
-<rect x="66.15" y="22.55" width="0.55" height="0.8" rx="0" transform="rotate(0 66.425 22.95)"/>
-<rect x="67.4" y="22.55" width="0.55" height="0.8" rx="0" transform="rotate(0 67.675 22.95)"/>
+<rect x="88.85" y="4.65" width="0.55" height="0.8" rx="0" transform="rotate(0 89.125 5.05)"/>
+<rect x="90.1" y="4.65" width="0.55" height="0.8" rx="0" transform="rotate(0 90.375 5.05)"/>
 </g>
 <g class="part" data-ref="F1">
-<rect x="16.265" y="0.648" width="2.91" height="2.905" rx="0" transform="rotate(0 17.72 2.1)"/>
-<rect x="20.925" y="0.648" width="2.91" height="2.905" rx="0" transform="rotate(0 22.38 2.1)"/>
+<rect x="5.945" y="10.668" width="2.91" height="2.905" rx="0" transform="rotate(-270 7.4 12.12)"/>
+<rect x="5.945" y="15.328" width="2.91" height="2.905" rx="0" transform="rotate(-270 7.4 16.78)"/>
 </g>
 <g class="part" data-ref="FB1">
-<rect x="75.325" y="1.075" width="0.875" height="0.95" rx="0.438" transform="rotate(0 75.763 1.55)"/>
-<rect x="76.9" y="1.075" width="0.875" height="0.95" rx="0.438" transform="rotate(0 77.337 1.55)"/>
+<rect x="17.4" y="15.875" width="0.875" height="0.95" rx="0.438" transform="rotate(-180 17.837 16.35)"/>
+<rect x="15.825" y="15.875" width="0.875" height="0.95" rx="0.438" transform="rotate(-180 16.262 16.35)"/>
 </g>
 <g class="part" data-ref="J1">
 <rect x="3.65" y="18.05" width="0.7" height="3.2" rx="0" transform="rotate(-90 4 19.65)"/>
@@ -822,305 +822,305 @@
 <rect x="99.2" y="6.88" width="1" height="1.6" rx="0.5" transform="rotate(-90 99.7 7.68)"/>
 </g>
 <g class="part" data-ref="L1">
-<rect x="10.275" y="8.925" width="2.35" height="3.5" rx="1.175" transform="rotate(-270 11.45 10.675)"/>
-<rect x="10.275" y="14.975" width="2.35" height="3.5" rx="1.175" transform="rotate(-270 11.45 16.725)"/>
+<rect x="62.825" y="20.375" width="2.35" height="3.5" rx="1.175" transform="rotate(-90 64 22.125)"/>
+<rect x="62.825" y="14.325" width="2.35" height="3.5" rx="1.175" transform="rotate(-90 64 16.075)"/>
 </g>
 <g class="part" data-ref="L2">
-<rect x="29.3" y="19.25" width="4.1" height="4.1" rx="2.05" transform="rotate(-90 31.35 21.3)"/>
-<rect x="29.3" y="9.75" width="4.1" height="4.1" rx="2.05" transform="rotate(-90 31.35 11.8)"/>
+<rect x="82.55" y="4.3" width="4.1" height="4.1" rx="2.05" transform="rotate(-180 84.6 6.35)"/>
+<rect x="73.05" y="4.3" width="4.1" height="4.1" rx="2.05" transform="rotate(-180 75.1 6.35)"/>
 </g>
 <g class="part" data-ref="Q1">
-<rect x="78.275" y="11.795" width="0.85" height="0.5" rx="0.25" transform="rotate(0 78.7 12.045)"/>
-<rect x="78.275" y="13.065" width="0.85" height="0.5" rx="0.25" transform="rotate(0 78.7 13.315)"/>
-<rect x="78.275" y="14.335" width="0.85" height="0.5" rx="0.25" transform="rotate(0 78.7 14.585)"/>
-<rect x="78.275" y="15.605" width="0.85" height="0.5" rx="0.25" transform="rotate(0 78.7 15.855)"/>
-<rect x="80.375" y="11.745" width="4.55" height="4.41" rx="0" transform="rotate(0 82.65 13.95)"/>
-<rect x="80.65" y="12.35" width="1.5" height="1.5" rx="0.75" transform="rotate(0 81.4 13.1)"/>
-<rect x="80.65" y="14.05" width="1.5" height="1.5" rx="0.75" transform="rotate(0 81.4 14.8)"/>
-<rect x="82.35" y="12.35" width="1.5" height="1.5" rx="0.75" transform="rotate(0 83.1 13.1)"/>
-<rect x="82.35" y="14.05" width="1.5" height="1.5" rx="0.75" transform="rotate(0 83.1 14.8)"/>
+<rect x="18.425" y="13.305" width="0.85" height="0.5" rx="0.25" transform="rotate(-180 18.85 13.555)"/>
+<rect x="18.425" y="12.035" width="0.85" height="0.5" rx="0.25" transform="rotate(-180 18.85 12.285)"/>
+<rect x="18.425" y="10.765" width="0.85" height="0.5" rx="0.25" transform="rotate(-180 18.85 11.015)"/>
+<rect x="18.425" y="9.495" width="0.85" height="0.5" rx="0.25" transform="rotate(-180 18.85 9.745)"/>
+<rect x="12.625" y="9.445" width="4.55" height="4.41" rx="0" transform="rotate(-180 14.9 11.65)"/>
+<rect x="15.4" y="11.75" width="1.5" height="1.5" rx="0.75" transform="rotate(-180 16.15 12.5)"/>
+<rect x="15.4" y="10.05" width="1.5" height="1.5" rx="0.75" transform="rotate(-180 16.15 10.8)"/>
+<rect x="13.7" y="11.75" width="1.5" height="1.5" rx="0.75" transform="rotate(-180 14.45 12.5)"/>
+<rect x="13.7" y="10.05" width="1.5" height="1.5" rx="0.75" transform="rotate(-180 14.45 10.8)"/>
 </g>
 <g class="part" data-ref="Q2">
-<rect x="78.425" y="4.845" width="0.85" height="0.5" rx="0.25" transform="rotate(0 78.85 5.095)"/>
-<rect x="78.425" y="6.115" width="0.85" height="0.5" rx="0.25" transform="rotate(0 78.85 6.365)"/>
-<rect x="78.425" y="7.385" width="0.85" height="0.5" rx="0.25" transform="rotate(0 78.85 7.635)"/>
-<rect x="78.425" y="8.655" width="0.85" height="0.5" rx="0.25" transform="rotate(0 78.85 8.905)"/>
-<rect x="80.525" y="4.795" width="4.55" height="4.41" rx="0" transform="rotate(0 82.8 7)"/>
-<rect x="80.8" y="5.4" width="1.5" height="1.5" rx="0.75" transform="rotate(0 81.55 6.15)"/>
-<rect x="80.8" y="7.1" width="1.5" height="1.5" rx="0.75" transform="rotate(0 81.55 7.85)"/>
-<rect x="82.5" y="5.4" width="1.5" height="1.5" rx="0.75" transform="rotate(0 83.25 6.15)"/>
-<rect x="82.5" y="7.1" width="1.5" height="1.5" rx="0.75" transform="rotate(0 83.25 7.85)"/>
+<rect x="43.175" y="4.745" width="0.85" height="0.5" rx="0.25" transform="rotate(0 43.6 4.995)"/>
+<rect x="43.175" y="6.015" width="0.85" height="0.5" rx="0.25" transform="rotate(0 43.6 6.265)"/>
+<rect x="43.175" y="7.285" width="0.85" height="0.5" rx="0.25" transform="rotate(0 43.6 7.535)"/>
+<rect x="43.175" y="8.555" width="0.85" height="0.5" rx="0.25" transform="rotate(0 43.6 8.805)"/>
+<rect x="45.275" y="4.695" width="4.55" height="4.41" rx="0" transform="rotate(0 47.55 6.9)"/>
+<rect x="45.55" y="5.3" width="1.5" height="1.5" rx="0.75" transform="rotate(0 46.3 6.05)"/>
+<rect x="45.55" y="7" width="1.5" height="1.5" rx="0.75" transform="rotate(0 46.3 7.75)"/>
+<rect x="47.25" y="5.3" width="1.5" height="1.5" rx="0.75" transform="rotate(0 48 6.05)"/>
+<rect x="47.25" y="7" width="1.5" height="1.5" rx="0.75" transform="rotate(0 48 7.75)"/>
 </g>
 <g class="part" data-ref="Q3">
-<rect x="60.575" y="16.095" width="0.85" height="0.5" rx="0.25" transform="rotate(0 61 16.345)"/>
-<rect x="60.575" y="17.365" width="0.85" height="0.5" rx="0.25" transform="rotate(0 61 17.615)"/>
-<rect x="60.575" y="18.635" width="0.85" height="0.5" rx="0.25" transform="rotate(0 61 18.885)"/>
-<rect x="60.575" y="19.905" width="0.85" height="0.5" rx="0.25" transform="rotate(0 61 20.155)"/>
-<rect x="62.675" y="16.045" width="4.55" height="4.41" rx="0" transform="rotate(0 64.95 18.25)"/>
-<rect x="62.95" y="16.65" width="1.5" height="1.5" rx="0.75" transform="rotate(0 63.7 17.4)"/>
-<rect x="62.95" y="18.35" width="1.5" height="1.5" rx="0.75" transform="rotate(0 63.7 19.1)"/>
-<rect x="64.65" y="16.65" width="1.5" height="1.5" rx="0.75" transform="rotate(0 65.4 17.4)"/>
-<rect x="64.65" y="18.35" width="1.5" height="1.5" rx="0.75" transform="rotate(0 65.4 19.1)"/>
+<rect x="54.37" y="22.5" width="0.85" height="0.5" rx="0.25" transform="rotate(-90 54.795 22.75)"/>
+<rect x="55.64" y="22.5" width="0.85" height="0.5" rx="0.25" transform="rotate(-90 56.065 22.75)"/>
+<rect x="56.91" y="22.5" width="0.85" height="0.5" rx="0.25" transform="rotate(-90 57.335 22.75)"/>
+<rect x="58.18" y="22.5" width="0.85" height="0.5" rx="0.25" transform="rotate(-90 58.605 22.75)"/>
+<rect x="54.425" y="16.595" width="4.55" height="4.41" rx="0" transform="rotate(-90 56.7 18.8)"/>
+<rect x="55.1" y="19.3" width="1.5" height="1.5" rx="0.75" transform="rotate(-90 55.85 20.05)"/>
+<rect x="56.8" y="19.3" width="1.5" height="1.5" rx="0.75" transform="rotate(-90 57.55 20.05)"/>
+<rect x="55.1" y="17.6" width="1.5" height="1.5" rx="0.75" transform="rotate(-90 55.85 18.35)"/>
+<rect x="56.8" y="17.6" width="1.5" height="1.5" rx="0.75" transform="rotate(-90 57.55 18.35)"/>
 </g>
 <g class="part" data-ref="Q4">
-<rect x="55.12" y="22.5" width="0.85" height="0.5" rx="0.25" transform="rotate(-90 55.545 22.75)"/>
-<rect x="56.39" y="22.5" width="0.85" height="0.5" rx="0.25" transform="rotate(-90 56.815 22.75)"/>
-<rect x="57.66" y="22.5" width="0.85" height="0.5" rx="0.25" transform="rotate(-90 58.085 22.75)"/>
-<rect x="58.93" y="22.5" width="0.85" height="0.5" rx="0.25" transform="rotate(-90 59.355 22.75)"/>
-<rect x="55.175" y="16.595" width="4.55" height="4.41" rx="0" transform="rotate(-90 57.45 18.8)"/>
-<rect x="55.85" y="19.3" width="1.5" height="1.5" rx="0.75" transform="rotate(-90 56.6 20.05)"/>
-<rect x="57.55" y="19.3" width="1.5" height="1.5" rx="0.75" transform="rotate(-90 58.3 20.05)"/>
-<rect x="55.85" y="17.6" width="1.5" height="1.5" rx="0.75" transform="rotate(-90 56.6 18.35)"/>
-<rect x="57.55" y="17.6" width="1.5" height="1.5" rx="0.75" transform="rotate(-90 58.3 18.35)"/>
+<rect x="11.875" y="22.755" width="0.85" height="0.5" rx="0.25" transform="rotate(-180 12.3 23.005)"/>
+<rect x="11.875" y="21.485" width="0.85" height="0.5" rx="0.25" transform="rotate(-180 12.3 21.735)"/>
+<rect x="11.875" y="20.215" width="0.85" height="0.5" rx="0.25" transform="rotate(-180 12.3 20.465)"/>
+<rect x="11.875" y="18.945" width="0.85" height="0.5" rx="0.25" transform="rotate(-180 12.3 19.195)"/>
+<rect x="6.075" y="18.895" width="4.55" height="4.41" rx="0" transform="rotate(-180 8.35 21.1)"/>
+<rect x="8.85" y="21.2" width="1.5" height="1.5" rx="0.75" transform="rotate(-180 9.6 21.95)"/>
+<rect x="8.85" y="19.5" width="1.5" height="1.5" rx="0.75" transform="rotate(-180 9.6 20.25)"/>
+<rect x="7.15" y="21.2" width="1.5" height="1.5" rx="0.75" transform="rotate(-180 7.9 21.95)"/>
+<rect x="7.15" y="19.5" width="1.5" height="1.5" rx="0.75" transform="rotate(-180 7.9 20.25)"/>
 </g>
 <g class="part" data-ref="R1">
-<rect x="56.64" y="0.83" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 56.91 1.15)"/>
-<rect x="55.62" y="0.83" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 55.89 1.15)"/>
+<rect x="23.34" y="3.18" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 23.61 3.5)"/>
+<rect x="22.32" y="3.18" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 22.59 3.5)"/>
 </g>
 <g class="part" data-ref="R2">
-<rect x="3.78" y="0.92" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 4.05 1.24)"/>
-<rect x="3.78" y="1.94" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 4.05 2.26)"/>
+<rect x="3.73" y="2.49" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 4 2.81)"/>
+<rect x="3.73" y="1.47" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 4 1.79)"/>
 </g>
 <g class="part" data-ref="R3">
-<rect x="34.43" y="0.52" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 34.7 0.84)"/>
-<rect x="34.43" y="1.54" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 34.7 1.86)"/>
+<rect x="52.39" y="8.38" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 52.66 8.7)"/>
+<rect x="51.37" y="8.38" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 51.64 8.7)"/>
 </g>
 <g class="part" data-ref="R4">
-<rect x="21.63" y="15.89" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 21.9 16.21)"/>
-<rect x="21.63" y="14.87" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 21.9 15.19)"/>
+<rect x="24.67" y="17.33" width="0.54" height="0.64" rx="0.27" transform="rotate(0 24.94 17.65)"/>
+<rect x="25.69" y="17.33" width="0.54" height="0.64" rx="0.27" transform="rotate(0 25.96 17.65)"/>
 </g>
 <g class="part" data-ref="R5">
-<rect x="37.17" y="3.38" width="0.54" height="0.64" rx="0.27" transform="rotate(0 37.44 3.7)"/>
-<rect x="38.19" y="3.38" width="0.54" height="0.64" rx="0.27" transform="rotate(0 38.46 3.7)"/>
+<rect x="38.18" y="6.04" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 38.45 6.36)"/>
+<rect x="38.18" y="5.02" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 38.45 5.34)"/>
 </g>
 <g class="part" data-ref="R6">
-<rect x="74.38" y="6.04" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 74.65 6.36)"/>
-<rect x="74.38" y="5.02" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 74.65 5.34)"/>
+<rect x="20.82" y="8.78" width="0.54" height="0.64" rx="0.27" transform="rotate(0 21.09 9.1)"/>
+<rect x="21.84" y="8.78" width="0.54" height="0.64" rx="0.27" transform="rotate(0 22.11 9.1)"/>
 </g>
 <g class="part" data-ref="R7">
-<rect x="75.49" y="8.63" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 75.76 8.95)"/>
-<rect x="74.47" y="8.63" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 74.74 8.95)"/>
+<rect x="41.09" y="8.53" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 41.36 8.85)"/>
+<rect x="40.07" y="8.53" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 40.34 8.85)"/>
 </g>
 <g class="part" data-ref="R8">
-<rect x="38.19" y="0.58" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 38.46 0.9)"/>
-<rect x="37.17" y="0.58" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 37.44 0.9)"/>
+<rect x="9.48" y="5.57" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 9.75 5.89)"/>
+<rect x="9.48" y="6.59" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 9.75 6.91)"/>
 </g>
 <g class="part" data-ref="R9">
-<rect x="63.29" y="22.78" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 63.56 23.1)"/>
-<rect x="62.27" y="22.78" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 62.54 23.1)"/>
+<rect x="2.77" y="16.43" width="0.54" height="0.64" rx="0.27" transform="rotate(0 3.04 16.75)"/>
+<rect x="3.79" y="16.43" width="0.54" height="0.64" rx="0.27" transform="rotate(0 4.06 16.75)"/>
 </g>
 <g class="part" data-ref="R10">
-<rect x="53.57" y="3.63" width="0.54" height="0.64" rx="0.27" transform="rotate(0 53.84 3.95)"/>
-<rect x="54.59" y="3.63" width="0.54" height="0.64" rx="0.27" transform="rotate(0 54.86 3.95)"/>
+<rect x="19.44" y="6.28" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 19.71 6.6)"/>
+<rect x="18.42" y="6.28" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 18.69 6.6)"/>
 </g>
 <g class="part" data-ref="R11">
-<rect x="60.33" y="0.87" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 60.6 1.19)"/>
-<rect x="60.33" y="1.89" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 60.6 2.21)"/>
+<rect x="82.47" y="16.98" width="0.54" height="0.64" rx="0.27" transform="rotate(0 82.74 17.3)"/>
+<rect x="83.49" y="16.98" width="0.54" height="0.64" rx="0.27" transform="rotate(0 83.76 17.3)"/>
 </g>
 <g class="part" data-ref="R12">
-<rect x="73.72" y="19.43" width="0.54" height="0.64" rx="0.27" transform="rotate(0 73.99 19.75)"/>
-<rect x="74.74" y="19.43" width="0.54" height="0.64" rx="0.27" transform="rotate(0 75.01 19.75)"/>
+<rect x="55.28" y="11.02" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 55.55 11.34)"/>
+<rect x="55.28" y="12.04" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 55.55 12.36)"/>
 </g>
 <g class="part" data-ref="R13">
-<rect x="20.55" y="8.175" width="1.125" height="1.75" rx="0.562" transform="rotate(-180 21.112 9.05)"/>
-<rect x="17.625" y="8.175" width="1.125" height="1.75" rx="0.562" transform="rotate(-180 18.188 9.05)"/>
+<rect x="33.625" y="13.975" width="1.125" height="1.75" rx="0.562" transform="rotate(0 34.188 14.85)"/>
+<rect x="36.55" y="13.975" width="1.125" height="1.75" rx="0.562" transform="rotate(0 37.112 14.85)"/>
 </g>
 <g class="part" data-ref="R14">
-<rect x="4.33" y="11.04" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 4.6 11.36)"/>
-<rect x="4.33" y="10.02" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 4.6 10.34)"/>
+<rect x="87.37" y="14.08" width="0.54" height="0.64" rx="0.27" transform="rotate(0 87.64 14.4)"/>
+<rect x="88.39" y="14.08" width="0.54" height="0.64" rx="0.27" transform="rotate(0 88.66 14.4)"/>
 </g>
 <g class="part" data-ref="R15">
-<rect x="0.98" y="10.37" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 1.25 10.69)"/>
-<rect x="0.98" y="11.39" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 1.25 11.71)"/>
+<rect x="84.42" y="13.98" width="0.54" height="0.64" rx="0.27" transform="rotate(0 84.69 14.3)"/>
+<rect x="85.44" y="13.98" width="0.54" height="0.64" rx="0.27" transform="rotate(0 85.71 14.3)"/>
 </g>
 <g class="part" data-ref="R16">
-<rect x="13.07" y="22.58" width="0.54" height="0.64" rx="0.27" transform="rotate(0 13.34 22.9)"/>
-<rect x="14.09" y="22.58" width="0.54" height="0.64" rx="0.27" transform="rotate(0 14.36 22.9)"/>
+<rect x="72.78" y="18.52" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 73.05 18.84)"/>
+<rect x="72.78" y="19.54" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 73.05 19.86)"/>
 </g>
 <g class="part" data-ref="R17">
-<rect x="70.037" y="15.663" width="1.125" height="1.75" rx="0.562" transform="rotate(-270 70.6 16.538)"/>
-<rect x="70.037" y="18.587" width="1.125" height="1.75" rx="0.562" transform="rotate(-270 70.6 19.462)"/>
+<rect x="19.7" y="20.325" width="1.125" height="1.75" rx="0.562" transform="rotate(-180 20.262 21.2)"/>
+<rect x="16.775" y="20.325" width="1.125" height="1.75" rx="0.562" transform="rotate(-180 17.337 21.2)"/>
 </g>
 <g class="part" data-ref="R18">
-<rect x="6.78" y="3.62" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 7.05 3.94)"/>
-<rect x="6.78" y="4.64" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 7.05 4.96)"/>
+<rect x="10.38" y="9.37" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 10.65 9.69)"/>
+<rect x="10.38" y="10.39" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 10.65 10.71)"/>
 </g>
 <g class="part" data-ref="R19">
-<rect x="0.88" y="21.77" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 1.15 22.09)"/>
-<rect x="0.88" y="22.79" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 1.15 23.11)"/>
+<rect x="14.43" y="19.29" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 14.7 19.61)"/>
+<rect x="14.43" y="18.27" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 14.7 18.59)"/>
 </g>
 <g class="part" data-ref="R20">
-<rect x="4.12" y="15.83" width="0.54" height="0.64" rx="0.27" transform="rotate(0 4.39 16.15)"/>
-<rect x="5.14" y="15.83" width="0.54" height="0.64" rx="0.27" transform="rotate(0 5.41 16.15)"/>
+<rect x="47.57" y="2.43" width="0.54" height="0.64" rx="0.27" transform="rotate(0 47.84 2.75)"/>
+<rect x="48.59" y="2.43" width="0.54" height="0.64" rx="0.27" transform="rotate(0 48.86 2.75)"/>
 </g>
 <g class="part" data-ref="R21">
-<rect x="24.18" y="15.94" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 24.45 16.26)"/>
-<rect x="24.18" y="14.92" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 24.45 15.24)"/>
+<rect x="43.37" y="2.48" width="0.54" height="0.64" rx="0.27" transform="rotate(0 43.64 2.8)"/>
+<rect x="44.39" y="2.48" width="0.54" height="0.64" rx="0.27" transform="rotate(0 44.66 2.8)"/>
 </g>
 <g class="part" data-ref="R22">
-<rect x="24.03" y="11.99" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 24.3 12.31)"/>
-<rect x="24.03" y="10.97" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 24.3 11.29)"/>
+<rect x="38.13" y="21.29" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 38.4 21.61)"/>
+<rect x="38.13" y="20.27" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 38.4 20.59)"/>
 </g>
 <g class="part" data-ref="R23">
-<rect x="19.87" y="11.53" width="0.54" height="0.64" rx="0.27" transform="rotate(0 20.14 11.85)"/>
-<rect x="20.89" y="11.53" width="0.54" height="0.64" rx="0.27" transform="rotate(0 21.16 11.85)"/>
+<rect x="38.13" y="17.27" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 38.4 17.59)"/>
+<rect x="38.13" y="18.29" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 38.4 18.61)"/>
 </g>
 <g class="part" data-ref="R24">
-<rect x="87.88" y="14.89" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 88.15 15.21)"/>
-<rect x="87.88" y="13.87" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 88.15 14.19)"/>
+<rect x="88.08" y="21.77" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 88.35 22.09)"/>
+<rect x="88.08" y="22.79" width="0.54" height="0.64" rx="0.27" transform="rotate(-270 88.35 23.11)"/>
 </g>
 <g class="part" data-ref="R25">
-<rect x="90.78" y="18.49" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 91.05 18.81)"/>
-<rect x="90.78" y="17.47" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 91.05 17.79)"/>
+<rect x="91.19" y="20.93" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 91.46 21.25)"/>
+<rect x="90.17" y="20.93" width="0.54" height="0.64" rx="0.27" transform="rotate(-180 90.44 21.25)"/>
 </g>
 <g class="part" data-ref="R26">
-<rect x="25.62" y="7.08" width="0.54" height="0.64" rx="0.27" transform="rotate(0 25.89 7.4)"/>
-<rect x="26.64" y="7.08" width="0.54" height="0.64" rx="0.27" transform="rotate(0 26.91 7.4)"/>
+<rect x="24.57" y="14.38" width="0.54" height="0.64" rx="0.27" transform="rotate(0 24.84 14.7)"/>
+<rect x="25.59" y="14.38" width="0.54" height="0.64" rx="0.27" transform="rotate(0 25.86 14.7)"/>
 </g>
 <g class="part" data-ref="R27">
-<rect x="17.08" y="13.69" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 17.35 14.01)"/>
-<rect x="17.08" y="12.67" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 17.35 12.99)"/>
+<rect x="22.68" y="17.89" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 22.95 18.21)"/>
+<rect x="22.68" y="16.87" width="0.54" height="0.64" rx="0.27" transform="rotate(-90 22.95 17.19)"/>
 </g>
 <g class="part" data-ref="RT1">
-<rect x="63.175" y="0.675" width="0.8" height="0.95" rx="0.4" transform="rotate(0 63.575 1.15)"/>
-<rect x="64.825" y="0.675" width="0.8" height="0.95" rx="0.4" transform="rotate(0 65.225 1.15)"/>
+<rect x="93.225" y="21.025" width="0.8" height="0.95" rx="0.4" transform="rotate(0 93.625 21.5)"/>
+<rect x="94.875" y="21.025" width="0.8" height="0.95" rx="0.4" transform="rotate(0 95.275 21.5)"/>
 </g>
 <g class="part" data-ref="RT2">
-<rect x="74.95" y="13.45" width="0.8" height="0.95" rx="0.4" transform="rotate(-90 75.35 13.925)"/>
-<rect x="74.95" y="11.8" width="0.8" height="0.95" rx="0.4" transform="rotate(-90 75.35 12.275)"/>
+<rect x="54.875" y="14.575" width="0.8" height="0.95" rx="0.4" transform="rotate(0 55.275 15.05)"/>
+<rect x="56.525" y="14.575" width="0.8" height="0.95" rx="0.4" transform="rotate(0 56.925 15.05)"/>
 </g>
 <g class="part" data-ref="TP1">
-<ellipse cx="90.25" cy="3.5" rx="0.75" ry="0.75"/>
+<ellipse cx="69.6" cy="2" rx="0.75" ry="0.75"/>
 </g>
 <g class="part" data-ref="TP2">
-<ellipse cx="30.45" cy="8.25" rx="0.75" ry="0.75"/>
+<ellipse cx="70.05" cy="19.2" rx="0.75" ry="0.75"/>
 </g>
 <g class="part" data-ref="TP3">
-<ellipse cx="56.8" cy="5.25" rx="0.75" ry="0.75"/>
+<ellipse cx="29.35" cy="22.35" rx="0.75" ry="0.75"/>
 </g>
 <g class="part" data-ref="U1">
-<rect x="6.575" y="21.25" width="1.05" height="0.45" rx="0.225" transform="rotate(0 7.1 21.475)"/>
-<rect x="6.575" y="20.6" width="1.05" height="0.45" rx="0.225" transform="rotate(0 7.1 20.825)"/>
-<rect x="6.575" y="19.95" width="1.05" height="0.45" rx="0.225" transform="rotate(0 7.1 20.175)"/>
-<rect x="6.575" y="19.3" width="1.05" height="0.45" rx="0.225" transform="rotate(0 7.1 19.525)"/>
-<rect x="3.975" y="19.3" width="1.05" height="0.45" rx="0.225" transform="rotate(0 4.5 19.525)"/>
-<rect x="3.975" y="19.95" width="1.05" height="0.45" rx="0.225" transform="rotate(0 4.5 20.175)"/>
-<rect x="3.975" y="20.6" width="1.05" height="0.45" rx="0.225" transform="rotate(0 4.5 20.825)"/>
-<rect x="3.975" y="21.25" width="1.05" height="0.45" rx="0.225" transform="rotate(0 4.5 21.475)"/>
+<rect x="75.85" y="16.725" width="1.05" height="0.45" rx="0.225" transform="rotate(-270 76.375 16.95)"/>
+<rect x="76.5" y="16.725" width="1.05" height="0.45" rx="0.225" transform="rotate(-270 77.025 16.95)"/>
+<rect x="77.15" y="16.725" width="1.05" height="0.45" rx="0.225" transform="rotate(-270 77.675 16.95)"/>
+<rect x="77.8" y="16.725" width="1.05" height="0.45" rx="0.225" transform="rotate(-270 78.325 16.95)"/>
+<rect x="77.8" y="14.125" width="1.05" height="0.45" rx="0.225" transform="rotate(-270 78.325 14.35)"/>
+<rect x="77.15" y="14.125" width="1.05" height="0.45" rx="0.225" transform="rotate(-270 77.675 14.35)"/>
+<rect x="76.5" y="14.125" width="1.05" height="0.45" rx="0.225" transform="rotate(-270 77.025 14.35)"/>
+<rect x="75.85" y="14.125" width="1.05" height="0.45" rx="0.225" transform="rotate(-270 76.375 14.35)"/>
 </g>
 <g class="part" data-ref="U2">
-<rect x="42.5" y="6.175" width="0.6" height="0.25" rx="0.125" transform="rotate(-90 42.8 6.3)"/>
-<rect x="42.938" y="6.112" width="0.725" height="0.25" rx="0.125" transform="rotate(-90 43.3 6.237)"/>
-<rect x="43.438" y="6.112" width="0.725" height="0.25" rx="0.125" transform="rotate(-90 43.8 6.237)"/>
-<rect x="43.938" y="6.112" width="0.725" height="0.25" rx="0.125" transform="rotate(-90 44.3 6.237)"/>
-<rect x="44.5" y="6.175" width="0.6" height="0.25" rx="0.125" transform="rotate(-90 44.8 6.3)"/>
-<rect x="45.312" y="5.212" width="0.25" height="0.625" rx="0.125" transform="rotate(-90 45.438 5.525)"/>
-<rect x="45.312" y="4.712" width="0.25" height="0.625" rx="0.125" transform="rotate(-90 45.438 5.025)"/>
-<rect x="45.312" y="4.212" width="0.25" height="0.625" rx="0.125" transform="rotate(-90 45.438 4.525)"/>
-<rect x="45.312" y="3.462" width="0.25" height="0.625" rx="0.125" transform="rotate(-90 45.438 3.775)"/>
-<rect x="45.312" y="2.962" width="0.25" height="0.625" rx="0.125" transform="rotate(-90 45.438 3.275)"/>
-<rect x="44.5" y="2.375" width="0.6" height="0.25" rx="0.125" transform="rotate(-90 44.8 2.5)"/>
-<rect x="43.938" y="2.438" width="0.725" height="0.25" rx="0.125" transform="rotate(-90 44.3 2.562)"/>
-<rect x="43.438" y="2.438" width="0.725" height="0.25" rx="0.125" transform="rotate(-90 43.8 2.562)"/>
-<rect x="42.938" y="2.438" width="0.725" height="0.25" rx="0.125" transform="rotate(-90 43.3 2.562)"/>
-<rect x="42.5" y="2.375" width="0.6" height="0.25" rx="0.125" transform="rotate(-90 42.8 2.5)"/>
-<rect x="42.062" y="3.012" width="0.25" height="0.675" rx="0.125" transform="rotate(-90 42.188 3.35)"/>
-<rect x="42.025" y="3.85" width="0.25" height="0.6" rx="0.125" transform="rotate(-90 42.15 4.15)"/>
-<rect x="42.025" y="4.35" width="0.25" height="0.6" rx="0.125" transform="rotate(-90 42.15 4.65)"/>
-<rect x="42.062" y="5.112" width="0.25" height="0.675" rx="0.125" transform="rotate(-90 42.188 5.45)"/>
-<rect x="43.612" y="4.312" width="0.375" height="1.425" rx="0" transform="rotate(-90 43.8 5.025)"/>
-<rect x="43.612" y="3.687" width="0.375" height="1.425" rx="0" transform="rotate(-90 43.8 4.4)"/>
-<rect x="43.612" y="3.062" width="0.375" height="1.425" rx="0" transform="rotate(-90 43.8 3.775)"/>
-<rect x="41.937" y="5.737" width="0.4" height="0.575" rx="0" transform="rotate(-90 42.137 6.025)"/>
-<rect x="45.262" y="5.737" width="0.4" height="0.575" rx="0" transform="rotate(-90 45.462 6.025)"/>
-<rect x="45.262" y="2.487" width="0.4" height="0.575" rx="0" transform="rotate(-90 45.462 2.775)"/>
-<rect x="41.937" y="2.487" width="0.4" height="0.575" rx="0" transform="rotate(-90 42.137 2.775)"/>
+<rect x="34.95" y="7.975" width="0.6" height="0.25" rx="0.125" transform="rotate(-180 35.25 8.1)"/>
+<rect x="34.825" y="7.475" width="0.725" height="0.25" rx="0.125" transform="rotate(-180 35.188 7.6)"/>
+<rect x="34.825" y="6.975" width="0.725" height="0.25" rx="0.125" transform="rotate(-180 35.188 7.1)"/>
+<rect x="34.825" y="6.475" width="0.725" height="0.25" rx="0.125" transform="rotate(-180 35.188 6.6)"/>
+<rect x="34.95" y="5.975" width="0.6" height="0.25" rx="0.125" transform="rotate(-180 35.25 6.1)"/>
+<rect x="34.35" y="5.15" width="0.25" height="0.625" rx="0.125" transform="rotate(-180 34.475 5.463)"/>
+<rect x="33.85" y="5.15" width="0.25" height="0.625" rx="0.125" transform="rotate(-180 33.975 5.463)"/>
+<rect x="33.35" y="5.15" width="0.25" height="0.625" rx="0.125" transform="rotate(-180 33.475 5.463)"/>
+<rect x="32.6" y="5.15" width="0.25" height="0.625" rx="0.125" transform="rotate(-180 32.725 5.463)"/>
+<rect x="32.1" y="5.15" width="0.25" height="0.625" rx="0.125" transform="rotate(-180 32.225 5.463)"/>
+<rect x="31.15" y="5.975" width="0.6" height="0.25" rx="0.125" transform="rotate(-180 31.45 6.1)"/>
+<rect x="31.15" y="6.475" width="0.725" height="0.25" rx="0.125" transform="rotate(-180 31.513 6.6)"/>
+<rect x="31.15" y="6.975" width="0.725" height="0.25" rx="0.125" transform="rotate(-180 31.513 7.1)"/>
+<rect x="31.15" y="7.475" width="0.725" height="0.25" rx="0.125" transform="rotate(-180 31.513 7.6)"/>
+<rect x="31.15" y="7.975" width="0.6" height="0.25" rx="0.125" transform="rotate(-180 31.45 8.1)"/>
+<rect x="32.175" y="8.375" width="0.25" height="0.675" rx="0.125" transform="rotate(-180 32.3 8.713)"/>
+<rect x="32.975" y="8.45" width="0.25" height="0.6" rx="0.125" transform="rotate(-180 33.1 8.75)"/>
+<rect x="33.475" y="8.45" width="0.25" height="0.6" rx="0.125" transform="rotate(-180 33.6 8.75)"/>
+<rect x="34.275" y="8.375" width="0.25" height="0.675" rx="0.125" transform="rotate(-180 34.4 8.713)"/>
+<rect x="33.788" y="6.388" width="0.375" height="1.425" rx="0" transform="rotate(-180 33.975 7.1)"/>
+<rect x="33.163" y="6.388" width="0.375" height="1.425" rx="0" transform="rotate(-180 33.35 7.1)"/>
+<rect x="32.538" y="6.388" width="0.375" height="1.425" rx="0" transform="rotate(-180 32.725 7.1)"/>
+<rect x="34.775" y="8.475" width="0.4" height="0.575" rx="0" transform="rotate(-180 34.975 8.763)"/>
+<rect x="34.775" y="5.15" width="0.4" height="0.575" rx="0" transform="rotate(-180 34.975 5.438)"/>
+<rect x="31.525" y="5.15" width="0.4" height="0.575" rx="0" transform="rotate(-180 31.725 5.438)"/>
+<rect x="31.525" y="8.475" width="0.4" height="0.575" rx="0" transform="rotate(-180 31.725 8.763)"/>
 </g>
 <g class="part" data-ref="U3">
-<rect x="10.15" y="3.85" width="1.325" height="0.6" rx="0.3" transform="rotate(0 10.812 4.15)"/>
-<rect x="10.15" y="4.8" width="1.325" height="0.6" rx="0.3" transform="rotate(0 10.812 5.1)"/>
-<rect x="10.15" y="5.75" width="1.325" height="0.6" rx="0.3" transform="rotate(0 10.812 6.05)"/>
-<rect x="12.425" y="5.75" width="1.325" height="0.6" rx="0.3" transform="rotate(0 13.087 6.05)"/>
-<rect x="12.425" y="3.85" width="1.325" height="0.6" rx="0.3" transform="rotate(0 13.087 4.15)"/>
+<rect x="12.387" y="4.888" width="1.325" height="0.6" rx="0.3" transform="rotate(-90 13.05 5.188)"/>
+<rect x="13.338" y="4.888" width="1.325" height="0.6" rx="0.3" transform="rotate(-90 14 5.188)"/>
+<rect x="14.288" y="4.888" width="1.325" height="0.6" rx="0.3" transform="rotate(-90 14.95 5.188)"/>
+<rect x="14.288" y="2.613" width="1.325" height="0.6" rx="0.3" transform="rotate(-90 14.95 2.913)"/>
+<rect x="12.387" y="2.613" width="1.325" height="0.6" rx="0.3" transform="rotate(-90 13.05 2.913)"/>
 </g>
 <g class="part" data-ref="U4">
-<rect x="49.8" y="20.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 20.9)"/>
-<rect x="49.8" y="19.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 20.4)"/>
-<rect x="49.8" y="19.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 19.9)"/>
-<rect x="49.8" y="18.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 19.4)"/>
-<rect x="49.8" y="18.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 18.9)"/>
-<rect x="49.8" y="17.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 18.4)"/>
-<rect x="49.8" y="17.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 17.9)"/>
-<rect x="49.8" y="16.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 17.4)"/>
-<rect x="49.8" y="16.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 16.9)"/>
-<rect x="49.8" y="15.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 16.4)"/>
-<rect x="49.8" y="15.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 15.9)"/>
-<rect x="49.8" y="14.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 49.95 15.4)"/>
-<rect x="47.85" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 48.45 13.9)"/>
-<rect x="47.35" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 47.95 13.9)"/>
-<rect x="46.85" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 47.45 13.9)"/>
-<rect x="46.35" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 46.95 13.9)"/>
-<rect x="45.85" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 46.45 13.9)"/>
-<rect x="45.35" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 45.95 13.9)"/>
-<rect x="44.85" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 45.45 13.9)"/>
-<rect x="44.35" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 44.95 13.9)"/>
-<rect x="43.85" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 44.45 13.9)"/>
-<rect x="43.35" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 43.95 13.9)"/>
-<rect x="42.85" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 43.45 13.9)"/>
-<rect x="42.35" y="13.75" width="1.2" height="0.3" rx="0" transform="rotate(-90 42.95 13.9)"/>
-<rect x="41.3" y="14.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 15.4)"/>
-<rect x="41.3" y="15.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 15.9)"/>
-<rect x="41.3" y="15.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 16.4)"/>
-<rect x="41.3" y="16.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 16.9)"/>
-<rect x="41.3" y="16.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 17.4)"/>
-<rect x="41.3" y="17.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 17.9)"/>
-<rect x="41.3" y="17.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 18.4)"/>
-<rect x="41.3" y="18.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 18.9)"/>
-<rect x="41.3" y="18.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 19.4)"/>
-<rect x="41.3" y="19.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 19.9)"/>
-<rect x="41.3" y="19.8" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 20.4)"/>
-<rect x="41.3" y="20.3" width="0.3" height="1.2" rx="0" transform="rotate(-90 41.45 20.9)"/>
-<rect x="42.35" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 42.95 22.4)"/>
-<rect x="42.85" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 43.45 22.4)"/>
-<rect x="43.35" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 43.95 22.4)"/>
-<rect x="43.85" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 44.45 22.4)"/>
-<rect x="44.35" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 44.95 22.4)"/>
-<rect x="44.85" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 45.45 22.4)"/>
-<rect x="45.35" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 45.95 22.4)"/>
-<rect x="45.85" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 46.45 22.4)"/>
-<rect x="46.35" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 46.95 22.4)"/>
-<rect x="46.85" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 47.45 22.4)"/>
-<rect x="47.35" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 47.95 22.4)"/>
-<rect x="47.85" y="22.25" width="1.2" height="0.3" rx="0" transform="rotate(-90 48.45 22.4)"/>
+<rect x="43.6" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 43.75 21.35)"/>
+<rect x="44.1" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 44.25 21.35)"/>
+<rect x="44.6" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 44.75 21.35)"/>
+<rect x="45.1" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 45.25 21.35)"/>
+<rect x="45.6" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 45.75 21.35)"/>
+<rect x="46.1" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 46.25 21.35)"/>
+<rect x="46.6" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 46.75 21.35)"/>
+<rect x="47.1" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 47.25 21.35)"/>
+<rect x="47.6" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 47.75 21.35)"/>
+<rect x="48.1" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 48.25 21.35)"/>
+<rect x="48.6" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 48.75 21.35)"/>
+<rect x="49.1" y="20.75" width="0.3" height="1.2" rx="0" transform="rotate(0 49.25 21.35)"/>
+<rect x="50.15" y="19.7" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 19.85)"/>
+<rect x="50.15" y="19.2" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 19.35)"/>
+<rect x="50.15" y="18.7" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 18.85)"/>
+<rect x="50.15" y="18.2" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 18.35)"/>
+<rect x="50.15" y="17.7" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 17.85)"/>
+<rect x="50.15" y="17.2" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 17.35)"/>
+<rect x="50.15" y="16.7" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 16.85)"/>
+<rect x="50.15" y="16.2" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 16.35)"/>
+<rect x="50.15" y="15.7" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 15.85)"/>
+<rect x="50.15" y="15.2" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 15.35)"/>
+<rect x="50.15" y="14.7" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 14.85)"/>
+<rect x="50.15" y="14.2" width="1.2" height="0.3" rx="0" transform="rotate(0 50.75 14.35)"/>
+<rect x="49.1" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 49.25 12.85)"/>
+<rect x="48.6" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 48.75 12.85)"/>
+<rect x="48.1" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 48.25 12.85)"/>
+<rect x="47.6" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 47.75 12.85)"/>
+<rect x="47.1" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 47.25 12.85)"/>
+<rect x="46.6" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 46.75 12.85)"/>
+<rect x="46.1" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 46.25 12.85)"/>
+<rect x="45.6" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 45.75 12.85)"/>
+<rect x="45.1" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 45.25 12.85)"/>
+<rect x="44.6" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 44.75 12.85)"/>
+<rect x="44.1" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 44.25 12.85)"/>
+<rect x="43.6" y="12.25" width="0.3" height="1.2" rx="0" transform="rotate(0 43.75 12.85)"/>
+<rect x="41.65" y="14.2" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 14.35)"/>
+<rect x="41.65" y="14.7" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 14.85)"/>
+<rect x="41.65" y="15.2" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 15.35)"/>
+<rect x="41.65" y="15.7" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 15.85)"/>
+<rect x="41.65" y="16.2" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 16.35)"/>
+<rect x="41.65" y="16.7" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 16.85)"/>
+<rect x="41.65" y="17.2" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 17.35)"/>
+<rect x="41.65" y="17.7" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 17.85)"/>
+<rect x="41.65" y="18.2" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 18.35)"/>
+<rect x="41.65" y="18.7" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 18.85)"/>
+<rect x="41.65" y="19.2" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 19.35)"/>
+<rect x="41.65" y="19.7" width="1.2" height="0.3" rx="0" transform="rotate(0 42.25 19.85)"/>
 </g>
 <g class="part" data-ref="U5">
-<rect x="19.1" y="20.05" width="0.5" height="0.3" rx="0.15" transform="rotate(0 19.35 20.2)"/>
-<rect x="19.1" y="20.55" width="0.5" height="0.3" rx="0.15" transform="rotate(0 19.35 20.7)"/>
-<rect x="19.1" y="21.05" width="0.5" height="0.3" rx="0.15" transform="rotate(0 19.35 21.2)"/>
-<rect x="19.1" y="21.55" width="0.5" height="0.3" rx="0.15" transform="rotate(0 19.35 21.7)"/>
-<rect x="19.1" y="22.05" width="0.5" height="0.3" rx="0.15" transform="rotate(0 19.35 22.2)"/>
-<rect x="20" y="22.5" width="0.3" height="0.5" rx="0.15" transform="rotate(0 20.15 22.75)"/>
-<rect x="20.5" y="22.5" width="0.3" height="0.5" rx="0.15" transform="rotate(0 20.65 22.75)"/>
-<rect x="21" y="22.5" width="0.3" height="0.5" rx="0.15" transform="rotate(0 21.15 22.75)"/>
-<rect x="21.5" y="22.5" width="0.3" height="0.5" rx="0.15" transform="rotate(0 21.65 22.75)"/>
-<rect x="22.2" y="22.05" width="0.5" height="0.3" rx="0.15" transform="rotate(0 22.45 22.2)"/>
-<rect x="22.2" y="21.55" width="0.5" height="0.3" rx="0.15" transform="rotate(0 22.45 21.7)"/>
-<rect x="22.2" y="21.05" width="0.5" height="0.3" rx="0.15" transform="rotate(0 22.45 21.2)"/>
-<rect x="22.2" y="20.55" width="0.5" height="0.3" rx="0.15" transform="rotate(0 22.45 20.7)"/>
-<rect x="22.2" y="20.05" width="0.5" height="0.3" rx="0.15" transform="rotate(0 22.45 20.2)"/>
-<rect x="21.5" y="19.4" width="0.3" height="0.5" rx="0.15" transform="rotate(0 21.65 19.65)"/>
-<rect x="21" y="19.4" width="0.3" height="0.5" rx="0.15" transform="rotate(0 21.15 19.65)"/>
-<rect x="20.5" y="19.4" width="0.3" height="0.5" rx="0.15" transform="rotate(0 20.65 19.65)"/>
-<rect x="20" y="19.4" width="0.3" height="0.5" rx="0.15" transform="rotate(0 20.15 19.65)"/>
-<rect x="19.8" y="20.1" width="2.2" height="2.2" rx="1.1" transform="rotate(0 20.9 21.2)"/>
+<rect x="32.45" y="18.5" width="0.5" height="0.3" rx="0.15" transform="rotate(0 32.7 18.65)"/>
+<rect x="32.45" y="19" width="0.5" height="0.3" rx="0.15" transform="rotate(0 32.7 19.15)"/>
+<rect x="32.45" y="19.5" width="0.5" height="0.3" rx="0.15" transform="rotate(0 32.7 19.65)"/>
+<rect x="32.45" y="20" width="0.5" height="0.3" rx="0.15" transform="rotate(0 32.7 20.15)"/>
+<rect x="32.45" y="20.5" width="0.5" height="0.3" rx="0.15" transform="rotate(0 32.7 20.65)"/>
+<rect x="33.35" y="20.95" width="0.3" height="0.5" rx="0.15" transform="rotate(0 33.5 21.2)"/>
+<rect x="33.85" y="20.95" width="0.3" height="0.5" rx="0.15" transform="rotate(0 34 21.2)"/>
+<rect x="34.35" y="20.95" width="0.3" height="0.5" rx="0.15" transform="rotate(0 34.5 21.2)"/>
+<rect x="34.85" y="20.95" width="0.3" height="0.5" rx="0.15" transform="rotate(0 35 21.2)"/>
+<rect x="35.55" y="20.5" width="0.5" height="0.3" rx="0.15" transform="rotate(0 35.8 20.65)"/>
+<rect x="35.55" y="20" width="0.5" height="0.3" rx="0.15" transform="rotate(0 35.8 20.15)"/>
+<rect x="35.55" y="19.5" width="0.5" height="0.3" rx="0.15" transform="rotate(0 35.8 19.65)"/>
+<rect x="35.55" y="19" width="0.5" height="0.3" rx="0.15" transform="rotate(0 35.8 19.15)"/>
+<rect x="35.55" y="18.5" width="0.5" height="0.3" rx="0.15" transform="rotate(0 35.8 18.65)"/>
+<rect x="34.85" y="17.85" width="0.3" height="0.5" rx="0.15" transform="rotate(0 35 18.1)"/>
+<rect x="34.35" y="17.85" width="0.3" height="0.5" rx="0.15" transform="rotate(0 34.5 18.1)"/>
+<rect x="33.85" y="17.85" width="0.3" height="0.5" rx="0.15" transform="rotate(0 34 18.1)"/>
+<rect x="33.35" y="17.85" width="0.3" height="0.5" rx="0.15" transform="rotate(0 33.5 18.1)"/>
+<rect x="33.15" y="18.55" width="2.2" height="2.2" rx="1.1" transform="rotate(0 34.25 19.65)"/>
 </g>
 <g class="part" data-ref="U6">
-<rect x="94.288" y="3.287" width="1.325" height="0.6" rx="0.3" transform="rotate(-90 94.95 3.587)"/>
-<rect x="95.238" y="3.287" width="1.325" height="0.6" rx="0.3" transform="rotate(-90 95.9 3.587)"/>
-<rect x="96.188" y="3.287" width="1.325" height="0.6" rx="0.3" transform="rotate(-90 96.85 3.587)"/>
-<rect x="96.188" y="1.012" width="1.325" height="0.6" rx="0.3" transform="rotate(-90 96.85 1.312)"/>
-<rect x="95.238" y="1.012" width="1.325" height="0.6" rx="0.3" transform="rotate(-90 95.9 1.312)"/>
-<rect x="94.288" y="1.012" width="1.325" height="0.6" rx="0.3" transform="rotate(-90 94.95 1.312)"/>
+<rect x="94.675" y="4.05" width="1.325" height="0.6" rx="0.3" transform="rotate(-180 95.338 4.35)"/>
+<rect x="94.675" y="3.1" width="1.325" height="0.6" rx="0.3" transform="rotate(-180 95.338 3.4)"/>
+<rect x="94.675" y="2.15" width="1.325" height="0.6" rx="0.3" transform="rotate(-180 95.338 2.45)"/>
+<rect x="92.4" y="2.15" width="1.325" height="0.6" rx="0.3" transform="rotate(-180 93.062 2.45)"/>
+<rect x="92.4" y="3.1" width="1.325" height="0.6" rx="0.3" transform="rotate(-180 93.062 3.4)"/>
+<rect x="92.4" y="4.05" width="1.325" height="0.6" rx="0.3" transform="rotate(-180 93.062 4.35)"/>
 </g>
 </g>
 <g class="labels" stroke="none">
