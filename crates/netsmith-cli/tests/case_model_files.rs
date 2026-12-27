@@ -52,15 +52,37 @@ fn check_warns_of_a_missing_case_model() {
 }
 
 #[test]
-fn fab_with_strict_constraints_refuses_a_missing_case_model() {
+fn fab_and_build_with_strict_refuse_a_missing_case_model() {
     let root = project("case-fab-strict", SHELL);
+    // `board build` and `board check` warn of it, and with `--strict` refuse it in `fab`'s words.
+    for verb in ["build", "check"] {
+        let mut args = vec!["board", verb, "src/main.nsm"];
+        if verb == "build" {
+            args.extend(["--out", "out"]);
+        }
+        let run = netsmith(&root, &args);
+        let err = String::from_utf8_lossy(&run.stderr);
+        assert!(run.status.success(), "{verb}: {err}");
+        assert!(
+            err.contains("warning: LedExample: `shell.file` names `case/box.step`"),
+            "{verb}: {err}"
+        );
+        args.push("--strict");
+        let run = netsmith(&root, &args);
+        let err = String::from_utf8_lossy(&run.stderr);
+        assert_eq!(run.status.code(), Some(1), "{verb}: {err}");
+        assert!(
+            err.contains("error: LedExample: `shell.file` names `case/box.step`")
+                && err.contains("this is an error because constraints are strict"),
+            "{verb}: {err}"
+        );
+    }
     let run = netsmith(
         &root,
         &[
             "board", "fab",
             "src/main.nsm",
-            "--constraints",
-            "error",
+            "--strict",
             "--out",
             "fab",
         ],

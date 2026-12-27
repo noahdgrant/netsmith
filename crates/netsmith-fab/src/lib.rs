@@ -329,7 +329,7 @@ impl std::fmt::Display for Error {
             ),
             Self::Constraints { count, report, .. } => write!(
                 f,
-                "{count} requirement(s) of the design on where parts go are not met; --allow-drc-violations does not waive them, only `constraints = \"warn\"` in netsmith.toml or --constraints warn lists them as warnings instead. The errors:\n\n{}",
+                "{count} requirement(s) of the design on where parts go are not met; --allow-drc-violations does not waive them, only `constraints = \"warn\"` in netsmith.toml (and no --strict) lists them as warnings instead. The errors:\n\n{}",
                 report.trim_end()
             ),
             Self::Gerber(e) => write!(f, "{e}"),

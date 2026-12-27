@@ -754,7 +754,7 @@ struct PlacementChecks {
 /// room among the parts that stay where they are (`no_room`, issue #1283,
 /// [`netsmith_pcb::parts_without_room`]), as `fab` says it before placing; and, as a warning, a
 /// part the file places that states no height under a height limit (`height_unchecked`, issue
-/// #1727), as `fab` warns of it. Each finding has the line of its entry.
+/// #1727), as `fab` warns of it (an error when `strict`). Each finding has the line of its entry.
 pub fn check(
     design: &Design,
     file: &Path,
@@ -885,10 +885,15 @@ pub fn check(
                 unchecked,
             }) => {
                 // A part that states no height under a limit (issue #1727): `fab`'s warning,
-                // which does not stop it unless its constraints are strict.
+                // which does not stop it unless its constraints are strict; an error when
+                // `strict` (`--strict` makes every warning an error, the owner, 2026-12-27).
                 for (path, message) in unchecked {
                     findings.push(Finding {
-                        severity: Severity::Warning,
+                        severity: if strict {
+                            Severity::Error
+                        } else {
+                            Severity::Warning
+                        },
                         kind: "height_unchecked",
                         line: lines.get(&path).copied(),
                         path: Some(path),

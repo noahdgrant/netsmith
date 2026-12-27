@@ -11,7 +11,7 @@
 //! **What each finding stops** (the owner's answers on #430):
 //! - `case_collision` (a body of a stated or catalog height, stated pins, or the board, in a
 //!   case solid) is an error: `fab` refuses, and neither `--allow-drc-violations` nor
-//!   `--constraints warn` waives it, as `too_tall` is.
+//!   `constraints = "warn"` waives it, as `too_tall` is.
 //! - `case_unchecked` (a part of unknown height under the case, a standard height that
 //!   collides, a shell that is not closed, a file that is not there) is a warning, and an error
 //!   when constraints are strict, as `height_unchecked` is. A file that is there and that the

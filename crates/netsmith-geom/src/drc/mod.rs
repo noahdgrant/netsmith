@@ -65,8 +65,8 @@
 //! Findings tab lists the findings of a routed board with source `drc`; it leaves out the missing
 //! connections (the ratsnest's, listed as `unrouted`) and overlapping courtyards (the placement
 //! check's). `--allow-drc-violations` lets a package through with errors, and never waives a
-//! placement requirement: a `constraint` finding stops `fab` unless `constraints = "warn"` or
-//! `--constraints warn` says otherwise (ADR 0045 section 8).
+//! placement requirement: a `constraint` finding stops `fab` unless `constraints = "warn"` in
+//! netsmith.toml says otherwise (ADR 0045 section 8).
 //!
 //! **Rules that are not KiCad's** (the cross-check counts them and does not compare them, except
 //! the six of the `.kicad_dru`, `pad_to_pad`, `hole_to_track`, `pad_hole_to_hole`, `npth_drill`,

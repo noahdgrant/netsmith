@@ -587,7 +587,7 @@ fn fab_names_headers_whose_windows_overlap_before_placing() {
 
 #[test]
 fn constraints_as_warnings_do_not_stop_fab_at_the_lines_before_routing() {
-    // `--constraints warn`: the lines that are not met are warnings, listed by the check
+    // `constraints = "warn"`: the lines that are not met are warnings, listed by the check
     // after the routing as ever; the early refusal is for errors only.
     let (_dir, made) = fab("warn", 2, "", (40, 30), PITCH_AND_WINDOWS, true);
     let made = made.unwrap_or_else(|e| panic!("{e}"));

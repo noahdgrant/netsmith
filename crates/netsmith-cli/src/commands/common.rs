@@ -394,10 +394,13 @@ pub(super) fn target_offline(
     let target = resolve(file).map_err(fail)?.with_offline(offline);
     let loader = target.loader().map_err(fail)?;
     let mut policy = timings::stage("catalogs", "", || target.policy()).map_err(fail)?;
-    // `--strict` makes guideline findings errors for this run; the manifest's
-    // `guidelines = "error"` already has (ADR 0036).
+    // `--strict` makes every warning an error for this run: the guideline findings (the
+    // manifest's `guidelines = "error"` already has, ADR 0036), and an unmet requirement on
+    // where a part goes over the manifest's `constraints = "warn"` (the owner, 2026-12-27).
     if strict {
-        policy = policy.with_strict_guidelines(true);
+        policy = policy
+            .with_strict_guidelines(true)
+            .with_constraints_warn(false);
     }
     Ok((target, loader, policy))
 }

@@ -15,7 +15,7 @@ use super::common::{self, libraries, no_boards, target_offline};
 #[derive(Debug, PartialEq, ClapArgs)]
 #[command(args_override_self = true)]
 #[command(
-    after_long_help = "With no file, `fab` acts on the project's boards (see netsmith.toml).\n\n`fab` writes the Gerbers, drill files and placement file itself and runs netsmith's own design rules check (ADR 0037), so it does not need KiCad. An error of the check (a clearance, a short, a missing connection, a hole, the edge, a courtyard, a keepout) stops `fab`: the first line of the message says that no package was written and where the KiCad board is, with what each of two flags does. `--allow-drc-violations` packages the board anyway to order from, and `fab-notes.txt` then says the board is not clean. `--for-review` writes the files to look at instead (the KiCad board and project, `<board>-gerbers-REVIEW.zip`, the SVG, the `.glb` and `.step`, the schematic PDF, the pictures of the copper `<board>-top-REVIEW.png`, `<board>-inner<n>-REVIEW.png` and `<board>-bottom-REVIEW.png`, which are the bytes `view pcb --layer <layer> --drc --islands` draws of the board `fab` routed and which `--no-pictures` leaves out, and `fab-notes.txt` with the findings), each marked FOR REVIEW, NOT FOR ORDER, with no `bom.csv` and no `cpl.csv`; the run still exits 1 while a finding it waived stands, and `project order` refuses such a package. Besides the errors of the check it waives the requirements on where parts go and the board's own limits that stop `fab` at placement (a part over a height limit or a keepout's `.max_height`, a part or a pad in a keepout, a part over pins that protrude, a collision with a case model, and with strict constraints a part of unknown height under a limit), and `fab-notes.txt` lists every finding it waived under `FOR REVIEW, NOT FOR ORDER` at its top; with `--format json` each is a finding of code `fab` with `waived: \"for-review\"`. Courtyards that overlap, a part outside the outline or over a cutout, and lines proved unable to hold together still stop it. The warnings of the check (silkscreen on a pad, a narrow mask web, a via in a pad) are listed in the notes. It writes, for each board, a Gerber zip, `bom.csv`, `cpl.csv`, `bom-alternates.csv` (only when the board states an `alternate`: each alternate with the designator it replaces, not read by the board house; `bom.csv` and `cpl.csv` have the fitted part only), `fab-notes.txt`, the `.kicad_pcb` and `.kicad_pro`, an `.svg`, and the board's 3D scene as `<board>.glb` (outside the Gerber zip; the scene of the routed board, the bytes `dev board3d --glb` writes for it; docs/BOARD3D.md), and the board as STEP, `<board>.step`, for mechanical CAD (outside the Gerber zip; the bytes `dev board3d --step` writes). Read `fab-notes.txt` before you order.\n\n`--cross-check` checks the Gerbers against the board, also with no KiCad: each copper layer of the zip, drawn as `view gerber` draws it, is compared pixel by pixel with the board model as `view pcb` draws it (40 pixels a millimetre; at most 1% of the pixels differ and 0.1% beyond 0.05 mm). A difference stops `fab` and lists each place as a `--region` box to draw with both commands; the result is in `fab-notes.txt` and, with `--format json`, a finding of code `fab`. With KiCad installed the KiCad cross-check runs as well (`cross-check-<file>.png` shows each layer that differs); without it the viewer comparison runs alone, and `fab-notes.txt` says so. A panel's cross-check is KiCad's alone.\n\nA board the router cannot finish is still written, marked INCOMPLETE, and the run ends in an error. Beside it, `routing-failure.txt` lists each connection left with its net, its two pads and their places and the parts most of them end on, and then, for each line the router left, the stage it last failed in (the first pass, the try with less room, ripping up, the negotiation, the rounds that rip up whole nets, or out of time) and the nets whose copper stands in its way, or, where no path crosses only other nets' copper, the pads, vias and edge that wall it in; `routing-report.json` has the same for a program, with a crowding map of the board (1 mm squares, how often the router's searches across other nets' copper passed through each), which shows where the board is fought over.\n\nWith `--format json` the progress goes nowhere unless `--progress json` prints it as JSON lines on stderr, and the notes of `fab-notes.txt` (\"before you order\") are findings with the code `fab`. Each board of `boards` has `routes`, the nets the routing made long against the straight length between their pads (`long`) and the nets with the most vias (`most_vias`), each with `net`, `length`, `straight`, `ratio` and `vias`, as the notes' `routed long:` and `most vias:` lines list them; it is left out when both are empty. A finding about requirements of the physical file that are not met has them as data in `requirements` (the requirement, what was measured, the window it allows and how far out it is), and the refusal because the parts do not fit has every overlapping pair, every part outside and every part's final place in `does_not_fit`. The lines of the physical file and locks of the layout file that cannot all hold are in `conflicts` (each with its kind, the lines, the parts with the box each courtyard lies within, and the overlap); a courtyard past an edge nobody stated and a part bigger than the outline (`past_edge`, `too_big`), proved before placing, are there too. Each line of a conflict has the window it allows (`measure`, `unit`, `min` and `max`, or `allowed_side`). With constraints as warnings, the lines that cannot all hold are findings of code `place` (the code `board build --format json` gives what is proved before placing) with their `conflicts`. The faults of the placement check where the placer ended are in `placement` (each with its kind, the parts with their courtyards, and its numbers). A lock of the layout file that breaks a requirement has `requirements` and `placement` of the board as the lock leaves it.\n\nThe height check cannot check a part of unknown height: one warning, `height_unknown`, on stderr and in `fab-notes.txt`, lists every such part that stands under a height limit or under another part's body, with the limit that would apply (for a body that states no `.standoff`, the limit its standoff would put over the part). It is a warning always: `fab` still passes. State each part's `.height` to leave it (docs/language/04-the-shape-of-a-board.md, _Height limits_)."
+    after_long_help = "With no file, `fab` acts on the project's boards (see netsmith.toml).\n\n`fab` writes the Gerbers, drill files and placement file itself and runs netsmith's own design rules check (ADR 0037), so it does not need KiCad. An error of the check (a clearance, a short, a missing connection, a hole, the edge, a courtyard, a keepout) stops `fab`: the first line of the message says that no package was written and where the KiCad board is, with what each of two flags does. `--allow-drc-violations` packages the board anyway to order from, and `fab-notes.txt` then says the board is not clean. `--for-review` writes the files to look at instead (the KiCad board and project, `<board>-gerbers-REVIEW.zip`, the SVG, the `.glb` and `.step`, the schematic PDF, the pictures of the copper `<board>-top-REVIEW.png`, `<board>-inner<n>-REVIEW.png` and `<board>-bottom-REVIEW.png`, which are the bytes `view pcb --layer <layer> --drc --islands` draws of the board `fab` routed and which `--no-pictures` leaves out, and `fab-notes.txt` with the findings), each marked FOR REVIEW, NOT FOR ORDER, with no `bom.csv` and no `cpl.csv`; the run still exits 1 while a finding it waived stands, and `project order` refuses such a package. Besides the errors of the check it waives the requirements on where parts go and the board's own limits that stop `fab` at placement (a part over a height limit or a keepout's `.max_height`, a part or a pad in a keepout, a part over pins that protrude, a collision with a case model, and with strict constraints (`--strict`, or `constraints = \"error\"` in netsmith.toml) a part of unknown height under a limit), and `fab-notes.txt` lists every finding it waived under `FOR REVIEW, NOT FOR ORDER` at its top; with `--format json` each is a finding of code `fab` with `waived: \"for-review\"`. Courtyards that overlap, a part outside the outline or over a cutout, and lines proved unable to hold together still stop it. The warnings of the check (silkscreen on a pad, a narrow mask web, a via in a pad) are listed in the notes. It writes, for each board, a Gerber zip, `bom.csv`, `cpl.csv`, `bom-alternates.csv` (only when the board states an `alternate`: each alternate with the designator it replaces, not read by the board house; `bom.csv` and `cpl.csv` have the fitted part only), `fab-notes.txt`, the `.kicad_pcb` and `.kicad_pro`, an `.svg`, and the board's 3D scene as `<board>.glb` (outside the Gerber zip; the scene of the routed board, the bytes `dev board3d --glb` writes for it; docs/BOARD3D.md), and the board as STEP, `<board>.step`, for mechanical CAD (outside the Gerber zip; the bytes `dev board3d --step` writes). Read `fab-notes.txt` before you order.\n\n`--cross-check` checks the Gerbers against the board, also with no KiCad: each copper layer of the zip, drawn as `view gerber` draws it, is compared pixel by pixel with the board model as `view pcb` draws it (40 pixels a millimetre; at most 1% of the pixels differ and 0.1% beyond 0.05 mm). A difference stops `fab` and lists each place as a `--region` box to draw with both commands; the result is in `fab-notes.txt` and, with `--format json`, a finding of code `fab`. With KiCad installed the KiCad cross-check runs as well (`cross-check-<file>.png` shows each layer that differs); without it the viewer comparison runs alone, and `fab-notes.txt` says so. A panel's cross-check is KiCad's alone.\n\nA board the router cannot finish is still written, marked INCOMPLETE, and the run ends in an error. Beside it, `routing-failure.txt` lists each connection left with its net, its two pads and their places and the parts most of them end on, and then, for each line the router left, the stage it last failed in (the first pass, the try with less room, ripping up, the negotiation, the rounds that rip up whole nets, or out of time) and the nets whose copper stands in its way, or, where no path crosses only other nets' copper, the pads, vias and edge that wall it in; `routing-report.json` has the same for a program, with a crowding map of the board (1 mm squares, how often the router's searches across other nets' copper passed through each), which shows where the board is fought over.\n\nWith `--format json` the progress goes nowhere unless `--progress json` prints it as JSON lines on stderr, and the notes of `fab-notes.txt` (\"before you order\") are findings with the code `fab`. Each board of `boards` has `routes`, the nets the routing made long against the straight length between their pads (`long`) and the nets with the most vias (`most_vias`), each with `net`, `length`, `straight`, `ratio` and `vias`, as the notes' `routed long:` and `most vias:` lines list them; it is left out when both are empty. A finding about requirements of the physical file that are not met has them as data in `requirements` (the requirement, what was measured, the window it allows and how far out it is), and the refusal because the parts do not fit has every overlapping pair, every part outside and every part's final place in `does_not_fit`. The lines of the physical file and locks of the layout file that cannot all hold are in `conflicts` (each with its kind, the lines, the parts with the box each courtyard lies within, and the overlap); a courtyard past an edge nobody stated and a part bigger than the outline (`past_edge`, `too_big`), proved before placing, are there too. Each line of a conflict has the window it allows (`measure`, `unit`, `min` and `max`, or `allowed_side`). With constraints as warnings, the lines that cannot all hold are findings of code `place` (the code `board build --format json` gives what is proved before placing) with their `conflicts`. The faults of the placement check where the placer ended are in `placement` (each with its kind, the parts with their courtyards, and its numbers). A lock of the layout file that breaks a requirement has `requirements` and `placement` of the board as the lock leaves it.\n\nThe height check cannot check a part of unknown height: one warning, `height_unknown`, on stderr and in `fab-notes.txt`, lists every such part that stands under a height limit or under another part's body, with the limit that would apply (for a body that states no `.standoff`, the limit its standoff would put over the part). It is a warning always: `fab` still passes. State each part's `.height` to leave it (docs/language/04-the-shape-of-a-board.md, _Height limits_)."
 )]
 pub struct Args {
     /// The source file; with none, the project's boards (see netsmith.toml).
@@ -46,7 +46,7 @@ pub struct Args {
     ///
     /// `fab-notes.txt` then says the board is not clean. It never waives a `[constraint]` finding:
     /// a requirement on where a part goes is relaxed only by `constraints = "warn"` in
-    /// netsmith.toml or `--constraints warn`.
+    /// netsmith.toml.
     #[arg(long)]
     pub allow_drc_violations: bool,
     /// Write review files of a board with findings, marked FOR REVIEW, never to order.
@@ -93,7 +93,12 @@ pub struct Args {
     /// Each copper layer of the Gerbers is drawn as `view gerber` draws it and compared with the board as `view pcb` draws it (the limits are in the language guide); a difference stops `fab`, lists each place as a `--region` box and is a finding of `fab-notes.txt`. This needs no KiCad. With KiCad's command-line tool installed (`$KICAD_CLI`, then `kicad-cli` or `kicad-cli.exe` on `PATH`, then Windows KiCad 9 under WSL) the files and the findings are compared with KiCad's own plot and check too; without it only the viewer comparison runs, and `fab-notes.txt` says so.
     #[arg(long)]
     pub cross_check: bool,
-    /// Make guideline findings, and a part with no room among locked parts, errors for this run.
+    /// Make every warning an error for this run.
+    ///
+    /// The guideline findings, a part with no room among locked parts, a part of unknown height
+    /// under a limit (`height_unchecked`), a case model's fit not checked (`case_unchecked`), and
+    /// an unmet requirement on where a part goes even when netsmith.toml says `constraints =
+    /// "warn"`.
     #[arg(long)]
     pub strict: bool,
     /// Stop when the pick lock or the pin file would change; implies `--pins locked`.
@@ -102,11 +107,6 @@ pub struct Args {
     /// file rewritten (`--locked` wins over `--pins auto`).
     #[arg(long)]
     pub locked: bool,
-    /// Whether an unmet part placement requirement stops `fab`, over netsmith.toml.
-    ///
-    /// It wins over `constraints` in netsmith.toml for this run.
-    #[arg(long, value_enum)]
-    pub constraints: Option<Constraints>,
     /// What a board that does not route may do with its pins, over netsmith.toml.
     ///
     /// `pins` in netsmith.toml sets it for a project; the default is `auto` (ADR 0101).
@@ -178,14 +178,6 @@ pub struct Args {
     pub output: common::Output,
 }
 
-impl Args {
-    /// `Some(true)` lists an unmet requirement on where a part goes instead of stopping the run,
-    /// `Some(false)` stops even if the manifest says `warn`, `None` leaves it to the manifest.
-    pub fn constraints_warn(&self) -> Option<bool> {
-        self.constraints.map(|c| c == Constraints::Warn)
-    }
-}
-
 /// Makes the fab package of each board.
 pub fn run(args: Args) -> ExitCode {
     let format: Format = args.output.format.into();
@@ -210,7 +202,6 @@ pub fn run(args: Args) -> ExitCode {
 
 /// `fab` of the files or the project's boards.
 fn run_chosen(args: &Args, format: Format) -> ExitCode {
-    let constraints_warn = args.constraints_warn();
     timings::stage("fab.total", "", || {
         run_fab(
             args.file.as_deref(),
@@ -223,7 +214,6 @@ fn run_chosen(args: &Args, format: Format) -> ExitCode {
             args.cross_check,
             args.strict,
             args.locked,
-            constraints_warn,
             args.no_glb,
             args.no_step,
             args.no_pdf,
@@ -242,8 +232,6 @@ fn run_chosen(args: &Args, format: Format) -> ExitCode {
     })
 }
 
-/// Whether constraints were asked to be strict, for this target and this run's
-/// `--constraints` (see [`netsmith_fabricate::fab::constraints_strict`]).
 /// The project's `track_margin`, or the default.
 fn track_margin(target: &Target) -> f64 {
     target
@@ -298,13 +286,15 @@ fn step_wanted(target: &Target, no_step: bool) -> bool {
             .unwrap_or(true)
 }
 
-fn strict_heights(target: &Target, flag: Option<bool>) -> bool {
+/// Whether constraints are strict, for this target and this run's `--strict` (see
+/// [`netsmith_fabricate::fab::constraints_strict`]).
+pub(super) fn strict_heights(target: &Target, strict: bool) -> bool {
     netsmith_fabricate::fab::constraints_strict(
         target
             .project
             .as_ref()
             .and_then(|p| p.manifest.constraints.as_deref()),
-        flag,
+        strict,
     )
 }
 
@@ -320,7 +310,6 @@ fn run_fab(
     cross_check: bool,
     strict: bool,
     locked: bool,
-    constraints_warn: Option<bool>,
     no_glb: bool,
     no_step: bool,
     no_pdf: bool,
@@ -335,15 +324,10 @@ fn run_fab(
     let mut report = Report::new("fab");
     // The places of its findings (the placement's boxes) are in the outline's frame.
     report.frame = Some(crate::frame::Frame::Outline.name());
-    let (target, loader, mut policy) = match target_offline(file, strict, offline) {
+    let (target, loader, policy) = match target_offline(file, strict, offline) {
         Ok(t) => t,
         Err(code) => return code,
     };
-    // `--constraints warn|error` is for this run and wins over the manifest's `constraints`
-    // (ADR 0045).
-    if let Some(warn) = constraints_warn {
-        policy = policy.with_constraints_warn(warn);
-    }
     if no_boards(&target) {
         return ExitCode::from(2);
     }
@@ -392,7 +376,7 @@ fn run_fab(
         all_refusals,
         cross_check,
         only: None,
-        strict_heights: strict_heights(&target, constraints_warn),
+        strict_heights: strict_heights(&target, strict),
         lock: None,
         track_margin: track_margin(&target),
         rip_rounds: rip_rounds_of(&target, rip_rounds),
@@ -829,7 +813,6 @@ pub(super) fn run_order(
     locked: bool,
     accept_via_in_pad: bool,
     all_refusals: bool,
-    constraints_warn: Option<bool>,
     no_glb: bool,
     no_step: bool,
     no_pdf: bool,
@@ -838,13 +821,10 @@ pub(super) fn run_order(
     format: Format,
 ) -> ExitCode {
     let json = format == Format::Json;
-    let (target, loader, mut policy) = match target_offline(None, strict, offline) {
+    let (target, loader, policy) = match target_offline(None, strict, offline) {
         Ok(t) => t,
         Err(code) => return code,
     };
-    if let Some(warn) = constraints_warn {
-        policy = policy.with_constraints_warn(warn);
-    }
     let orders = target
         .project
         .as_ref()
@@ -912,7 +892,7 @@ pub(super) fn run_order(
         review_pictures: false,
         all_refusals,
         cross_check,
-        strict_heights: strict_heights(&target, constraints_warn),
+        strict_heights: strict_heights(&target, strict),
         lock: None,
         track_margin: track_margin(&target),
         rip_rounds: rip_rounds_of(&target, rip_rounds),
@@ -1037,15 +1017,6 @@ pub(super) fn run_order(
     }
 }
 
-/// `board fab --constraints`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum Constraints {
-    /// An unmet requirement is listed instead of stopping `fab`.
-    Warn,
-    /// It stops `fab`, whatever netsmith.toml says.
-    Error,
-}
-
 /// `board fab --pins`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Pins {
@@ -1102,7 +1073,6 @@ mod tests {
                 cross_check: false,
                 strict: false,
                 locked: false,
-                constraints: None,
                 pins: None,
                 no_glb: false,
                 no_step: false,
@@ -1267,30 +1237,28 @@ mod tests {
     }
 
     #[test]
-    fn fab_takes_pins_and_constraints_for_one_run() {
+    fn fab_takes_pins_for_one_run_and_no_constraints_flag() {
         assert_eq!(fab(&["--pins", "locked"]).pins, Some(super::Pins::Locked));
         assert_eq!(fab(&["--pins", "auto"]).pins, Some(super::Pins::Auto));
         assert_eq!(fab(&[]).pins, None, "the manifest decides");
-        assert_eq!(
-            fab(&["--constraints", "warn"]).constraints_warn(),
-            Some(true)
-        );
-        assert_eq!(
-            fab(&["--constraints", "error"]).constraints_warn(),
-            Some(false)
-        );
-        assert_eq!(fab(&[]).constraints_warn(), None, "the manifest decides");
         let e = parse(&["board", "fab", "--pins", "swap"]).unwrap_err();
         assert!(
             e.contains("swap") && e.contains("auto") && e.contains("locked"),
             "{e}"
         );
-        let e = parse(&["board", "fab", "--constraints", "off"]).unwrap_err();
-        assert!(
-            e.contains("off") && e.contains("warn") && e.contains("error"),
-            "{e}"
-        );
         assert!(parse(&["board", "fab", "--pins"]).is_err());
-        assert!(parse(&["board", "build", "--constraints", "warn"]).is_err());
+        // `--strict` is the one strict flag (the owner, 2026-12-27): `--constraints` is gone,
+        // with clap's own error (its tip of a similar argument is clap's, not a moved flag's).
+        for line in [
+            &["board", "fab", "--constraints", "warn"][..],
+            &["board", "fab", "--constraints", "error"],
+            &["project", "order", "x", "--constraints", "warn"],
+        ] {
+            let e = parse(line).unwrap_err();
+            assert!(
+                e.contains("unexpected argument '--constraints' found"),
+                "{line:?}: {e}"
+            );
+        }
     }
 }

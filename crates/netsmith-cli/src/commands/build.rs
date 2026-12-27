@@ -21,11 +21,13 @@ pub struct Args {
     /// The folder to write into.
     #[arg(long, value_name = "DIR")]
     pub out: Option<PathBuf>,
-    /// Make guideline findings, and a part with no room among locked parts, errors for this run.
+    /// Make every warning an error for this run.
     ///
-    /// Like `guidelines = "error"` in netsmith.toml (ADR 0036); without it a finding against a
-    /// guideline, and a part the placer places that no free rectangle among the locked parts
-    /// holds (issue #1283), is a warning.
+    /// A finding against a guideline (as `guidelines = "error"` in netsmith.toml, ADR 0036), a
+    /// part the placer places that no free rectangle among the locked parts holds (issue #1283),
+    /// a case model's file that is not there (`case_unchecked`), and a requirement the lines
+    /// prove cannot hold even when netsmith.toml says `constraints = "warn"`; without it each
+    /// is a warning.
     #[arg(long)]
     pub strict: bool,
     /// Stop, before anything is written, when the pick lock or the pin file would change.
@@ -329,13 +331,29 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
         let mut misplaced = false;
         for b in &mut boards {
             let label = b.label();
-            let found = netsmith_fabricate::models::locate(
+            let mut found = netsmith_fabricate::models::locate(
                 &mut b.design,
                 &places,
                 Some(&libraries.mapping),
             );
-            // A case model that is not there leaves the fit unchecked (ADR 0109): a warning
-            // here, and an error from `fab` when constraints are strict.
+            // A case model that is not there leaves the fit unchecked (ADR 0109): a warning,
+            // and an error when constraints are strict (`--strict`, or `constraints = "error"`
+            // in the manifest), in `fab`'s words.
+            if super::fab::strict_heights(&target, run.strict) {
+                for unchecked in &found.unchecked {
+                    misplaced = true;
+                    let error = netsmith_fabricate::fab::case_model_missing_error(unchecked);
+                    fail(
+                        &mut report,
+                        Finding {
+                            board: Some(label.clone()),
+                            ..Finding::plain(Severity::Error, "design", error.clone())
+                        },
+                        &format!("error: {label}: {error}\n"),
+                    );
+                }
+                found.unchecked.clear();
+            }
             for warning in found.warnings.iter().chain(&found.unchecked) {
                 if json {
                     report.findings.push(Finding {

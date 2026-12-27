@@ -307,7 +307,7 @@ impl Code {
         matches!(self, Code::SystemCollision | Code::MateMisaligned)
     }
 
-    /// Whether the finding is an error when constraints are strict (`--constraints error` or
+    /// Whether the finding is an error when constraints are strict (`--strict` or
     /// `constraints = "error"`); otherwise those that are not [`Code::error`] are warnings.
     pub fn is_error(self, strict: bool) -> bool {
         self.error() || strict

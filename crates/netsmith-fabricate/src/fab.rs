@@ -140,15 +140,21 @@ pub fn fab(
 /// (`netsmith_router::RouteOptions::work_budget`), and the hang guard of each run.
 pub use netsmith_router::{DEFAULT_HANG_GUARD, DEFAULT_WORK_BUDGET as DEFAULT_ROUTE_BUDGET};
 
-/// Whether constraints were asked to be strict: `--constraints error` for this run
-/// (`flag == Some(false)`, `Some(true)` being `warn`), else `constraints = "error"` in the
-/// manifest. Unset is not strict here, though a violated requirement is an error either way
-/// (ADR 0045, "Height limits").
-pub fn constraints_strict(manifest: Option<&str>, flag: Option<bool>) -> bool {
-    match flag {
-        Some(warn) => !warn,
-        None => manifest == Some("error"),
-    }
+/// Whether constraints are strict, so that what a run could not check (a part of unknown height
+/// under a limit, a case model's fit) is an error: `--strict` for this run (`strict`), which makes
+/// every warning an error and wins over `constraints = "warn"`, or `constraints = "error"`
+/// written in the manifest. Unset is not strict here, though a violated requirement is an error
+/// either way (ADR 0045, "Height limits"; the owner, 2026-12-27).
+pub fn constraints_strict(manifest: Option<&str>, strict: bool) -> bool {
+    strict || manifest == Some("error")
+}
+
+/// The error a case model's file that is not there is when constraints are strict
+/// ([`constraints_strict`]): `fab` says it, and `board build` and `board check` with `--strict`.
+pub fn case_model_missing_error(unchecked: &str) -> String {
+    format!(
+        "{unchecked}; this is an error because constraints are strict (`--strict` or `constraints = \"error\"`), and `--allow-drc-violations` does not waive it: add the file"
+    )
 }
 
 /// How `fab` goes about it.
@@ -209,8 +215,8 @@ pub struct FabOptions {
     /// Make only the boards with these labels (`Unit`, `DevKit/carrier`) and skip the rest of
     /// the file. `None` makes every board. An order uses it (ADR 0035).
     pub only: Option<Vec<String>>,
-    /// Constraints were asked to be strict (`board fab --constraints error`, or `constraints =
-    /// "error"` in the manifest, and not the default): a part under a height limit that states
+    /// Constraints are strict (`board fab --strict`, or `constraints = "error"` in the manifest,
+    /// and not the default; [`constraints_strict`]): a part under a height limit that states
     /// no height is then an error and not a warning (ADR 0045, "Height limits").
     /// `--allow-drc-violations` does not waive it.
     pub strict_heights: bool,
@@ -733,7 +739,8 @@ pub fn fab_detailed(
             for unchecked in found.unchecked {
                 if options.strict_heights {
                     errors.push_str(&format!(
-                        "error: {label}: {unchecked}; this is an error because constraints are strict (`--constraints error` or `constraints = \"error\"`), and `--allow-drc-violations` does not waive it: add the file, or run with `--constraints warn`\n"
+                        "error: {label}: {}\n",
+                        case_model_missing_error(&unchecked)
                     ));
                 } else {
                     say(format!("warning: {label}: {unchecked}"));
@@ -1655,7 +1662,7 @@ fn fab_board_tallied(
                 .iter()
                 .map(|u| {
                     fail(format!(
-                        "{u}; this is an error because constraints are strict (`--constraints error` or `constraints = \"error\"`), and `--allow-drc-violations` does not waive it: state the height, or run with `--constraints warn`"
+                        "{u}; this is an error because constraints are strict (`--strict` or `constraints = \"error\"`), and `--allow-drc-violations` does not waive it: state the height"
                     ))
                 })
                 .collect::<String>()
@@ -2679,10 +2686,10 @@ fn case_refusal(f: &netsmith_3d::FitFinding) -> String {
             "{kind}: {f}; a case model netsmith cannot read stops `fab`, and `--allow-drc-violations` does not waive it"
         ),
         (CaseWeight::Error, _) => format!(
-            "{kind}: {f}; a collision with the case stops `fab`, and neither `--allow-drc-violations` nor `--constraints warn` waives it: move or lower the part, or correct the case model's placement (`.x`, `.y`, `.z`, `.rx`, `.ry`, `.rz`)"
+            "{kind}: {f}; a collision with the case stops `fab`, and neither `--allow-drc-violations` nor `constraints = \"warn\"` waives it: move or lower the part, or correct the case model's placement (`.x`, `.y`, `.z`, `.rx`, `.ry`, `.rz`)"
         ),
         _ => format!(
-            "{kind}: {f}; this is an error because constraints are strict (`--constraints error` or `constraints = \"error\"`), and `--allow-drc-violations` does not waive it: state the height, close the shell, or run with `--constraints warn`"
+            "{kind}: {f}; this is an error because constraints are strict (`--strict` or `constraints = \"error\"`), and `--allow-drc-violations` does not waive it: state the height or close the shell"
         ),
     }
 }

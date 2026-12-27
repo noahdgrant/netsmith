@@ -14,7 +14,7 @@ pub struct Args {
     /// The source file; with none, the project's boards.
     #[arg(value_name = "FILE.NSM")]
     pub file: Option<String>,
-    /// Make guideline findings, and a part with no room among locked parts, errors for this run.
+    /// Make every warning an error for this run, as `board build --strict`.
     #[arg(long)]
     pub strict: bool,
     #[command(flatten)]
