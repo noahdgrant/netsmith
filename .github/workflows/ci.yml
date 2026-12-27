@@ -586,7 +586,8 @@ jobs:
         run: scripts/check-example-lint.sh target/debug/netsmith
 
       # Every example and every file of std/ is formatted (issue #1103): `netsmith project fmt
-      # --check`, which the parser and the formatter (netsmith-lang) decide.
+      # --check`, which the parsers and the formatters decide (netsmith-syntax, and netsmith-lang for
+      # a physical file).
       - name: Every example and std/ is formatted
         run: scripts/check-example-fmt.sh target/debug/netsmith
 

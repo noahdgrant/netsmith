@@ -23,9 +23,9 @@
 //!   import names: `src::case` is `src/case.physical.nsm`, as it becomes at the switch, or until
 //!   then the plain source `src/case.nsm` (switch plan C2).
 //! - **What it refuses.** Anything else the old form allows and the examples do not use (a
-//!   polygon outline, a screw head, a `within`, `route`, `keep` or `soft margin` statement, a
-//!   module's own physical file, an anchor, a unit for a board of a system) is an error that
-//!   names its line and says the bridge does not read it, never a silent loss.
+//!   polygon outline, a screw head, a `within`, `route`, `keep` or `soft margin` statement, an
+//!   anchor, a unit for a board of a system) is an error that names its line and says the
+//!   bridge does not read it, never a silent loss.
 //!
 //! The windows follow the old solver: `&=` narrows a field, `==` gives a field with no value yet
 //! the value of the other side, and `>=` or `<=` bounds it with what the other side evaluates
@@ -536,7 +536,6 @@ fn unread(item: &Item) -> &'static str {
         Item::SoftMargin(_) => "a `soft margin` statement",
         Item::Polygon(_) => "a polygon outline",
         Item::Anchor(_) => "an anchor",
-        Item::PhysicalFile(_) => "a module's physical file",
         _ => "this statement",
     }
 }
@@ -551,7 +550,6 @@ fn item_start(item: &Item) -> usize {
         Item::Within(w) => w.span.start,
         Item::Route(r) => r.span.start,
         Item::Polygon(p) => p.span.start,
-        Item::Connect(c) => c.span.start,
         _ => 0,
     }
 }
@@ -676,13 +674,6 @@ impl Unit {
 
     fn statement(&mut self, file: &File, c: &ast::Constraint, errors: &mut Vec<String>) {
         let site = Site::new(file, c.span.start);
-        if c.at.is_some() {
-            errors.push(format!(
-                "{}: a physical file's statement has no `at`",
-                site.place()
-            ));
-            return;
-        }
         if let Expr::Path(p) = &c.lhs
             && c.op == CmpOp::Narrow
         {
@@ -1117,7 +1108,6 @@ fn eval_with(e: &Expr, path: &dyn Fn(&ast::Path) -> Option<Val>) -> Option<Val> 
                 }
             }
         }
-        _ => return None,
     })
 }
 

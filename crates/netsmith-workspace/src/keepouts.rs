@@ -64,11 +64,6 @@ pub(crate) fn drawn_in(text: &str, board: &str) -> HashMap<String, Drawn> {
             if let Item::Decl(d) = item
                 && d.name.leading_dot
                 && d.name.segments.len() == 1
-                && d.count.is_none()
-                && d.optional.is_none()
-                && d.attrs.is_empty()
-                && d.ty.args.is_empty()
-                && !d.ty.of_member
                 && d.ty.segments.last().is_some_and(|s| s.name == "Keepout")
                 && let Some(place) = d.body.as_deref().and_then(literal_place)
             {
@@ -127,7 +122,6 @@ pub(crate) fn stated_in(text: &str, board: &str) -> HashMap<String, Stated> {
             Item::Decl(d)
                 if d.name.leading_dot
                     && d.name.segments.len() == 1
-                    && d.count.is_none()
                     && d.ty.segments.last().is_some_and(|s| s.name == "Keepout") =>
             {
                 let name = d.name.segments[0].name.clone();
@@ -171,7 +165,7 @@ pub(crate) fn stated_in(text: &str, board: &str) -> HashMap<String, Stated> {
             else {
                 return None;
             };
-            (c.op == CmpOp::Narrow && c.at.is_none() && numbers_alone(&c.rhs)).then(|| c.rhs.span())
+            (c.op == CmpOp::Narrow && numbers_alone(&c.rhs)).then(|| c.rhs.span())
         };
         let values = PLACE_AND_SIZE.map(value);
         if let [Some(x), Some(y), Some(width), Some(height)] = values {
@@ -225,7 +219,7 @@ fn literal_place(body: &[Item]) -> Option<KeepoutPlace> {
         let Item::Constraint(c) = item else {
             return None;
         };
-        if c.op != CmpOp::Narrow || c.at.is_some() {
+        if c.op != CmpOp::Narrow {
             return None;
         }
         let Expr::Path(p) = &c.lhs else {

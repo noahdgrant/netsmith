@@ -245,7 +245,6 @@ board Held {
 
 ```text
 main.nsm:2:8: error: there is no module `std::pcb` [13-unknown-module]
-note: main.nsm: this file is in the language of netsmith 0.12 and before; see docs/MIGRATING.md
 main.nsm:4:1: error: expected a definition (part, interface, generic, module, board or system), an enum, a function or an import, found `enclosure` [syntax]
 ```
 

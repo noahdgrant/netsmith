@@ -1,5 +1,6 @@
-//! The formatter (issue #1103): the layout of each construct and the comments it keeps.
-//! The examples are checked by `scripts/check-example-fmt.sh` in CI, and the guide's by its test.
+//! The physical file's formatter (issue #1103): the layout of each construct and the comments it
+//! keeps. The examples' physical files are checked by `scripts/check-example-fmt.sh` in CI, and
+//! the guide's by its test.
 
 use netsmith_lang::{FormatError, format, parse};
 
@@ -18,112 +19,96 @@ fn kept(src: &str) {
 #[test]
 fn indent_spaces_and_one_line_blocks() {
     assert_eq!(
-        fmt("import std::sources::Rail\nboard B{\n\t.v:Rail{.voltage&=3.3V+/-5%;.pos.net&=\"3V3\"}\n  .v.pos~.v.neg\n}"),
-        "import std::sources::Rail\n\nboard B {\n    .v: Rail { .voltage &= 3.3V +/- 5%; .pos.net &= \"3V3\" }\n    .v.pos ~ .v.neg\n}\n"
+        fmt("import std::pcb::Outline\nphysical for B{\n\t.o:Outline{.width&=30mm+/-0.1mm;.name&=\"edge\"}\n  .u1.place.x&=5mm\n}"),
+        "import std::pcb::Outline\n\nphysical for B {\n    .o: Outline { .width &= 30mm +/- 0.1mm; .name &= \"edge\" }\n    .u1.place.x &= 5mm\n}\n"
     );
     // `±` is `+/-`, a sign touches its number, a range has no spaces, a row range has them.
     assert_eq!(
-        fmt("board B {\n    .t &= -40C .. 85C\n    .x &= 2V ± 1% at -5mA\n    .y == .a.b - .c\n}\n"),
-        "board B {\n    .t &= -40C..85C\n    .x &= 2V +/- 1% at -5mA\n    .y == .a.b - .c\n}\n"
+        fmt("physical for B {\n    .u1.place.x &= -4mm .. 8mm\n    .u2.place.y &= 2mm ± 0.1mm\n    .u3.place.x == .u1.place.x - .d\n    row .tp1 ..  .tp4 along x pitch 2.54mm\n}\n"),
+        "physical for B {\n    .u1.place.x &= -4mm..8mm\n    .u2.place.y &= 2mm +/- 0.1mm\n    .u3.place.x == .u1.place.x - .d\n    row .tp1 .. .tp4 along x pitch 2.54mm\n}\n"
     );
     // An open range keeps a space before the `}` of its block.
     assert_eq!(
-        fmt("board B {\n    .r: Rail {\n        .min_track &= 0.4mm..\n    }\n}\n"),
-        "board B {\n    .r: Rail { .min_track &= 0.4mm.. }\n}\n"
+        fmt("physical for B {\n    .k: Keepout {\n        .height &= 0.4mm..\n    }\n}\n"),
+        "physical for B {\n    .k: Keepout { .height &= 0.4mm.. }\n}\n"
     );
-    kept("board B {\n    .c: 4 x Capacitor { .capacitance &= 100nF +/- 10% }\n    .c[3].package &= \"0603\"\n    .r: Buck<Lt8641> {}\n}\n");
-    kept("#[series(E24, E96)]\npart P {\n    #[role(bias)]\n    .r: Resistor\n}\n");
+    kept("physical for B {\n    .decoupling[3].place.x &= 2mm\n}\n");
 }
 
 #[test]
 fn a_block_over_several_lines_has_a_statement_to_a_line() {
     assert_eq!(
-        fmt("board B { .a: R\n    .b: R; .c: R;\n    .d: R }\n"),
-        "board B {\n    .a: R\n    .b: R\n    .c: R\n    .d: R\n}\n"
+        fmt("physical for B { .a: H\n    .b: H; .c: H;\n    .d: H }\n"),
+        "physical for B {\n    .a: H\n    .b: H\n    .c: H\n    .d: H\n}\n"
     );
-    // The body of a definition or of a section is over lines, also when written on one.
+    // The body of a unit, of an enclosure or of a `case` is over lines, also when written on one.
     assert_eq!(
-        fmt("part P { .a: R; support { .c: C } }\n"),
-        "part P {\n    .a: R\n    support {\n        .c: C\n    }\n}\n"
+        fmt("physical for B { .a: H; case { .c: H } }\n"),
+        "physical for B {\n    .a: H\n    case {\n        .c: H\n    }\n}\n"
     );
-    kept("interface I {}\n");
+    kept("enclosure E {}\n");
 }
 
 #[test]
 fn a_statement_or_block_over_several_lines_is_joined_when_it_fits() {
     assert_eq!(
-        fmt("board B {\n    .r: R {\n        .x &= 1V\n\n        .y &= 2V\n    }  // the r\n}\n"),
-        "board B {\n    .r: R { .x &= 1V; .y &= 2V }  // the r\n}\n"
+        fmt("physical for B {\n    .k: Keepout {\n        .x &= 1mm\n\n        .y &= 2mm\n    }  // the k\n}\n"),
+        "physical for B {\n    .k: Keepout { .x &= 1mm; .y &= 2mm }  // the k\n}\n"
     );
-    // A connection, a relation, a polygon, an import's names, a catalog's columns and a
-    // peripheral's functions.
+    // A relation, an import's names and a polygon.
     assert_eq!(
-        fmt("import std::parts::passive::{\n    Resistor,\n    Led,\n}\nboard B {\n    .a ~>\n        .r ~>\n        .b\n    .x &=\n        3V +/-\n        5%\n}\n"),
-        "import std::parts::passive::{Led, Resistor}\n\nboard B {\n    .a ~> .r ~> .b\n    .x &= 3V +/- 5%\n}\n"
-    );
-    assert_eq!(
-        fmt("part P {\n    catalog c by .mpn {\n        .mpn,\n        .package\n    }\n    peripheral U as Uart {\n        U0TXD:output as tx\n        U0RXD:input as rx\n    }\n}\n"),
-        "part P {\n    catalog c by .mpn { .mpn, .package }\n    peripheral U as Uart { U0TXD:output as tx; U0RXD:input as rx }\n}\n"
+        fmt("import std::pcb::{\n    Outline,\n    Cutout,\n}\nphysical for B {\n    .u1.place.x &=\n        3mm +/-\n        0.1mm\n}\n"),
+        "import std::pcb::{Cutout, Outline}\n\nphysical for B {\n    .u1.place.x &= 3mm +/- 0.1mm\n}\n"
     );
     assert_eq!(
         fmt("physical for B {\n    case {\n        .outline: Outline {\n            polygon (0mm, 0mm) (25mm, 0mm)\n                (25mm, 15mm)\n        }\n    }\n}\n"),
         "physical for B {\n    case {\n        .outline: Outline { polygon (0mm, 0mm) (25mm, 0mm) (25mm, 15mm) }\n    }\n}\n"
     );
     // Blocks in a block: the outer one does not fit, and the inner ones are joined.
-    let wide = "board B {\n    .reg: BuckConverter {\n        .vout: Rail {\n            .voltage &= 3.3V +/- 5%\n        }\n        .input_capacitor.capacitance &= 22uF +/- 10%\n        .output_capacitor.capacitance &= 47uF\n    }\n}\n";
+    let wide = "physical for B {\n    case {\n        .outline: Outline {\n            .width &= 30mm\n        }\n        .mounting_hole_one.place.x &= 22.5mm +/- 0.1mm\n        .mounting_hole_two.place.x &= 47mm\n    }\n}\n";
     assert_eq!(
         fmt(wide),
-        "board B {\n    .reg: BuckConverter {\n        .vout: Rail { .voltage &= 3.3V +/- 5% }\n        .input_capacitor.capacitance &= 22uF +/- 10%\n        .output_capacitor.capacitance &= 47uF\n    }\n}\n"
+        "physical for B {\n    case {\n        .outline: Outline { .width &= 30mm }\n        .mounting_hole_one.place.x &= 22.5mm +/- 0.1mm\n        .mounting_hole_two.place.x &= 47mm\n    }\n}\n"
     );
 }
 
 #[test]
-fn a_comment_doc_comment_or_attribute_keeps_its_block_broken() {
-    kept("board B {\n    .r: R {\n        // the value\n        .x &= 1V\n    }\n}\n");
-    kept("board B {\n    .r: R {\n        .x &= 1V  // the value\n        .y &= 2V\n    }\n}\n");
-    kept("board B {\n    .r: R {\n        /// The value.\n        .x: S\n    }\n}\n");
-    kept("board B {\n    .r: R {\n        #[role(bias)]\n        .x: R\n    }\n}\n");
+fn a_comment_or_doc_comment_keeps_its_block_broken() {
+    kept("physical for B {\n    .k: Keepout {\n        // the place\n        .x &= 1mm\n    }\n}\n");
+    kept("physical for B {\n    .k: Keepout {\n        .x &= 1mm  // the place\n        .y &= 2mm\n    }\n}\n");
+    kept("physical for B {\n    case {\n        /// The hole.\n        .h: MountingHole\n    }\n}\n");
     // Inside a statement that is not joined, what can be is.
     assert_eq!(
-        fmt("board B {\n    .r: R {\n        // the value\n        .x: S {\n            .y &= 2V\n        }\n    }\n}\n"),
-        "board B {\n    .r: R {\n        // the value\n        .x: S { .y &= 2V }\n    }\n}\n"
+        fmt("physical for B {\n    case {\n        // the hole\n        .h: MountingHole {\n            .place.x &= 2mm\n        }\n    }\n}\n"),
+        "physical for B {\n    case {\n        // the hole\n        .h: MountingHole { .place.x &= 2mm }\n    }\n}\n"
     );
 }
 
 #[test]
-fn a_long_n_x_kind_statement_breaks_in_its_block() {
-    let long = "board B {\n    .bulk: 2 x Capacitor { .capacitance &= 22uF +/- 10%; .package &= \"CASE-A-3216-18\"; .max_voltage >= 6.3V }\n}\n";
+fn a_long_block_breaks_a_statement_to_a_line() {
+    let long = "physical for B {\n    .strap: Cutout { .x &= 30mm; .y &= 44mm; .width &= 8mm; .height &= 4mm; .corner_radius &= 1.25mm }\n}\n";
     assert_eq!(
         fmt(long),
-        "board B {\n    .bulk: 2 x Capacitor {\n        .capacitance &= 22uF +/- 10%\n        .package &= \"CASE-A-3216-18\"\n        .max_voltage >= 6.3V\n    }\n}\n"
-    );
-}
-
-#[test]
-fn a_long_connection_breaks_after_each_operator() {
-    let src = "board B {\n    .usb_connector.vbus.pos ~> .input_protection_fuse ~> .reverse_polarity_protection_diode ~> .bulk.pos\n}\n";
-    assert_eq!(
-        fmt(src),
-        "board B {\n    .usb_connector.vbus.pos ~>\n        .input_protection_fuse ~>\n        .reverse_polarity_protection_diode ~>\n        .bulk.pos\n}\n"
+        "physical for B {\n    .strap: Cutout {\n        .x &= 30mm\n        .y &= 44mm\n        .width &= 8mm\n        .height &= 4mm\n        .corner_radius &= 1.25mm\n    }\n}\n"
     );
 }
 
 #[test]
 fn a_long_relation_breaks_after_its_operator_and_then_in_its_value() {
-    let src = "board B {\n    .regulator_output_capacitor.max_voltage >= .regulator.output_rail.voltage * 1.5 + .design_margins\n}\n";
+    let src = "physical for B {\n    .regulator_output_capacitor.place.x >= .regulator.output_inductor.place.x * 1.5 + .design_margin_here\n}\n";
     assert_eq!(
         fmt(src),
-        "board B {\n    .regulator_output_capacitor.max_voltage >=\n        .regulator.output_rail.voltage * 1.5 + .design_margins\n}\n"
+        "physical for B {\n    .regulator_output_capacitor.place.x >=\n        .regulator.output_inductor.place.x * 1.5 + .design_margin_here\n}\n"
     );
     let value = format!(
-        "board B {{\n    .x &= {} + {} + {}\n}}\n",
+        "physical for B {{\n    .x &= {} + {} + {}\n}}\n",
         ".a_very_long_member_name.with_a_long_field",
         ".another_long_member_name.with_another_long_field",
         ".a_third_long_member_name.with_a_third_long_field",
     );
     assert_eq!(
         fmt(&value),
-        "board B {\n    .x &=\n        .a_very_long_member_name.with_a_long_field +\n        .another_long_member_name.with_another_long_field +\n        .a_third_long_member_name.with_a_third_long_field\n}\n"
+        "physical for B {\n    .x &=\n        .a_very_long_member_name.with_a_long_field +\n        .another_long_member_name.with_another_long_field +\n        .a_third_long_member_name.with_a_third_long_field\n}\n"
     );
 }
 
@@ -137,30 +122,21 @@ fn a_long_polygon_breaks_before_a_corner() {
 }
 
 #[test]
-fn pin_tables_are_aligned_in_columns() {
-    let src = "part P {\n    pins \"SOIC-8\" {\n        //  pin kind name pads\n        .vin.pos power \"VIN\" \"1\" \"8\"\n        .en input \"EN\" \"2\" abs_max 6V\n        .fb  input  \"FB\"  \"3\"  // the feedback\n\n        .pa9 bidirectional \"PA9\" \"30\" fn GPIO USART1_TX:output\n    }\n    lines limit 2 {\n        .tx output crosses .rx\n        .rx   input\n    }\n}\n";
-    assert_eq!(
-        fmt(src),
-        "part P {\n    pins \"SOIC-8\" {\n        //  pin kind name pads\n        .vin.pos power \"VIN\" \"1\" \"8\"\n        .en      input \"EN\"  \"2\" abs_max 6V\n        .fb      input \"FB\"  \"3\"  // the feedback\n\n        .pa9 bidirectional \"PA9\" \"30\" fn GPIO USART1_TX:output\n    }\n    lines limit 2 {\n        .tx output crosses .rx\n        .rx input\n    }\n}\n"
-    );
-}
-
-#[test]
 fn comments_are_kept_where_they_are() {
     kept(
         "//! The file.
 
 // A note on the import.
-import std::sources::Rail  // the rail
+import std::pcb::Outline  // the outline
 
-// Before the board.
-/// The board.
-board B {
-    //! Inside the board.
+// Before the unit.
+/// The unit.
+physical for B {
+    //! Inside the unit.
 
     // Alone on a line.
-    .v: Rail  // at the end of a line
-    .w: Rail {
+    .o: Outline  // at the end of a line
+    .w: Outline {
         // The only line of a block.
     }
     // Last in the block.
@@ -168,40 +144,40 @@ board B {
 ",
     );
     assert_eq!(
-        fmt("board B {\n.v: Rail   // two spaces before me\n        // indented as the block\n}\n"),
-        "board B {\n    .v: Rail  // two spaces before me\n    // indented as the block\n}\n"
+        fmt("physical for B {\n.o: Outline   // two spaces before me\n        // indented as the block\n}\n"),
+        "physical for B {\n    .o: Outline  // two spaces before me\n    // indented as the block\n}\n"
     );
     // A `////` is plain, and keeps its text.
-    kept("board B {\n    //// a banner ////\n    .r: R\n}\n");
+    kept("physical for B {\n    //// a banner ////\n    .o: Outline\n}\n");
 }
 
 #[test]
 fn blank_lines_are_one_at_most_and_between_definitions() {
     assert_eq!(
-        fmt("//! Doc.\nimport a::B\npart P {\n\n\n    .x: B\n\n}\npart Q {}\n\n\n\nboard R {}\n"),
-        "//! Doc.\n\nimport a::B\n\npart P {\n    .x: B\n}\n\npart Q {}\n\nboard R {}\n"
+        fmt("//! Doc.\nimport a::B\nenclosure P {\n\n\n    .x: B\n\n}\nenclosure Q {}\n\n\n\nphysical for R {}\n"),
+        "//! Doc.\n\nimport a::B\n\nenclosure P {\n    .x: B\n}\n\nenclosure Q {}\n\nphysical for R {}\n"
     );
 }
 
 #[test]
 fn imports_are_sorted_as_the_editor_sorts_them_with_their_comments() {
     assert_eq!(
-        fmt("//! Doc.\nimport std::sources::Rail\n// the parts\nimport std::parts::passive::{Resistor, Led, Capacitor}\nimport src::power::Bypassed\n\nimport shared::Thing\nimport std::bus::Uart\n\nboard B {}\n"),
-        "//! Doc.\n\nimport std::bus::Uart\n// the parts\nimport std::parts::passive::{Capacitor, Led, Resistor}\nimport std::sources::Rail\n\nimport shared::Thing\n\nimport src::power::Bypassed\n\nboard B {}\n"
+        fmt("//! Doc.\nimport std::pcb::Outline\n// the parts\nimport std::parts::mechanical::{MountingHole, Label, Fiducial}\nimport src::case::SensorCase\n\nimport shared::Thing\nimport std::mfg::jlcpcb::VCutPanel\n\nphysical for B {}\n"),
+        "//! Doc.\n\nimport std::mfg::jlcpcb::VCutPanel\n// the parts\nimport std::parts::mechanical::{Fiducial, Label, MountingHole}\nimport std::pcb::Outline\n\nimport shared::Thing\n\nimport src::case::SensorCase\n\nphysical for B {}\n"
     );
 }
 
 #[test]
-fn a_function_kind_touches_its_name_and_a_member_type_does_not() {
+fn a_member_type_is_apart_from_its_colon() {
     assert_eq!(
-        fmt("part P {\n    .a:R\n    peripheral U as Uart {\n        U0TXD:output as tx\n    }\n}\nmodule M<Ic:BuckIc> {}\n"),
-        "part P {\n    .a: R\n    peripheral U as Uart { U0TXD:output as tx }\n}\n\nmodule M<Ic: BuckIc> {}\n"
+        fmt("physical for B {\n    .a:Outline\n    case SensorCase\n}\n"),
+        "physical for B {\n    .a: Outline\n    case SensorCase\n}\n"
     );
 }
 
 #[test]
 fn a_text_that_does_not_parse_is_refused() {
-    let Err(FormatError::Parse(e)) = format("board B {\n    .r: R /* no */\n}\n") else {
+    let Err(FormatError::Parse(e)) = format("physical for B {\n    .o: Outline /* no */\n}\n") else {
         panic!("a block comment parses");
     };
     assert_eq!(e.message, "block comments do not exist; use `//`");
@@ -211,7 +187,7 @@ fn a_text_that_does_not_parse_is_refused() {
 
 #[test]
 fn the_formatted_text_is_the_same_program() {
-    let src = "import std::sources::Rail\nboard B {\n  .v: Rail { .voltage &= 3.3V +/- 5% }\n  .v.pos ~ .v.neg\n}\n";
+    let src = "import std::pcb::Outline\nphysical for B {\n  case { .outline: Outline { .width &= 30mm +/- 0.1mm } }\n  .u1.place.x &= 5mm\n}\n";
     let a = parse(src).unwrap().to_source();
     let b = parse(&fmt(src)).unwrap().to_source();
     assert_eq!(a, b);

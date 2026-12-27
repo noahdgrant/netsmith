@@ -37,7 +37,7 @@ use netsmith_semantics::{Checked, Diagnostic, Severity, SourceSet, check};
 use crate::heights::CatalogHeight;
 use crate::pick_lock::read_lock_beside;
 use crate::sources::{held_of, project_root, sources_with};
-use crate::std_lib::{STD, options, std_sources};
+use crate::std_lib::{options, std_sources};
 use crate::{
     Libraries, Location, Noted, Outcome, Problem, Stage, Step, ToExport, Trace, export, physical,
     process,
@@ -341,9 +341,7 @@ pub fn outcome_with(
         check(road.sources, &options())
     }));
     if !checked.is_ok() {
-        let mut found = problems(&checked, &checked.diagnostics, Stage::Check, None);
-        note_old_language(road.sources, &mut found);
-        return Err(found);
+        return Err(problems(&checked, &checked.diagnostics, Stage::Check, None));
     }
     let program = &checked.program;
     let Some(module) = program.modules.iter().find(|m| &m.path == road.module) else {
@@ -591,32 +589,6 @@ fn design_problem(message: String) -> Vec<Problem> {
         message.clone(),
         format!("error: {message}\n"),
     )]
-}
-
-/// What a file the language's parser refuses and the old one reads is told (switch plan
-/// A6): the one hint a person with a project of before the switch gets.
-pub const OLD_LANGUAGE: &str =
-    "this file is in the language of netsmith 0.12 and before; see docs/MIGRATING.md";
-
-/// Adds [`OLD_LANGUAGE`] as a note to the first problem of each file of the project (not of
-/// std) that the new parser refuses and `netsmith_lang::parse` reads cleanly.
-fn note_old_language(sources: &SourceSet, problems: &mut [Problem]) {
-    for (path, file) in &sources.modules {
-        if path.segments().first().map(String::as_str) == Some(STD)
-            || netsmith_syntax::parse_file(&file.text).1.is_empty()
-            || netsmith_lang::parse(&file.text).is_err()
-        {
-            continue;
-        }
-        let note = format!("note: {}: {OLD_LANGUAGE}\n", file.name);
-        let first = problems
-            .iter()
-            .position(|p| p.at.as_ref().is_some_and(|at| at.file == file.name))
-            .or((!problems.is_empty()).then_some(0));
-        if let Some(i) = first {
-            problems[i].rendered.push_str(&note);
-        }
-    }
 }
 
 /// Where `unit` stands among the units a progress line counts, and how many there are (a

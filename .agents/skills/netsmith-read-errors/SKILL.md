@@ -11,7 +11,7 @@ A `warning: the project is written for netsmith X ... and this is netsmith Y` (a
 
 Many errors at once after a netsmith upgrade, in a project that built before, are usually spellings the new release changed: that warning (or, for a project with no `netsmith` key, a note at the end of the run) points to `docs/MIGRATING.md` (https://github.com/noahdgrant/netsmith/blob/main/docs/MIGRATING.md), which lists each change with the old and the new spelling. To move the project, make those changes first, then set `netsmith` to the new release.
 
-A note `this file is in the language of netsmith 0.12 and before; see docs/MIGRATING.md` on the first error of a file means the whole file is in the old language, which 0.13.0 does not read. `docs/MIGRATING.md` has a table for each page of the spec with the old and the new spelling: rewrite the file by it, then run `netsmith project lock --update`. `<file> is a lock of netsmith 0.12 and before; convert it with netsmith project lock --update` asks for that run alone: it converts the lock (and folds the old pin file into it) and keeps every pick it can.
+A file of netsmith 0.12 and before is in the old language, which 0.13.0 does not read: it stops at its first error, often a syntax error on a construct the spec does not have. `docs/MIGRATING.md` has a table for each page of the spec with the old and the new spelling: rewrite the file by it, then run `netsmith project lock --update`. `<file> is a lock of netsmith 0.12 and before; convert it with netsmith project lock --update` asks for that run alone: it converts the lock (and folds the old pin file into it) and keeps every pick it can.
 
 ## The shape
 
