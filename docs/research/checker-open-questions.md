@@ -25,6 +25,7 @@ These answers replace the readings below where they differ. Each still has to be
 - **Two checks with one name in a part,** from two generics it provides, are an error on the part.
 - **Two unjoined nets with one name on a board** are an error: `two nets are named GND: .a.neg's and .b.neg's; join them or rename one`.
 - **The messages the spec gives no text for** are to be collected on one page, each with its rule and an example input, for the owner to mark. The rest then go into the spec's rules tables.
+  The page is `messages-for-review.md` (2026-12-27): 304 messages, each with its rule, an input and what the build prints.
 - **Every other reading on this page is accepted.** Each becomes a rule in its spec page.
 - **ADR 0150 is accepted.**
 
