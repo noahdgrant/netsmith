@@ -2,6 +2,26 @@
 
 The owner decided on 2026-12-22 (`checker-open-questions.md`) that the messages the spec gives no text for are collected on one page, each with its rule and an example input, for the owner to mark. The rest then go into the spec's rules tables. This is that page. It replaces `messages-to-review.md`, the earlier list made from the tests' assertions: each message of that list whose words no rules table gives yet is here, with what the build prints.
 
+## The review (2026-12-27)
+
+An agent marked the page in the owner's place, as the owner allowed. It judged each message against the spec's rules tables, `docs/DESIGN-RULES.md`, the `netsmith-read-errors` skill, the glossary and the owner's decisions on messages.
+
+Of the 304 messages, 237 are **keep**, 38 are **reword** and 29 are **change**. Seven entries that had no `Mark:` line now have one, all **change**: three bugs (#1951, #1955, #1956) and four rules that source never reaches. Of the 36 changes, 20 point to the bugs filed as #1951 to #1958. #1959 (a part with no KiCad mapping hides the board's findings) has no entry of its own.
+
+What the marks found:
+
+- **"Have one type: A and B" reads as if A and B were the type** (5 messages: range ends, the two sides of `else`, a curve's values and points, a match's arms). They are reworded as `... are of one type, and these are A and B`.
+- **Units where the owner wants quantities** (2): `cannot compare V and A` (#1958) and `a tolerance on a Voltage is in V`. `cannot compare a Dielectric and a Bool` gets the same form as `01-add-dimensions`. `.x holds V, but this value is A` is kept, because pages 01 and 04 give it (and the catalog's `holds ohm, but 10mA is A` with it). The owner may want it changed with the rest.
+- **No fix where one is obvious** (8): the pick lock's three `--locked` errors (name `netsmith project lock --update`), a package with no pin table, a part with no DC statement, `where` with no condition, and the track-width notes (state the current).
+- **Internal words** (4): `its elaboration fails`, `the range was widened`, a group-tail path the source cannot write (`.stages[1..]`), and `a member it reads has no value` with no name.
+- **A missing "did you mean"** (4): a DC operand's member, a std type that is not imported, a pin kind, a DC element. The parser's two need the suggestion that the owner's note moves out of the checker.
+- **One fault, many errors** (2): a catalog row refused by a cell error also prints `there is no row to pick from`, and a second reader of a std catalog also prints four errors in std's own files.
+- **Code without backticks** (5) and **grammar** (3: `1 values`, `a lcsc`, `a F`).
+- **Bound words:** `has no upper bound` becomes `its range has no high end`, as `01-open-end` says, so that "bound" means only the relation.
+- **Not reviewed as words:** the 13 reasons why a check is not evaluated, or a time is not given. The command line never prints them (#1952). Their words are good, except `it reads a value that is not given`, which names no value.
+
+Open for the owner: the catalog messages repeat the file and line that the location before them already gives (`catalogs/widget.csv:2:1: error: catalogs/widget.csv line 2: ...`). Page 08's row does the same, so they are kept.
+
 ## How to mark
 
 Each message under review has a line
@@ -105,7 +125,7 @@ Output:
 example.nsm:3:11: error: a Current cannot be subtracted from a Voltage [01-add-dimensions]
 ```
 
-- Mark (`a Current cannot be subtracted from a Voltage`): keep / reword: ... / change: ...
+- Mark (`a Current cannot be subtracted from a Voltage`): keep
 
 ### `01-add-temperatures`
 
@@ -126,7 +146,7 @@ Output:
 example.nsm:3:11: error: cannot subtract a temperature from a difference; a temperature minus a temperature is a difference [01-add-temperatures]
 ```
 
-- Mark (`cannot subtract a temperature from a difference; a temperature minus a…`): keep / reword: ... / change: ...
+- Mark (`cannot subtract a temperature from a difference; a temperature minus a…`): reword: a Temperature cannot be subtracted from a TemperatureDifference; a Temperature minus a Temperature is a TemperatureDifference
 
 ### `01-compare-dimensions`
 
@@ -149,7 +169,7 @@ example.nsm:3:5: error: cannot compare V and A [01-compare-dimensions]
 
 Note: The owner decided on 2026-12-22 that units that cannot be added are named by their quantities everywhere; this names the units.
 
-- Mark (`cannot compare V and A`): keep / reword: ... / change: ...
+- Mark (`cannot compare V and A`): change: see #1958; the words: `a Voltage cannot be compared with a Current`
 
 ### `01-negate-temperature`
 
@@ -170,7 +190,7 @@ Output:
 example.nsm:3:11: error: a temperature has no negative: write the sign on the number (-40degC), or negate a difference [01-negate-temperature]
 ```
 
-- Mark (`a temperature has no negative: write the sign on the number (-40degC),…`): keep / reword: ... / change: ...
+- Mark (`a temperature has no negative: write the sign on the number (-40degC),…`): keep
 
 ### `01-open-end`
 
@@ -191,7 +211,7 @@ Output:
 example.nsm:3:19: error: a curve's point is a number, and `(70degC..)` has no high end [01-open-end]
 ```
 
-- Mark (`a curve's point is a number, and `(70degC..)` has no high end`): keep / reword: ... / change: ...
+- Mark (`a curve's point is a number, and `(70degC..)` has no high end`): keep
 
 ### `01-range-ends`
 
@@ -213,7 +233,7 @@ Output:
 example.nsm:4:17: error: the ends of a range have one type: a Current and a Voltage [01-range-ends]
 ```
 
-- Mark (`the ends of a range have one type: a Current and a Voltage`): keep / reword: ... / change: ...
+- Mark (`the ends of a range have one type: a Current and a Voltage`): reword: the ends of a range are of one type, and these are a Current and a Voltage
 
 ### `01-tolerance-dimension`
 
@@ -234,7 +254,7 @@ Output:
 example.nsm:3:11: error: a tolerance on a Voltage is in V or a Number, and this is A [01-tolerance-dimension]
 ```
 
-- Mark (`a tolerance on a Voltage is in V or a Number, and this is A`): keep / reword: ... / change: ...
+- Mark (`a tolerance on a Voltage is in V or a Number, and this is A`): reword: a tolerance on a Voltage is a Voltage or a Number, and this is a Current
 
 ### `01-tolerance-number-temperature`
 
@@ -255,7 +275,7 @@ Output:
 example.nsm:3:11: error: a tolerance on a temperature is a difference, not a Number: write it in kelvin, as in 85degC +/- 5K [01-tolerance-number-temperature]
 ```
 
-- Mark (`a tolerance on a temperature is a difference, not a Number: write it i…`): keep / reword: ... / change: ...
+- Mark (`a tolerance on a temperature is a difference, not a Number: write it i…`): keep
 
 ### `01-unit-expr`
 
@@ -277,7 +297,7 @@ Output:
 example.nsm:2:9: error: a unit in a type takes no prefix: write V, not mV [01-unit-expr]
 ```
 
-- Mark (`a unit in a type takes no prefix: write V, not mV`): keep / reword: ... / change: ...
+- Mark (`a unit in a type takes no prefix: write V, not mV`): keep
 
 **b.**
 
@@ -295,7 +315,7 @@ Output:
 example.nsm:2:9: error: in a unit expression the temperature is a difference: write K, not degC [01-unit-expr]
 ```
 
-- Mark (`in a unit expression the temperature is a difference: write K, not deg…`): keep / reword: ... / change: ...
+- Mark (`in a unit expression the temperature is a difference: write K, not deg…`): keep
 
 **c.**
 
@@ -307,7 +327,7 @@ the power of V is too large
 
 Note: Not triggered: `.x: V^9` checks clean. The words are from `crates/netsmith-semantics/src/units.rs`.
 
-- Mark (`the power of V is too large`): keep / reword: ... / change: ...
+- Mark (`the power of V is too large`): keep
 
 ## 02 Members, paths and groups
 
@@ -329,7 +349,7 @@ Output:
 example.nsm:1:27: error: `b` is not a parameter of this function [02-bare-name]
 ```
 
-- Mark (``b` is not a parameter of this function`): keep / reword: ... / change: ...
+- Mark (``b` is not a parameter of this function`): keep
 
 ### `02-index-whole`
 
@@ -360,7 +380,7 @@ Output:
 example.nsm:13:32: error: an index is a whole number from 0, and this is 1.5 [02-index-whole]
 ```
 
-- Mark (`an index is a whole number from 0, and this is 1.5`): keep / reword: ... / change: ...
+- Mark (`an index is a whole number from 0, and this is 1.5`): keep
 
 ### `02-name-case`
 
@@ -392,9 +412,9 @@ example.nsm:7:10: error: a case name is lower_snake_case: `backup` [02-name-case
 example.nsm:7:10: error: the case `Backup` narrows nothing [14-case-narrows-nothing]
 ```
 
-- Mark (`a bound name is lower_snake_case: `cap_x``): keep / reword: ... / change: ...
-- Mark (`a case name is lower_snake_case: `backup``): keep / reword: ... / change: ...
-- Mark (`a check name is lower_snake_case: `no_dcr``): keep / reword: ... / change: ...
+- Mark (`a bound name is lower_snake_case: `cap_x``): keep
+- Mark (`a case name is lower_snake_case: `backup``): keep
+- Mark (`a check name is lower_snake_case: `no_dcr``): keep
 
 **b.**
 
@@ -413,8 +433,8 @@ example.nsm:1:25: error: a parameter name is lower_snake_case: `b_value` [02-nam
 example.nsm:1:51: error: `A` is not a member here; a variant of SimClasses is written `SimClasses::A` [03-bare-variant]
 ```
 
-- Mark (`a function name is lower_snake_case: `parallel_r``): keep / reword: ... / change: ...
-- Mark (`a parameter name is lower_snake_case: `a``): keep / reword: ... / change: ...
+- Mark (`a function name is lower_snake_case: `parallel_r``): keep
+- Mark (`a parameter name is lower_snake_case: `a``): keep
 
 **c.**
 
@@ -437,7 +457,7 @@ example.nsm:3:10: error: a member name is lower_snake_case: `.pin_a` [02-name-ca
 example.nsm:3:40: error: a pool name is UpperCamelCase: `MyPool` [02-name-case]
 ```
 
-- Mark (`a pool name is UpperCamelCase: `MyPool``): keep / reword: ... / change: ...
+- Mark (`a pool name is UpperCamelCase: `MyPool``): keep
 
 **d.**
 
@@ -454,7 +474,7 @@ example.nsm:1:13: error: a type name is UpperCamelCase: `Ic` [02-name-case]
 example.nsm:1:17: error: there is no type `Bool` [13-unknown-type]
 ```
 
-- Mark (`a type name is UpperCamelCase: `Ic``): keep / reword: ... / change: ...
+- Mark (`a type name is UpperCamelCase: `Ic``): keep
 
 **e.**
 
@@ -474,7 +494,7 @@ example.nsm:1:6: error: a type name is UpperCamelCase: `Color` [02-name-case]
 example.nsm:2:5: error: a variant name is UpperCamelCase: `Red` [02-name-case]
 ```
 
-- Mark (`a variant name is UpperCamelCase: `Red``): keep / reword: ... / change: ...
+- Mark (`a variant name is UpperCamelCase: `Red``): keep
 
 ### `02-not-a-group`
 
@@ -505,7 +525,7 @@ Output:
 example.nsm:13:32: error: `.r` is not a group; only a group's members are named with `[ ]` [02-not-a-group]
 ```
 
-- Mark (``.r` is not a group; only a group's members are named with `[ ]``): keep / reword: ... / change: ...
+- Mark (``.r` is not a group; only a group's members are named with `[ ]``): keep
 
 ### `02-open-count`
 
@@ -543,6 +563,8 @@ src/example.nsm:16:6: error: no order code of Zcap fits: there is no row to pick
 
 Note: Not triggered: the open count `1.. x` whose sum never reaches 100uF gives `07-no-order-code` with "there is no row to pick from", though the catalog has a row. The note this rule should give is ``.caps` was tried up to 64 members, and none held`` (`crates/netsmith-resolve/src/search/dfs.rs`, line 49), which no test asserts. The output looks like a bug.
 
+- Mark: change: see #1956
+
 
 ### `02-whole-group`
 
@@ -573,7 +595,7 @@ Output:
 example.nsm:13:29: error: `.bulk` is a group of 1..8, not one member: state it in the group's block, or name `[0]` [02-whole-group]
 ```
 
-- Mark (``.bulk` is a group of 1..8, not one member: state it in the group's bl…`): keep / reword: ... / change: ...
+- Mark (``.bulk` is a group of 1..8, not one member: state it in the group's bl…`): keep
 
 ## 03 Enums, with data on a variant
 
@@ -607,7 +629,7 @@ src/example.nsm:11:5: error: contradiction on `.color`: it is already Color::Red
     src/example.nsm:9:5: the first narrowing
 ```
 
-- Mark (`contradiction on `.color`: it is already Color::Red, which is not Colo…`): keep / reword: ... / change: ...
+- Mark (`contradiction on `.color`: it is already Color::Red, which is not Colo…`): reword: contradiction on `.color`: Color::Red (line 9) and Color::Green (line 11) are different variants
 
 ### `03-field-twice`
 
@@ -628,7 +650,7 @@ Output:
 example.nsm:3:32: error: `SimClass::A` gives `.supply` twice; a variant gives each field once [03-field-twice]
 ```
 
-- Mark (``SimClass::A` gives `.supply` twice; a variant gives each field once`): keep / reword: ... / change: ...
+- Mark (``SimClass::A` gives `.supply` twice; a variant gives each field once`): keep
 
 ### `03-not-a-field`
 
@@ -651,7 +673,7 @@ Output:
 example.nsm:3:17: error: `SimClass::A` states `.supply` with ?=; a variant gives only its enum's fields, with &= [03-not-a-field]
 ```
 
-- Mark (``SimClass::A` states `.supply` with ?=; a variant gives only its enum'…`): keep / reword: ... / change: ...
+- Mark (``SimClass::A` states `.supply` with ?=; a variant gives only its enum'…`): keep
 
 **b.**
 
@@ -670,7 +692,7 @@ Output:
 example.nsm:3:32: error: `SimClass::A` states `.other`, which is not a field; a variant gives only its enum's fields, with &= [03-not-a-field]
 ```
 
-- Mark (``SimClass::A` states `.other`, which is not a field; a variant gives o…`): keep / reword: ... / change: ...
+- Mark (``SimClass::A` states `.other`, which is not a field; a variant gives o…`): keep
 
 **c.**
 
@@ -692,7 +714,7 @@ Output:
 example.nsm:5:9: error: `E::A` states something other than a field; a variant gives only its enum's fields, with &= [03-not-a-field]
 ```
 
-- Mark (``E::A` states something other than a field; a variant gives only its e…`): keep / reword: ... / change: ...
+- Mark (``E::A` states something other than a field; a variant gives only its e…`): reword: `E::A` states a check, which is not a field; a variant gives only its enum's fields, with &=
 
 ### `03-not-an-enum`
 
@@ -714,7 +736,7 @@ Output:
 example.nsm:4:13: error: `Rail` is not an enum; a variant is written `Enum::Variant` [03-not-an-enum]
 ```
 
-- Mark (``Rail` is not an enum; a variant is written `Enum::Variant``): keep / reword: ... / change: ...
+- Mark (``Rail` is not an enum; a variant is written `Enum::Variant``): keep
 
 ### `03-set-not-enum`
 
@@ -741,7 +763,7 @@ example.nsm:6:9: error: `{Rail}` is a set of variants, and `Rail` is not an enum
 example.nsm:7:22: error: a curve is over a quantity, as in `Voltage over Temperature`; `Rail` is not one [11-curve-axis]
 ```
 
-- Mark (``{Rail}` is a set of variants, and `Rail` is not an enum`): keep / reword: ... / change: ...
+- Mark (``{Rail}` is a set of variants, and `Rail` is not an enum`): keep
 
 ### `03-set-value`
 
@@ -768,7 +790,7 @@ Output:
 example.nsm:9:17: error: `.classes` holds a set of SimClass variants, and `SimClass::B` is one variant; write the set, `SimClass::{B}` [03-set-value]
 ```
 
-- Mark (``.classes` holds a set of SimClass variants, and `SimClass::B` is one …`): keep / reword: ... / change: ...
+- Mark (``.classes` holds a set of SimClass variants, and `SimClass::B` is one …`): keep
 
 ### `03-variant-twice`
 
@@ -789,7 +811,7 @@ Output:
 example.nsm:3:5: error: `A` is already a variant of E [03-variant-twice]
 ```
 
-- Mark (``A` is already a variant of E`): keep / reword: ... / change: ...
+- Mark (``A` is already a variant of E`): keep
 
 ### `03-wrong-enum`
 
@@ -824,7 +846,7 @@ Output:
 example.nsm:12:9: error: the match is on an E, but `Fruit::C` is a Fruit [03-wrong-enum]
 ```
 
-- Mark (`the match is on an E, but `Fruit::C` is a Fruit`): keep / reword: ... / change: ...
+- Mark (`the match is on an E, but `Fruit::C` is a Fruit`): keep
 
 **b.**
 
@@ -857,7 +879,7 @@ example.nsm:12:9: error: the match is on an E, but `F::C` is a F [03-wrong-enum]
 
 Note: `a F` where `an F` is meant: the article follows the first letter, not its sound.
 
-- Mark (`the match is on an E, but `F::C` is a F`): keep / reword: ... / change: ...
+- Mark (`the match is on an E, but `F::C` is a F`): change: see #1957
 
 ## 04 Relations: `&=`, `==`, `<=`, `>=`, `?=`, `optional`
 
@@ -884,7 +906,7 @@ example.nsm:4:5: error: the equations of `.x` share no value: 1V (line 3) and 2V
     example.nsm:3:5: the first equation
 ```
 
-- Mark (`the equations of `.x` share no value: 1V (line 3) and 2V (line 4)`): keep / reword: ... / change: ...
+- Mark (`the equations of `.x` share no value: 1V (line 3) and 2V (line 4)`): keep
 
 ### `04-bound`
 
@@ -908,7 +930,7 @@ Output:
 example.nsm:4:5: error: .x must be at most 5V, but it has no upper bound [04-bound]
 ```
 
-- Mark (`.x must be at most 5V, but it has no upper bound`): keep / reword: ... / change: ...
+- Mark (`.x must be at most 5V, but it has no upper bound`): reword: .x must be at most 5V, but its range has no high end
 
 **b.**
 
@@ -928,7 +950,7 @@ Output:
 example.nsm:4:5: error: .x must be at least 1V, but it has no lower bound [04-bound]
 ```
 
-- Mark (`.x must be at least 1V, but it has no lower bound`): keep / reword: ... / change: ...
+- Mark (`.x must be at least 1V, but it has no lower bound`): reword: .x must be at least 1V, but its range has no low end
 
 **c.**
 
@@ -950,7 +972,7 @@ Output:
 example.nsm:6:5: error: .x must be at least .y, but .y has no upper bound [04-bound]
 ```
 
-- Mark (`.x must be at least .y, but .y has no upper bound`): keep / reword: ... / change: ...
+- Mark (`.x must be at least .y, but .y has no upper bound`): reword: .x must be at least .y, but .y's range has no high end
 
 **d.**
 
@@ -976,7 +998,7 @@ Output (as the test asserts it):
 
 Note: The widening clause, after S2's words. The test judges with no budget to split; the command line splits, and this bound holds, so it prints nothing. A low end says `(it reaches at most ...)` (`crates/netsmith-resolve/src/eval/judge_rel.rs`).
 
-- Mark (`.p must be at most 30mW, but 66.6667mW can be above 30mW; the range wa…`): keep / reword: ... / change: ...
+- Mark (`.p must be at most 30mW, but 66.6667mW can be above 30mW; the range wa…`): change: `the range was widened by ...` speaks of the judge's own work, which the source does not show: say which member's range was widened and from what, or drop the clause; and print the digits the source would write (66.7mW, not 66.6667mW)
 
 ### `04-bound-value`
 
@@ -997,7 +1019,7 @@ Output:
 example.nsm:3:5: error: a bound compares quantities, and `.on` is a Bool [04-bound-value]
 ```
 
-- Mark (`a bound compares quantities, and `.on` is a Bool`): keep / reword: ... / change: ...
+- Mark (`a bound compares quantities, and `.on` is a Bool`): keep
 
 ### `04-circle`
 
@@ -1022,7 +1044,7 @@ Output:
 example.nsm:4:5: error: these equations wait on each other: `.a` (line 4) and `.b` (line 5); state one of them with &= [04-circle]
 ```
 
-- Mark (`these equations wait on each other: `.a` (line 4) and `.b` (line 5); s…`): keep / reword: ... / change: ...
+- Mark (`these equations wait on each other: `.a` (line 4) and `.b` (line 5); s…`): keep
 
 **b.**
 
@@ -1045,7 +1067,7 @@ Output:
 example.nsm:6:5: error: these equations share no value inside their narrowings: `.a` (line 6) and `.b` (line 7) [04-circle]
 ```
 
-- Mark (`these equations share no value inside their narrowings: `.a` (line 6) …`): keep / reword: ... / change: ...
+- Mark (`these equations share no value inside their narrowings: `.a` (line 6) …`): keep
 
 ### `04-else-types`
 
@@ -1073,7 +1095,7 @@ Output:
 example.nsm:10:11: error: the two sides of `else` have one type: a Current and a Voltage [04-else-types]
 ```
 
-- Mark (`the two sides of `else` have one type: a Current and a Voltage`): keep / reword: ... / change: ...
+- Mark (`the two sides of `else` have one type: a Current and a Voltage`): reword: the two sides of `else` are of one type, and these are a Current and a Voltage
 
 ### `04-equal`
 
@@ -1087,7 +1109,7 @@ Words (from the source; nothing printed them here):
 
 Note: Not triggered, and no test asserts it. Every `==` tried here was taken as an equation (`04-agree` or `04-works-out`). The words are from `crates/netsmith-resolve/src/eval/judge_rel.rs`; its header gives the example `.a + .b must equal .c, but 1V..2V and 3V..4V share no value`.
 
-- Mark (`{a} must equal {b}, but {x} and {y} share no value`): keep / reword: ... / change: ...
+- Mark (`{a} must equal {b}, but {x} and {y} share no value`): keep
 
 ### `04-given-member`
 
@@ -1109,7 +1131,7 @@ Output:
 example.nsm:4:14: error: `given` takes one member: given(.x) [04-given-member]
 ```
 
-- Mark (``given` takes one member: given(.x)`): keep / reword: ... / change: ...
+- Mark (``given` takes one member: given(.x)`): keep
 
 ### `04-left-member`
 
@@ -1132,7 +1154,7 @@ Output:
 example.nsm:3:5: error: the left of `==` is one member, the one the equation works out; to bound an expression, write <= or >= [04-left-member]
 ```
 
-- Mark (`the left of `==` is one member, the one the equation works out; to bou…`): keep / reword: ... / change: ...
+- Mark (`the left of `==` is one member, the one the equation works out; to bou…`): keep
 
 **b.**
 
@@ -1152,7 +1174,7 @@ Output:
 example.nsm:4:5: error: the left of a narrowing or a default is one member; to bound an expression, write <= or >= [04-left-member]
 ```
 
-- Mark (`the left of a narrowing or a default is one member; to bound an expres…`): keep / reword: ... / change: ...
+- Mark (`the left of a narrowing or a default is one member; to bound an expres…`): keep
 
 ### `04-not-a-value`
 
@@ -1182,7 +1204,7 @@ Output:
 example.nsm:10:11: error: .c is a Capacitor, not a value; a relation states values [04-not-a-value]
 ```
 
-- Mark (`.c is a Capacitor, not a value; a relation states values`): keep / reword: ... / change: ...
+- Mark (`.c is a Capacitor, not a value; a relation states values`): reword: `.c` is a Capacitor, not a value; a relation states values
 
 **b.**
 
@@ -1211,8 +1233,8 @@ example.nsm:12:11: error: `.p` is a pin, not a value; `==` compares values [04-n
 example.nsm:12:24: error: `.c` is a Capacitor, not a value; `==` compares values [04-not-a-value]
 ```
 
-- Mark (``.c` is a Capacitor, not a value; `==` compares values`): keep / reword: ... / change: ...
-- Mark (``.p` is a pin, not a value; `==` compares values`): keep / reword: ... / change: ...
+- Mark (``.c` is a Capacitor, not a value; `==` compares values`): keep
+- Mark (``.p` is a pin, not a value; `==` compares values`): keep
 
 ### `04-optional-read-bare`
 
@@ -1242,7 +1264,7 @@ Output:
 example.nsm:10:29: error: this reads x, which is optional: say what happens when it is not given (`if given(x) { ... }`, `x else ...`, or a check) [04-optional-read-bare]
 ```
 
-- Mark (`this reads x, which is optional: say what happens when it is not given…`): keep / reword: ... / change: ...
+- Mark (`this reads x, which is optional: say what happens when it is not given…`): keep
 
 ### `04-picked-unevaluated`
 
@@ -1258,7 +1280,7 @@ Output (as the test asserts it):
 
 Note: A note. A small board here (a capacitor bounded by an optional member) did not give it.
 
-- Mark (``.c[0]` was picked while `sum({.c[0].effective_capacitance, .c[1..].ef…`): keep / reword: ... / change: ...
+- Mark (``.c[0]` was picked while `sum({.c[0].effective_capacitance, .c[1..].ef…`): change: name the member that has no value (here the board's environment) instead of `a member it reads has no value`, and print the sum as the source writes it, not `.c[1..].effective_capacitance...`
 
 ### `04-unlimited`
 
@@ -1296,7 +1318,7 @@ note: src/example.nsm:18: nothing limits the pick of `.c`: it took ZCAP-1; any r
 note: std/env.nsm:103: T states no environment (std::env: Commercial, Industrial, Automotive and the AEC-Q100 grades), so the checks that read it are not judged
 ```
 
-- Mark (`nothing limits the pick of `.c`: it took ZCAP-1; any row would do`): keep / reword: ... / change: ...
+- Mark (`nothing limits the pick of `.c`: it took ZCAP-1; any row would do`): keep
 
 ## 05 Connections: `~` and `~>`, and what a net is
 
@@ -1333,7 +1355,7 @@ Output:
 example.nsm:15:15: error: `.v.voltage` is a value; a chain passes through parts and pins [05-chain-value]
 ```
 
-- Mark (``.v.voltage` is a value; a chain passes through parts and pins`): keep / reword: ... / change: ...
+- Mark (``.v.voltage` is a value; a chain passes through parts and pins`): keep
 
 ### `05-inline-name-taken`
 
@@ -1378,7 +1400,7 @@ Output:
 example.nsm:27:15: error: this chain's group is named `.capacitor_v_pos_v_neg`, and this block already has a `.capacitor_v_pos_v_neg`; declare the group by name and put the name in the chain [05-inline-name-taken]
 ```
 
-- Mark (`this chain's group is named `.capacitor_v_pos_v_neg`, and this block a…`): keep / reword: ... / change: ...
+- Mark (`this chain's group is named `.capacitor_v_pos_v_neg`, and this block a…`): keep
 
 ### `05-join-group`
 
@@ -1406,7 +1428,7 @@ Output:
 example.nsm:10:5: error: `.rs` is a group and `.r.a` is not a group of its type: join one of its members, `.rs[0]` [05-join-group]
 ```
 
-- Mark (``.rs` is a group and `.r.a` is not a group of its type: join one of it…`): keep / reword: ... / change: ...
+- Mark (``.rs` is a group and `.r.a` is not a group of its type: join one of it…`): keep
 
 ### `05-join-value`
 
@@ -1451,7 +1473,7 @@ Output:
 example.nsm:27:5: error: `.a.voltage` is a value: only pins and interfaces join; relate values with `==` [05-join-value]
 ```
 
-- Mark (``.a.voltage` is a value: only pins and interfaces join; relate values …`): keep / reword: ... / change: ...
+- Mark (``.a.voltage` is a value: only pins and interfaces join; relate values …`): keep
 
 ### `05-map-depth`
 
@@ -1484,7 +1506,7 @@ example.nsm:12:5: error: these have no partner: `.header.gpio4` (did you mean `{
 example.nsm:12:23: error: a map names a member one level deep, `.gpio4` [05-map-depth]
 ```
 
-- Mark (`a map names a member one level deep, `.gpio4``): keep / reword: ... / change: ...
+- Mark (`a map names a member one level deep, `.gpio4``): reword: a map names a member one level deep: `.gpio4`, not `.gpio4.x`
 
 **b.**
 
@@ -1512,7 +1534,7 @@ Output:
 example.nsm:12:48: error: a map names a member one level deep, `.gnd` [05-map-depth]
 ```
 
-- Mark (`a map names a member one level deep, `.gnd``): keep / reword: ... / change: ...
+- Mark (`a map names a member one level deep, `.gnd``): reword: `except` names a member one level deep: `.gnd`, not `.gnd.x`
 
 ### `05-no-partner`
 
@@ -1536,7 +1558,7 @@ Output:
 example.nsm:4:5: error: `.a` is a group of 4 and `.b` a group of 3; a join pairs `[i]` with `[i]`, so these have no partner: `.a[3]` [05-no-partner]
 ```
 
-- Mark (``.a` is a group of 4 and `.b` a group of 3; a join pairs `[i]` with `[…`): keep / reword: ... / change: ...
+- Mark (``.a` is a group of 4 and `.b` a group of 3; a join pairs `[i]` with `[…`): keep
 
 **b.**
 
@@ -1562,7 +1584,7 @@ Output:
 example.nsm:10:5: error: `.m.p` is a group of 1..3 and `.n.q` a group of 2..3; a join pairs `[i]` with `[i]`, so their counts must be one: give both the same count, or ranges from the same lowest count [05-no-partner]
 ```
 
-- Mark (``.m.p` is a group of 1..3 and `.n.q` a group of 2..3; a join pairs `[i…`): keep / reword: ... / change: ...
+- Mark (``.m.p` is a group of 1..3 and `.n.q` a group of 2..3; a join pairs `[i…`): keep
 
 ### `05-own-outside-interface`
 
@@ -1585,7 +1607,7 @@ Output:
 example.nsm:2:23: error: only a member of an interface is `own`: a join shares an interface's values, and `.current` is in a module [05-own-outside-interface]
 ```
 
-- Mark (`only a member of an interface is `own`: a join shares an interface's v…`): keep / reword: ... / change: ...
+- Mark (`only a member of an interface is `own`: a join shares an interface's v…`): keep
 
 ### `realize-duplicate-net`
 
@@ -1623,6 +1645,8 @@ src/example.nsm:15:5: error: two nets are named X: .z1.a's and .z2.a's; join the
 
 Note: Not triggered: the elaborator's `05-one-name-two-nets` (page 05's row) reports two nets of one name first, so the design stage's words, ``two nets are named "X", the net of `.r1.a` and the net of `.r2.b`; a name is one net: name one of them otherwise`` (`crates/netsmith-realize/tests/messages.rs`, `two_nets_of_one_name`), are not reached by a board built from source.
 
+- Mark: change: not reached from source (`05-one-name-two-nets` speaks first); keep it as the design stage's guard, with no words to review, or drop it
+
 
 ### `realize-net-tail-name`
 
@@ -1638,7 +1662,7 @@ Output (as the test asserts it):
 
 Note: The design stage's. A narrowing written with `[1..]` in source is refused by the checker first (`02-index-whole`, "an index is a whole number from 0, and this is 1.."), so only a default from a chain's group tail reaches it.
 
-- Mark (``.stages[1..].r.neg.net` names 2 nets "GND"; name it outside the group…`): keep / reword: ... / change: ...
+- Mark (``.stages[1..].r.neg.net` names 2 nets "GND"; name it outside the group…`): change: only a chain's group tail reaches this, and `.stages[1..]` is a path the source cannot write; name the chain (its line) and the group as written, then say to name the net outside the group or on each member
 
 ## 06 Definitions: `part`, `interface`, `generic`, `module`, `board`, `system`
 
@@ -1665,7 +1689,7 @@ Output:
 example.nsm:4:17: error: a bound is a generic, and `Resistor` is a part: bound Ic by a generic that Resistor provides [06-bound-not-generic]
 ```
 
-- Mark (`a bound is a generic, and `Resistor` is a part: bound Ic by a generic …`): keep / reword: ... / change: ...
+- Mark (`a bound is a generic, and `Resistor` is a part: bound Ic by a generic …`): keep
 
 ### `06-cannot-provide`
 
@@ -1688,7 +1712,7 @@ Output:
 example.nsm:4:19: error: a board provides no generic: only a part, a module, an interface or a generic provides one [06-cannot-provide]
 ```
 
-- Mark (`a board provides no generic: only a part, a module, an interface or a …`): keep / reword: ... / change: ...
+- Mark (`a board provides no generic: only a part, a module, an interface or a …`): keep
 
 **b.**
 
@@ -1707,7 +1731,7 @@ Output:
 example.nsm:4:19: error: a system provides no generic: only a part, a module, an interface or a generic provides one [06-cannot-provide]
 ```
 
-- Mark (`a system provides no generic: only a part, a module, an interface or a…`): keep / reword: ... / change: ...
+- Mark (`a system provides no generic: only a part, a module, an interface or a…`): keep
 
 ### `06-generic-holds-part`
 
@@ -1733,8 +1757,8 @@ example.nsm:6:6: error: a generic holds pins, values, interfaces and relations, 
 example.nsm:7:6: error: a generic holds pins, values, interfaces and relations, and `.q` is a Q (module); each provider holds its own circuit [06-generic-holds-part]
 ```
 
-- Mark (`a generic holds pins, values, interfaces and relations, and `.q` is a …`): keep / reword: ... / change: ...
-- Mark (`a generic holds pins, values, interfaces and relations, and `.r` is a …`): keep / reword: ... / change: ...
+- Mark (`a generic holds pins, values, interfaces and relations, and `.q` is a …`): keep
+- Mark (`a generic holds pins, values, interfaces and relations, and `.r` is a …`): keep
 
 ### `06-generic-part-member`
 
@@ -1755,7 +1779,7 @@ Output:
 example.nsm:2:6: error: `.kind` is a part's member, and CapStage provides Cap as a module; a generic narrows a part's member only when every provider is a part [06-generic-part-member]
 ```
 
-- Mark (``.kind` is a part's member, and CapStage provides Cap as a module; a g…`): keep / reword: ... / change: ...
+- Mark (``.kind` is a part's member, and CapStage provides Cap as a module; a g…`): keep
 
 ### `06-generic-table`
 
@@ -1780,8 +1804,8 @@ example.nsm:3:5: error: a generic has no pin table: G declares its pins as membe
 example.nsm:6:5: error: a generic has no order codes: G is not bought, and each provider is sold by its own [06-generic-table]
 ```
 
-- Mark (`a generic has no order codes: G is not bought, and each provider is so…`): keep / reword: ... / change: ...
-- Mark (`a generic has no pin table: G declares its pins as members (`.sw: Pin …`): keep / reword: ... / change: ...
+- Mark (`a generic has no order codes: G is not bought, and each provider is so…`): keep
+- Mark (`a generic has no pin table: G declares its pins as members (`.sw: Pin …`): keep
 
 ### `06-interface-holds-part`
 
@@ -1802,7 +1826,7 @@ Output:
 example.nsm:3:6: error: an interface holds no parts or modules, and `.r` is a Resistor (part); make this a module [06-interface-holds-part]
 ```
 
-- Mark (`an interface holds no parts or modules, and `.r` is a Resistor (part);…`): keep / reword: ... / change: ...
+- Mark (`an interface holds no parts or modules, and `.r` is a Resistor (part);…`): keep
 
 ### `06-interface-provides-pins`
 
@@ -1825,7 +1849,7 @@ Output:
 example.nsm:6:25: error: CoaxReceptacle has pins, and an interface provides only a generic of values (such as a process); make Plug a part or a module [06-interface-provides-pins]
 ```
 
-- Mark (`CoaxReceptacle has pins, and an interface provides only a generic of v…`): keep / reword: ... / change: ...
+- Mark (`CoaxReceptacle has pins, and an interface provides only a generic of v…`): keep
 
 ### `06-no-provider`
 
@@ -1870,7 +1894,7 @@ Output:
 src/example.nsm:24:6: error: no provider of G works for .g: the nearest, P1, fails because its elaboration fails: contradiction on `.g.v`: 1V (line 6) and 3V (line 24) do not overlap; P2 fails because its elaboration fails: contradiction on `.g.v`: 2V (line 15) and 3V (line 24) do not overlap [06-no-provider]
 ```
 
-- Mark (`(the words after `no provider of G works for .g: `)`): keep / reword: ... / change: ...
+- Mark (`(the words after `no provider of G works for .g: `)`): reword: the nearest, P1, fails: contradiction on `.g.v`: 1V (line 6) and 3V (line 24) do not overlap; P2 fails: contradiction on `.g.v`: 2V (line 15) and 3V (line 24) do not overlap
 
 **b.**
 
@@ -1884,7 +1908,7 @@ no provider of Gauge works for .g: every provider fails because .g.v must be at 
 
 Note: The words after the prefix when the generic's own relations already fail. A provider with type arguments is named with them, ` with .reg.x: Foo` (`crates/netsmith-resolve/src/search/providers.rs`), which no test here asserts in a message.
 
-- Mark (`no provider of Gauge works for .g: every provider fails because .g.v m…`): keep / reword: ... / change: ...
+- Mark (`no provider of Gauge works for .g: every provider fails because .g.v m…`): keep
 
 ### `06-not-a-provider`
 
@@ -1900,7 +1924,7 @@ Output (as the test asserts it):
 
 Note: A pick the caller hands in (a lock's provider) that does not provide the key's generic. The other form, ``.x` takes a type argument that provides G, and P does not``, has no test.
 
-- Mark (``.reg` is a BuckConverter, and Resistor does not provide it`): keep / reword: ... / change: ...
+- Mark (``.reg` is a BuckConverter, and Resistor does not provide it`): change: the pick comes from the pick lock, which the words do not say; name the lock file and its entry, and say that `netsmith project lock --update` picks again
 
 ### `06-provider-limits`
 
@@ -1929,7 +1953,7 @@ Output:
 example.nsm:7:36: error: G's `.s` has abs_max 5V, and this part's 6V is less strict; a provider's limits are at least as strict as its generic's [06-provider-limits]
 ```
 
-- Mark (`G's `.s` has abs_max 5V, and this part's 6V is less strict; a provider…`): keep / reword: ... / change: ...
+- Mark (`G's `.s` has abs_max 5V, and this part's 6V is less strict; a provider…`): keep
 
 **b.**
 
@@ -1956,7 +1980,7 @@ Output:
 example.nsm:8:38: error: Ldo's `.vin` has abs_max 40V from `.gnd`, and this part's is from `.en`; a provider's limits are against the pin its generic's are [06-provider-limits]
 ```
 
-- Mark (`Ldo's `.vin` has abs_max 40V from `.gnd`, and this part's is from `.en…`): keep / reword: ... / change: ...
+- Mark (`Ldo's `.vin` has abs_max 40V from `.gnd`, and this part's is from `.en…`): keep
 
 ### `06-provides-not-generic`
 
@@ -1975,7 +1999,7 @@ Output:
 example.nsm:2:19: error: `Resistor` is a part: a module holds one, and provides only a generic [06-provides-not-generic]
 ```
 
-- Mark (``Resistor` is a part: a module holds one, and provides only a generic`): keep / reword: ... / change: ...
+- Mark (``Resistor` is a part: a module holds one, and provides only a generic`): reword: `Resistor` is a part, not a generic; a module provides only a generic, and holds a part as a member
 
 ### `06-support-join`
 
@@ -2011,8 +2035,8 @@ example.nsm:12:5: error: `.rt` is in this part's support section; its parts are 
 example.nsm:17:5: error: `.c.rt` is in the support section of Chip; its parts are joined only inside it [06-support-join]
 ```
 
-- Mark (``.rt` is in this part's support section; its parts are joined only ins…`): keep / reword: ... / change: ...
-- Mark (``.c.rt` is in the support section of Chip; its parts are joined only i…`): keep / reword: ... / change: ...
+- Mark (``.rt` is in this part's support section; its parts are joined only ins…`): keep
+- Mark (``.c.rt` is in the support section of Chip; its parts are joined only i…`): keep
 
 ### `06-support-not-at-top`
 
@@ -2040,7 +2064,7 @@ Output:
 example.nsm:7:9: error: a support section is written at the top of its part's body, outside every block, `if` and `match`: move it there [06-support-not-at-top]
 ```
 
-- Mark (`a support section is written at the top of its part's body, outside ev…`): keep / reword: ... / change: ...
+- Mark (`a support section is written at the top of its part's body, outside ev…`): keep
 
 ### `06-support-outside-part`
 
@@ -2065,7 +2089,7 @@ Output:
 example.nsm:3:5: error: only a part has a support section, and this is a module: declare its parts beside its other members [06-support-outside-part]
 ```
 
-- Mark (`only a part has a support section, and this is a module: declare its p…`): keep / reword: ... / change: ...
+- Mark (`only a part has a support section, and this is a module: declare its p…`): keep
 
 **b.**
 
@@ -2084,7 +2108,7 @@ Output:
 example.nsm:2:5: error: only a part has a support section, and this is an interface: declare its parts beside its other members [06-support-outside-part]
 ```
 
-- Mark (`only a part has a support section, and this is an interface: declare i…`): keep / reword: ... / change: ...
+- Mark (`only a part has a support section, and this is an interface: declare i…`): keep
 
 ### `06-system-chain`
 
@@ -2130,7 +2154,7 @@ example.nsm:26:5: error: a system holds no parts to chain; join its boards' port
 example.nsm:27:5: error: a system holds no parts to chain; join its boards' ports with `~` [06-system-chain]
 ```
 
-- Mark (`a system holds no parts to chain; join its boards' ports with `~``): keep / reword: ... / change: ...
+- Mark (`a system holds no parts to chain; join its boards' ports with `~``): keep
 
 ### `06-system-holds`
 
@@ -2151,7 +2175,7 @@ Output:
 example.nsm:3:6: error: a system holds boards, and `.r` is a Resistor (part); put it on a board [06-system-holds]
 ```
 
-- Mark (`a system holds boards, and `.r` is a Resistor (part); put it on a boar…`): keep / reword: ... / change: ...
+- Mark (`a system holds boards, and `.r` is a Resistor (part); put it on a boar…`): keep
 
 ### `06-system-reach`
 
@@ -2181,7 +2205,7 @@ Output:
 example.nsm:12:5: error: a system joins ports on two boards; `.a.out` and `.a.o2` are both on `.a` [06-system-reach]
 ```
 
-- Mark (`a system joins ports on two boards; `.a.out` and `.a.o2` are both on `…`): keep / reword: ... / change: ...
+- Mark (`a system joins ports on two boards; `.a.out` and `.a.o2` are both on `…`): keep
 
 ### `06-two-processes`
 
@@ -2204,7 +2228,7 @@ example.nsm:4:6: error: a board has one process, and `.process` (line 3) is one 
     example.nsm:3:6: the first process
 ```
 
-- Mark (`a board has one process, and `.process` (line 3) is one already; `.oth…`): keep / reword: ... / change: ...
+- Mark (`a board has one process, and `.process` (line 3) is one already; `.oth…`): keep
 
 ### `06-type-arguments`
 
@@ -2229,8 +2253,8 @@ example.nsm:5:9: error: `Buck` takes 1 type argument (Ic), and this gives 0 [06-
 example.nsm:6:9: error: `Voltage` takes no type arguments [06-type-arguments]
 ```
 
-- Mark (``Buck` takes 1 type argument (Ic), and this gives 0`): keep / reword: ... / change: ...
-- Mark (``Voltage` takes no type arguments`): keep / reword: ... / change: ...
+- Mark (``Buck` takes 1 type argument (Ic), and this gives 0`): keep
+- Mark (``Voltage` takes no type arguments`): keep
 
 ## 07 Pin tables, the DC statement, and a part's order codes
 
@@ -2278,7 +2302,7 @@ src/example.nsm:7:46: error: .c.vdd.pos can reach 6.6V from .c.vdd.neg, above it
 
 Note: The related line prints a point as `6.6V..6.6V`; elsewhere a point prints as `6.6V`. That looks like a bug.
 
-- Mark (`.c.vdd.pos can reach 6.6V from .c.vdd.neg, above its absolute maximum …`): keep / reword: ... / change: ...
+- Mark (`.c.vdd.pos can reach 6.6V from .c.vdd.neg, above its absolute maximum …`): change: see #1954
 
 **b.**
 
@@ -2292,7 +2316,7 @@ Output (as the test asserts it):
 
 Note: The low end's form.
 
-- Mark (`.c.vdd.pos can fall to -400mV from .c.vdd.neg, below its absolute mini…`): keep / reword: ... / change: ...
+- Mark (`.c.vdd.pos can fall to -400mV from .c.vdd.neg, below its absolute mini…`): keep
 
 ### `07-collapse`
 
@@ -2308,7 +2332,7 @@ the supply of `.reg` cannot give what it asks: at 12V in and 5A out its input fa
 
 Note: An error. The test's board is built on the fixtures' invented regulator, which has no KiCad mapping, so it was not run through the command line.
 
-- Mark (`the supply of `.reg` cannot give what it asks: at 12V in and 5A out it…`): keep / reword: ... / change: ...
+- Mark (`the supply of `.reg` cannot give what it asks: at 12V in and 5A out it…`): keep
 
 ### `07-dc-budget`
 
@@ -2324,7 +2348,7 @@ the DC network of `.r1` has 2 values with ranges, more than 1; state some of the
 
 Note: A note. The test sets the budget to 1 so that a small network passes it; the command line's budget is larger, and no small board here reached it.
 
-- Mark (`the DC network of `.r1` has 2 values with ranges, more than 1; state s…`): keep / reword: ... / change: ...
+- Mark (`the DC network of `.r1` has 2 values with ranges, more than 1; state s…`): change: name the values with ranges (as in `.r1.resistance`), so the reader knows which to state; the counts alone (`2 values with ranges, more than 1`) give nothing to act on
 
 ### `07-dc-element`
 
@@ -2347,6 +2371,8 @@ example.nsm:4:8: error: `capacitor` is not a DC element; the elements are resist
 ```
 
 Note: Not triggered: the parser reports an unknown element first (the `syntax` line above, listed under the parser), so the checker's own words, ``there is no DC element `capacitor`; the elements are ...; did you mean ...?``, are never printed.
+
+- Mark: change: not reached from source (the parser speaks first); drop the checker's rule, and move its `did you mean` into the parser (see the parser's last entry)
 
 
 ### `07-dc-generic-states`
@@ -2376,7 +2402,7 @@ Output:
 example.nsm:11:5: error: C provides G, whose DC statement holds for it; drop this one [07-dc-generic-states]
 ```
 
-- Mark (`C provides G, whose DC statement holds for it; drop this one`): keep / reword: ... / change: ...
+- Mark (`C provides G, whose DC statement holds for it; drop this one`): keep
 
 ### `07-dc-missing`
 
@@ -2403,7 +2429,7 @@ Output:
 example.nsm:9:5: error: dc resistor needs resistance: [07-dc-missing]
 ```
 
-- Mark (`dc resistor needs resistance:`): keep / reword: ... / change: ...
+- Mark (`dc resistor needs resistance:`): reword: dc resistor needs `resistance:`
 
 ### `07-dc-not-a-member`
 
@@ -2430,7 +2456,7 @@ Output:
 example.nsm:9:47: error: `.ohms` is not a member of this part [07-dc-not-a-member]
 ```
 
-- Mark (``.ohms` is not a member of this part`): keep / reword: ... / change: ...
+- Mark (``.ohms` is not a member of this part`): change: name the part and suggest a close member, as `02-not-a-member` does: `` `.ohms` is not a member of this R `` with `did you mean ...?` when one is close
 
 ### `07-dc-not-a-path`
 
@@ -2457,7 +2483,7 @@ Output:
 example.nsm:9:47: error: an operand of a DC statement is a member of the part: give `resistance:` a path, such as `.resistance` [07-dc-not-a-path]
 ```
 
-- Mark (`an operand of a DC statement is a member of the part: give `resistance…`): keep / reword: ... / change: ...
+- Mark (`an operand of a DC statement is a member of the part: give `resistance…`): keep
 
 ### `07-dc-operand`
 
@@ -2484,7 +2510,7 @@ Output:
 example.nsm:9:35: error: resistor has no operand `resistence`; its operands are from, to, resistance, current, drop; did you mean resistance? [07-dc-operand]
 ```
 
-- Mark (`resistor has no operand `resistence`; its operands are from, to, resis…`): keep / reword: ... / change: ...
+- Mark (`resistor has no operand `resistence`; its operands are from, to, resis…`): keep
 
 ### `07-dc-outside-part`
 
@@ -2506,7 +2532,7 @@ Output:
 example.nsm:4:5: error: a module has no DC statement: only a part or a generic states its DC physics [07-dc-outside-part]
 ```
 
-- Mark (`a module has no DC statement: only a part or a generic states its DC p…`): keep / reword: ... / change: ...
+- Mark (`a module has no DC statement: only a part or a generic states its DC p…`): keep
 
 ### `07-dc-twice`
 
@@ -2534,7 +2560,7 @@ Output:
 example.nsm:10:5: error: a part has one DC statement, or one for each rail it gives; another is at line 9 [07-dc-twice]
 ```
 
-- Mark (`a part has one DC statement, or one for each rail it gives; another is…`): keep / reword: ... / change: ...
+- Mark (`a part has one DC statement, or one for each rail it gives; another is…`): keep
 
 ### `07-from-not-pin`
 
@@ -2563,7 +2589,7 @@ example.nsm:6:42: error: `from` names the pin a limit is against, and `.x` is a 
 example.nsm:7:34: error: an absolute limit is a voltage, and `"6"` is a Text [07-limit-voltage]
 ```
 
-- Mark (``from` names the pin a limit is against, and `.x` is a Voltage`): keep / reword: ... / change: ...
+- Mark (``from` names the pin a limit is against, and `.x` is a Voltage`): keep
 
 ### `07-limit-from`
 
@@ -2583,7 +2609,7 @@ Output:
 example.nsm:2:29: error: an absolute limit is against a pin: write `from .pin` after `abs_min -1V` [07-limit-from]
 ```
 
-- Mark (`an absolute limit is against a pin: write `from .pin` after `abs_min -…`): keep / reword: ... / change: ...
+- Mark (`an absolute limit is against a pin: write `from .pin` after `abs_min -…`): keep
 
 ### `07-limit-voltage`
 
@@ -2612,7 +2638,7 @@ example.nsm:6:42: error: `from` names the pin a limit is against, and `.x` is a 
 example.nsm:7:34: error: an absolute limit is a voltage, and `"6"` is a Text [07-limit-voltage]
 ```
 
-- Mark (`an absolute limit is a voltage, and `"6"` is a Text`): keep / reword: ... / change: ...
+- Mark (`an absolute limit is a voltage, and `"6"` is a Text`): keep
 
 ### `07-no-order-code`
 
@@ -2643,7 +2669,7 @@ Output:
 src/example.nsm:12:6: error: no order code of P fits: the nearest, P-2, fails because .x.v is 2V in this row, and the board states 3V; P-1 fails because .x.v is 1V in this row, and the board states 3V [07-no-order-code]
 ```
 
-- Mark (`(the words after `no order code of P fits: `)`): keep / reword: ... / change: ...
+- Mark (`(the words after `no order code of P fits: `)`): keep
 
 ### `07-not-alias`
 
@@ -2687,7 +2713,7 @@ Output:
 example.nsm:24:5: error: `.b.link.tx` (`.link.tx` of B) has no row in a pin table, and is joined inside B to no pin that has one; give it a row, or make it an alias [07-not-alias]
 ```
 
-- Mark (``.b.link.tx` (`.link.tx` of B) has no row in a pin table, and is joine…`): keep / reword: ... / change: ...
+- Mark (``.b.link.tx` (`.link.tx` of B) has no row in a pin table, and is joine…`): keep
 
 **b.**
 
@@ -2711,7 +2737,7 @@ example.nsm:4:5: error: `.x` has no row in a pin table, and is joined inside P t
 example.nsm:4:5: error: `.y` has no row in a pin table, and is joined inside P to no pin that has one; give it a row, or make it an alias [07-not-alias]
 ```
 
-- Mark (``.x` has no row in a pin table, and is joined inside P to no pin that …`): keep / reword: ... / change: ...
+- Mark (``.x` has no row in a pin table, and is joined inside P to no pin that …`): keep
 
 ### `07-order-cells`
 
@@ -2731,7 +2757,7 @@ Output:
 example.nsm:2:30: error: this row has 1 values, and the header 2 columns [07-order-cells]
 ```
 
-- Mark (`this row has 1 values, and the header 2 columns`): keep / reword: ... / change: ...
+- Mark (`this row has 1 values, and the header 2 columns`): reword: this row has 1 cell, and the header has 2 columns
 
 ### `07-order-column`
 
@@ -2753,7 +2779,7 @@ Output:
 example.nsm:2:18: error: `.mpn` is a column twice [07-order-column]
 ```
 
-- Mark (``.mpn` is a column twice`): keep / reword: ... / change: ...
+- Mark (``.mpn` is a column twice`): keep
 
 **b.**
 
@@ -2779,7 +2805,7 @@ Output:
 example.nsm:10:18: error: a column of an order table is a value, and `.vin` is a Rail [07-order-column]
 ```
 
-- Mark (`a column of an order table is a value, and `.vin` is a Rail`): keep / reword: ... / change: ...
+- Mark (`a column of an order table is a value, and `.vin` is a Rail`): keep
 
 ### `07-order-no-mpn`
 
@@ -2799,7 +2825,7 @@ Output:
 example.nsm:2:5: error: an order table has `.mpn` as a column: each row is one order code [07-order-no-mpn]
 ```
 
-- Mark (`an order table has `.mpn` as a column: each row is one order code`): keep / reword: ... / change: ...
+- Mark (`an order table has `.mpn` as a column: each row is one order code`): keep
 
 ### `07-order-not-constant`
 
@@ -2821,7 +2847,7 @@ Output:
 example.nsm:4:30: error: a cell of an order table is a constant, and `.w` is not [07-order-not-constant]
 ```
 
-- Mark (`a cell of an order table is a constant, and `.w` is not`): keep / reword: ... / change: ...
+- Mark (`a cell of an order table is a constant, and `.w` is not`): keep
 
 ### `07-order-outside-part`
 
@@ -2841,7 +2867,7 @@ Output:
 example.nsm:2:5: error: a module has no order codes: only a part is bought, and each of its rows is one code [07-order-outside-part]
 ```
 
-- Mark (`a module has no order codes: only a part is bought, and each of its ro…`): keep / reword: ... / change: ...
+- Mark (`a module has no order codes: only a part is bought, and each of its ro…`): keep
 
 ### `07-order-twice`
 
@@ -2864,7 +2890,7 @@ Output:
 example.nsm:3:5: error: a part has one order table; the other is at line 2 [07-order-twice]
 ```
 
-- Mark (`a part has one order table; the other is at line 2`): keep / reword: ... / change: ...
+- Mark (`a part has one order table; the other is at line 2`): keep
 
 **b.**
 
@@ -2883,7 +2909,7 @@ Output:
 example.nsm:3:5: error: a part's order codes are its rows or a family catalog, never both; the other is at line 2 [07-order-twice]
 ```
 
-- Mark (`a part's order codes are its rows or a family catalog, never both; the…`): keep / reword: ... / change: ...
+- Mark (`a part's order codes are its rows or a family catalog, never both; the…`): keep
 
 ### `07-package-unset`
 
@@ -2907,7 +2933,7 @@ Output:
 example.nsm:2:5: error: the pin tables of P name packages, and it has no order codes: state its package (`.package &= "SOT-23"`) [07-package-unset]
 ```
 
-- Mark (`the pin tables of P name packages, and it has no order codes: state it…`): keep / reword: ... / change: ...
+- Mark (`the pin tables of P name packages, and it has no order codes: state it…`): keep
 
 **b.**
 
@@ -2928,7 +2954,7 @@ Output:
 example.nsm:3:5: error: the pin tables of P name packages, so its order codes give `.package`: add it as a column [07-package-unset]
 ```
 
-- Mark (`the pin tables of P name packages, so its order codes give `.package`:…`): keep / reword: ... / change: ...
+- Mark (`the pin tables of P name packages, so its order codes give `.package`:…`): keep
 
 ### `07-pin-differs`
 
@@ -2959,7 +2985,7 @@ Output:
 example.nsm:10:9: error: `.en` has other absolute limits in "SOT-23-5" than in "DFN-8-EP"; a pin has one set of absolute limits [07-pin-differs]
 ```
 
-- Mark (``.en` has other absolute limits in "SOT-23-5" than in "DFN-8-EP"; a pi…`): keep / reword: ... / change: ...
+- Mark (``.en` has other absolute limits in "SOT-23-5" than in "DFN-8-EP"; a pi…`): keep
 
 **b.**
 
@@ -2986,7 +3012,7 @@ Output:
 example.nsm:10:9: error: `.en` is "EN" in "DFN-8-EP" and "ENABLE" in "SOT-23-5"; a pin has one datasheet name [07-pin-differs]
 ```
 
-- Mark (``.en` is "EN" in "DFN-8-EP" and "ENABLE" in "SOT-23-5"; a pin has one …`): keep / reword: ... / change: ...
+- Mark (``.en` is "EN" in "DFN-8-EP" and "ENABLE" in "SOT-23-5"; a pin has one …`): keep
 
 **c.**
 
@@ -3013,7 +3039,7 @@ Output:
 example.nsm:10:9: error: `.en` is neither may_float nor must_join in "DFN-8-EP" and may_float in "SOT-23-5"; a pin is the same in every package [07-pin-differs]
 ```
 
-- Mark (``.en` is neither may_float nor must_join in "DFN-8-EP" and may_float i…`): keep / reword: ... / change: ...
+- Mark (``.en` is neither may_float nor must_join in "DFN-8-EP" and may_float i…`): keep
 
 ### `07-pins-outside-part`
 
@@ -3037,7 +3063,7 @@ Output:
 example.nsm:2:5: error: a module has no pin table: only a part has pads, and its rows give them [07-pins-outside-part]
 ```
 
-- Mark (`a module has no pin table: only a part has pads, and its rows give the…`): keep / reword: ... / change: ...
+- Mark (`a module has no pin table: only a part has pads, and its rows give the…`): keep
 
 **b.**
 
@@ -3057,7 +3083,7 @@ Output:
 example.nsm:2:5: error: an interface has no pin table: only a part has pads, and its rows give them [07-pins-outside-part]
 ```
 
-- Mark (`an interface has no pin table: only a part has pads, and its rows give…`): keep / reword: ... / change: ...
+- Mark (`an interface has no pin table: only a part has pads, and its rows give…`): keep
 
 ### `07-row-not-pin`
 
@@ -3080,7 +3106,7 @@ Output:
 example.nsm:4:9: error: a row names a pin, and `.r` is a Resistance [07-row-not-pin]
 ```
 
-- Mark (`a row names a pin, and `.r` is a Resistance`): keep / reword: ... / change: ...
+- Mark (`a row names a pin, and `.r` is a Resistance`): keep
 
 ### `07-row-twice`
 
@@ -3103,7 +3129,7 @@ Output:
 example.nsm:4:9: error: `.a` has two rows in this table (line 3); a pin has one row in each package [07-row-twice]
 ```
 
-- Mark (``.a` has two rows in this table (line 3); a pin has one row in each pa…`): keep / reword: ... / change: ...
+- Mark (``.a` has two rows in this table (line 3); a pin has one row in each pa…`): keep
 
 ### `07-tables-mixed`
 
@@ -3129,7 +3155,7 @@ Output:
 example.nsm:6:5: error: a part has one pin table with no package, or one table for each package; another is at line 3 [07-tables-mixed]
 ```
 
-- Mark (`a part has one pin table with no package, or one table for each packag…`): keep / reword: ... / change: ...
+- Mark (`a part has one pin table with no package, or one table for each packag…`): keep
 
 ## 07b Pin functions: what a part offers on its pins
 
@@ -3199,7 +3225,7 @@ example.nsm:17:5: error: the pin tables of Zmcu name packages, and it has no ord
 example.nsm:41:9: error: `.role` is not a line of the Spi of `.spi1`; a line is a pin [07b-line-place]
 ```
 
-- Mark (``.role` is not a line of the Spi of `.spi1`; a line is a pin`): keep / reword: ... / change: ...
+- Mark (``.role` is not a line of the Spi of `.spi1`; a line is a pin`): keep
 
 **b.**
 
@@ -3260,7 +3286,7 @@ example.nsm:17:5: error: the pin tables of Zmcu name packages, and it has no ord
 example.nsm:40:24: error: a line goes on a pin of Zmcu's pin table, and `.gpio` is not one [07b-line-place]
 ```
 
-- Mark (`a line goes on a pin of Zmcu's pin table, and `.gpio` is not one`): keep / reword: ... / change: ...
+- Mark (`a line goes on a pin of Zmcu's pin table, and `.gpio` is not one`): keep
 
 ### `07b-no-connect-line`
 
@@ -3306,8 +3332,8 @@ example.nsm:18:9: error: `.a` is a no-connect pin and must stay open, and `.g` i
 example.nsm:25:9: error: `.c` is a no-connect pin and must stay open; `.u.tx` may not go on it [07b-no-connect-line]
 ```
 
-- Mark (``.a` is a no-connect pin and must stay open, and `.g` is offered on it…`): keep / reword: ... / change: ...
-- Mark (``.c` is a no-connect pin and must stay open; `.u.tx` may not go on it`): keep / reword: ... / change: ...
+- Mark (``.a` is a no-connect pin and must stay open, and `.g` is offered on it…`): keep
+- Mark (``.c` is a no-connect pin and must stay open; `.u.tx` may not go on it`): keep
 
 ### `07b-offer-type`
 
@@ -3360,8 +3386,8 @@ example.nsm:31:15: error: an offer is of `Pin` with a kind, or of an interface, 
 example.nsm:32:19: error: a `Pin` offer states its kind: `offer .n: Pin bidirectional on ...` [07b-offer-type]
 ```
 
-- Mark (`a `Pin` offer states its kind: `offer .gpio: Pin bidirectional on ...``): keep / reword: ... / change: ...
-- Mark (`an offer is of `Pin` with a kind, or of an interface, and `Voltage` is…`): keep / reword: ... / change: ...
+- Mark (`a `Pin` offer states its kind: `offer .gpio: Pin bidirectional on ...``): keep
+- Mark (`an offer is of `Pin` with a kind, or of an interface, and `Voltage` is…`): keep
 
 ### `07b-pool`
 
@@ -3385,7 +3411,7 @@ example.nsm:3:41: error: no offer of M is on the pool App; offer one `on App`, o
 example.nsm:3:46: error: no offer of M is on the pool Analog; offer one `on Analog`, or take the pool off its rows [07b-pool]
 ```
 
-- Mark (`no offer of M is on the pool Analog; offer one `on Analog`, or take th…`): keep / reword: ... / change: ...
+- Mark (`no offer of M is on the pool Analog; offer one `on Analog`, or take th…`): keep
 
 ### `07b-pool-short`
 
@@ -3437,6 +3463,8 @@ src/example.nsm:25:6: error: the pool App has 3 pins, and the board takes 4: `.u
 
 Note: The spec's form (page 07b's row), shown because its list looks wrong: it names the offer four times (`.u.gpio`) where page 07b's example lists the lines (`.a`, `.b`, ...). A bug to fix rather than words to mark.
 
+- Mark: change: see #1955
+
 
 **b.**
 
@@ -3450,7 +3478,7 @@ the pool App has 3 pins left, and the board takes 4: `.a`, `.b`, `.c`, `.d`
 
 Note: The form for a pool less the pins the board joins directly.
 
-- Mark (`the pool App has 3 pins left, and the board takes 4: `.a`, `.b`, `.c`,…`): keep / reword: ... / change: ...
+- Mark (`the pool App has 3 pins left, and the board takes 4: `.a`, `.b`, `.c`,…`): keep
 
 **c.**
 
@@ -3464,7 +3492,7 @@ the lines `.a`, `.b` may go on 1 pin: .p0; a pin carries one line
 
 Note: The form for lines whose pins are no pool's.
 
-- Mark (`the lines `.a`, `.b` may go on 1 pin: .p0; a pin carries one line`): keep / reword: ... / change: ...
+- Mark (`the lines `.a`, `.b` may go on 1 pin: .p0; a pin carries one line`): reword: the lines `.a` and `.b` may go only on `.p0`, and a pin carries one line
 
 ## 08 Catalogs: families the solver picks from
 
@@ -3503,7 +3531,7 @@ Output:
 catalogs/widget.csv:2:1: error: catalogs/widget.csv line 2: a quote opens here and does not close [08-catalog-csv]
 ```
 
-- Mark (`catalogs/widget.csv line 2: a quote opens here and does not close`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv line 2: a quote opens here and does not close`): keep
 
 ### `08-catalog-header`
 
@@ -3540,7 +3568,7 @@ Output:
 catalogs/widget.csv:1:1: error: catalogs/widget.csv: Widget's order header has `.max_power`, and the file has no `max_power` column [08-catalog-header]
 ```
 
-- Mark (`catalogs/widget.csv: Widget's order header has `.max_power`, and the f…`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv: Widget's order header has `.max_power`, and the f…`): keep
 
 **b.**
 
@@ -3572,7 +3600,7 @@ Output:
 catalogs/widget.csv:1:46: error: catalogs/widget.csv: `package` comes after `source`; the order header's columns come first, then `source`, then the supplier columns [08-catalog-header]
 ```
 
-- Mark (`catalogs/widget.csv: `package` comes after `source`; the order header'…`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv: `package` comes after `source`; the order header'…`): keep
 
 **c.**
 
@@ -3604,7 +3632,7 @@ Output:
 catalogs/widget.csv:1:5: error: catalogs/widget.csv: `mpn` is a column twice [08-catalog-header]
 ```
 
-- Mark (`catalogs/widget.csv: `mpn` is a column twice`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv: `mpn` is a column twice`): keep
 
 **d.**
 
@@ -3636,7 +3664,7 @@ Output:
 catalogs/widget.csv:1:1: error: catalogs/widget.csv: `lcsc` is a supplier column, and the supplier columns come after `source` [08-catalog-header]
 ```
 
-- Mark (`catalogs/widget.csv: `lcsc` is a supplier column, and the supplier col…`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv: `lcsc` is a supplier column, and the supplier col…`): keep
 
 **e.**
 
@@ -3668,7 +3696,7 @@ Output:
 catalogs/widget.csv:1:54: error: catalogs/widget.csv: `lcsc_class` is the class of `lcsc`, and the file has no `lcsc` column [08-catalog-header]
 ```
 
-- Mark (`catalogs/widget.csv: `lcsc_class` is the class of `lcsc`, and the file…`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv: `lcsc_class` is the class of `lcsc`, and the file…`): keep
 
 **f.**
 
@@ -3700,7 +3728,7 @@ Output:
 catalogs/widget.csv:1:1: error: catalogs/widget.csv: the file has no `source` column; every row states its source [08-catalog-header]
 ```
 
-- Mark (`catalogs/widget.csv: the file has no `source` column; every row states…`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv: the file has no `source` column; every row states…`): keep
 
 **g.**
 
@@ -3736,7 +3764,7 @@ Output:
 catalogs/widget.csv:1:1: error: catalogs/widget.csv: the file is empty; its first line names the columns [08-catalog-header]
 ```
 
-- Mark (`catalogs/widget.csv: the file is empty; its first line names the colum…`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv: the file is empty; its first line names the colum…`): keep
 
 ### `08-catalog-no-file`
 
@@ -3764,7 +3792,7 @@ Output:
 src/example.nsm:9:5: error: no catalog file `widget.csv` in std or the project [08-catalog-no-file]
 ```
 
-- Mark (`no catalog file `widget.csv` in std or the project`): keep / reword: ... / change: ...
+- Mark (`no catalog file `widget.csv` in std or the project`): keep
 
 ### `08-catalog-two-parts`
 
@@ -3804,7 +3832,7 @@ std/catalogs/resistor.csv:1:80: error: std/catalogs/resistor.csv: `temp_max` is 
 std/catalogs/resistor.csv:1:89: error: std/catalogs/resistor.csv: `height` is not a column of Resistor's order header [08-catalog-not-a-column]
 ```
 
-- Mark (`the resistor catalog belongs to one part, and Resistor reads it at lin…`): keep / reword: ... / change: ...
+- Mark (`the resistor catalog belongs to one part, and Resistor reads it at lin…`): change: `line 11` is in example.nsm, and the second error, in std/parts/passive.nsm, says the same `line 11`: name the file when the other reader is in another file (`example.nsm:11`); and one wrong `from` gives five errors, four of them in std's files: report the user's reader only
 
 **b.**
 
@@ -3848,7 +3876,7 @@ Output:
 src/example.nsm:20:5: error: the widget catalog belongs to one part, and Widget reads it at line 9; Gadget reads its own family [08-catalog-two-parts]
 ```
 
-- Mark (`the widget catalog belongs to one part, and Widget reads it at line 9;…`): keep / reword: ... / change: ...
+- Mark (`the widget catalog belongs to one part, and Widget reads it at line 9;…`): keep
 
 ### `08-no-row`
 
@@ -3889,7 +3917,7 @@ Output:
 src/example.nsm:11:6: error: no row of widget fits .w: the nearest, W-2, fails because .w.resistance is 2kohm in this row, and the board states 5kohm; W-1 fails because .w.resistance is 1kohm in this row, and the board states 5kohm [08-no-row]
 ```
 
-- Mark (`(the words after `no row of widget fits .w: `)`): keep / reword: ... / change: ...
+- Mark (`(the words after `no row of widget fits .w: `)`): keep
 
 **b.**
 
@@ -3928,7 +3956,7 @@ src/example.nsm:13:6: error: no row of widget fits .w: there is no row to pick f
 catalogs/widget.csv:2:10: error: catalogs/widget.csv line 2, resistance: `.resistance` holds ohm, but `10mA` is A [08-row-cell-type]
 ```
 
-- Mark (`there is no row to pick from  (after `no row of widget fits .w: `)`): keep / reword: ... / change: ...
+- Mark (`there is no row to pick from  (after `no row of widget fits .w: `)`): change: the catalog's only row is refused by a cell error (`08-row-cell-type`, printed after it), and `there is no row to pick from` hides that; say the rows were refused and where (`the rows of catalogs/widget.csv are refused: see line 2`), or print only the cell error. The same holds under 08-row-cell-type, 08-row-cells and 08-row-class
 
 ### `08-row-cell-type`
 
@@ -3971,7 +3999,7 @@ src/example.nsm:13:6: error: no row of widget fits .w: there is no row to pick f
 catalogs/widget.csv:2:10: error: catalogs/widget.csv line 2, resistance: `.resistance` holds ohm, but `10mA` is A [08-row-cell-type]
 ```
 
-- Mark (`catalogs/widget.csv line 2, resistance: `.resistance` holds ohm, but `…`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv line 2, resistance: `.resistance` holds ohm, but `…`): keep
 
 **b.**
 
@@ -4009,7 +4037,7 @@ src/example.nsm:12:6: error: no row of widget fits .w: there is no row to pick f
 catalogs/widget.csv:2:11: error: catalogs/widget.csv line 2, ok: `yes` is not true or false [08-row-cell-type]
 ```
 
-- Mark (`catalogs/widget.csv line 2, ok: `yes` is not true or false`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv line 2, ok: `yes` is not true or false`): keep
 
 **c.**
 
@@ -4047,7 +4075,7 @@ src/example.nsm:12:6: error: no row of widget fits .w: there is no row to pick f
 catalogs/widget.csv:2:5: error: catalogs/widget.csv line 2, resistance: `abc` is not a value of ohm [08-row-cell-type]
 ```
 
-- Mark (`catalogs/widget.csv line 2, resistance: `abc` is not a value of ohm`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv line 2, resistance: `abc` is not a value of ohm`): reword: catalogs/widget.csv line 2, resistance: `abc` is not a Resistance, as in `1kohm`
 
 ### `08-row-cells`
 
@@ -4088,7 +4116,7 @@ src/example.nsm:13:6: error: no row of widget fits .w: there is no row to pick f
 catalogs/widget.csv:2:1: error: catalogs/widget.csv line 2: this row has 9 cells, and the header 8 columns [08-row-cells]
 ```
 
-- Mark (`catalogs/widget.csv line 2: this row has 9 cells, and the header 8 col…`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv line 2: this row has 9 cells, and the header 8 col…`): keep
 
 ### `08-row-class`
 
@@ -4131,7 +4159,7 @@ src/example.nsm:13:6: error: no row of widget fits .w: there is no row to pick f
 catalogs/widget.csv:2:45: error: catalogs/widget.csv line 2: lcsc has no class `cheap`; its classes are basic, preferred and extended [08-row-class]
 ```
 
-- Mark (`catalogs/widget.csv line 2: lcsc has no class `cheap`; its classes are…`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv line 2: lcsc has no class `cheap`; its classes are…`): keep
 
 **b.**
 
@@ -4170,7 +4198,7 @@ src/example.nsm:13:6: error: no row of widget fits .w: there is no row to pick f
 catalogs/widget.csv:2:43: error: catalogs/widget.csv line 2: the row gives a lcsc class and no lcsc number [08-row-class]
 ```
 
-- Mark (`catalogs/widget.csv line 2: the row gives a lcsc class and no lcsc num…`): keep / reword: ... / change: ...
+- Mark (`catalogs/widget.csv line 2: the row gives a lcsc class and no lcsc num…`): reword: catalogs/widget.csv line 2: the row gives an lcsc class and no lcsc number
 
 ### `08-row-package`
 
@@ -4207,7 +4235,7 @@ Output:
 catalogs/gizmo.csv:3:4: error: catalogs/gizmo.csv line 3: "SOD-323" has no pin table in Gizmo [08-row-package]
 ```
 
-- Mark (`catalogs/gizmo.csv line 3: "SOD-323" has no pin table in Gizmo`): keep / reword: ... / change: ...
+- Mark (`catalogs/gizmo.csv line 3: "SOD-323" has no pin table in Gizmo`): reword: catalogs/gizmo.csv line 3: "SOD-323" has no pin table in Gizmo; give Gizmo a table for "SOD-323", or take the row out
 
 ### `08-search-stopped`
 
@@ -4223,7 +4251,7 @@ the search stopped after N tries, and left `.b…`, … and 9 more with no row
 
 Note: An error. The test asserts the start, `the search stopped after N tries, and left `.b`, and the end, `` ` and 9 more with no row``; the middle names four parts.
 
-- Mark (`the search stopped after N tries, and left `.b…`, … and 9 more with no…`): keep / reword: ... / change: ...
+- Mark (`the search stopped after N tries, and left `.b…`, … and 9 more with no…`): change: say what would end the search: narrow the values of the parts it left, or keep their picks in the pick lock
 
 ### `08-supplier`
 
@@ -4251,9 +4279,9 @@ example.nsm:6:50: error: mouser does not sort its parts, so its code takes no cl
 example.nsm:7:48: error: lcsc has no class `cheap`; its classes are basic, preferred and extended [08-supplier]
 ```
 
-- Mark (``digikee` is not a supplier; the suppliers are lcsc, digikey and mouse…`): keep / reword: ... / change: ...
-- Mark (`lcsc has no class `cheap`; its classes are basic, preferred and extend…`): keep / reword: ... / change: ...
-- Mark (`mouser does not sort its parts, so its code takes no class`): keep / reword: ... / change: ...
+- Mark (``digikee` is not a supplier; the suppliers are lcsc, digikey and mouse…`): keep
+- Mark (`lcsc has no class `cheap`; its classes are basic, preferred and extend…`): keep
+- Mark (`mouser does not sort its parts, so its code takes no class`): keep
 
 ## 09 `check`: a rule with its own message
 
@@ -4302,7 +4330,7 @@ warning: T: 09-accept-not-settled guideline: the accept of `.c.margin` is not se
 
 Note: The warning prints as `09-accept-not-settled guideline: ...`, a rule code where a guideline's name goes, and the check's own warning beside it as `margin guideline:`. The words to mark are the message; the print looks wrong.
 
-- Mark (`the accept of `.c.margin` is not settled: its guard may be true or fal…`): keep / reword: ... / change: ...
+- Mark (`the accept of `.c.margin` is not settled: its guard may be true or fal…`): change: see #1953
 
 ### `09-accept-place`
 
@@ -4332,7 +4360,7 @@ example.nsm:10:6: error: a part holds no parts; put the datasheet's application 
 example.nsm:11:5: error: accept is a statement of a board or a module, and this is a part; accept the finding where the part is used [09-accept-place]
 ```
 
-- Mark (`accept is a statement of a board or a module, and this is a part; acce…`): keep / reword: ... / change: ...
+- Mark (`accept is a statement of a board or a module, and this is a part; acce…`): keep
 
 ### `09-accept-target`
 
@@ -4355,7 +4383,7 @@ Output:
 example.nsm:3:12: error: `.p` is a Pin, which has no checks to accept [09-accept-target]
 ```
 
-- Mark (``.p` is a Pin, which has no checks to accept`): keep / reword: ... / change: ...
+- Mark (``.p` is a Pin, which has no checks to accept`): keep
 
 **b.**
 
@@ -4373,7 +4401,7 @@ Output:
 example.nsm:2:12: error: accept names an instance, then one of its checks: `accept .reg.no_dcr_limit "reason"` [09-accept-target]
 ```
 
-- Mark (`accept names an instance, then one of its checks: `accept .reg.no_dcr_…`): keep / reword: ... / change: ...
+- Mark (`accept names an instance, then one of its checks: `accept .reg.no_dcr_…`): keep
 
 ### `09-accepted`
 
@@ -4413,7 +4441,7 @@ note: src/example.nsm:10: T.c runs above 3V; accepted (line 21): the rail never 
 note: std/env.nsm:103: T states no environment (std::env: Commercial, Industrial, Automotive and the AEC-Q100 grades), so the checks that read it are not judged
 ```
 
-- Mark (`T.c runs above 3V; accepted (line 21): the rail never leaves 3.3V`): keep / reword: ... / change: ...
+- Mark (`T.c runs above 3V; accepted (line 21): the rail never leaves 3.3V`): keep
 
 ### `09-check`
 
@@ -4438,7 +4466,7 @@ example.nsm:4:5: error: too high [09-check]
     example.nsm:4:5: .x is 3.3V
 ```
 
-- Mark (`.x is 3.3V  (the related line under a failed check)`): keep / reword: ... / change: ...
+- Mark (`.x is 3.3V  (the related line under a failed check)`): keep
 
 **b.**
 
@@ -4476,7 +4504,7 @@ src/example.nsm:11:5: error: T.m runs at 3.3V with (not known) [09-check]
     src/example.nsm:11:5: .m.vdd.voltage is 3.3V
 ```
 
-- Mark (`(not known)  (what `{.nothing}` prints when the member has no value)`): keep / reword: ... / change: ...
+- Mark (`(not known)  (what `{.nothing}` prints when the member has no value)`): reword: (no value)
 
 **c.**
 
@@ -4491,8 +4519,8 @@ Output (as the test asserts it):
 
 Note: The related lines under a part's message about a shared unit (07b, row J1): each used offer, with what it is joined to.
 
-- Mark (`.u.uart0 is joined to .console.uart`): keep / reword: ... / change: ...
-- Mark (`.u.twim0 is joined to .t.i2c`): keep / reword: ... / change: ...
+- Mark (`.u.uart0 is joined to .console.uart`): keep
+- Mark (`.u.twim0 is joined to .t.i2c`): keep
 
 ### `09-duplicate-name`
 
@@ -4517,7 +4545,7 @@ Output:
 example.nsm:7:11: error: the part already has a check named `margin`, from G (line 3) [09-duplicate-name]
 ```
 
-- Mark (`the part already has a check named `margin`, from G (line 3)`): keep / reword: ... / change: ...
+- Mark (`the part already has a check named `margin`, from G (line 3)`): keep
 
 ### `09-no-such-check`
 
@@ -4542,7 +4570,7 @@ Output:
 example.nsm:7:15: error: `.p` (P) has no check named `foo`; it has `no_temperature_range` [09-no-such-check]
 ```
 
-- Mark (``.p` (P) has no check named `foo`; it has `no_temperature_range``): keep / reword: ... / change: ...
+- Mark (``.p` (P) has no check named `foo`; it has `no_temperature_range``): keep
 
 ### `09-not-evaluated`
 
@@ -4562,11 +4590,11 @@ it reads a value that is not given
 
 Note: Why a check is not evaluated, with no rule of their own. Not printed by the command line: a check that is not evaluated says nothing in `board check` (the same board with an optional member not given printed no line about it). Asserted by `a_check_of_an_optional_member_not_given_is_not_evaluated_and_listed`, `std_s_temperature_checks_are_not_evaluated_on_a_board_with_no_environment`, `a_check_that_reads_a_curve_past_its_end_is_not_evaluated` (j09) and `a_check_that_asks_for_one_variant_of_several_is_not_evaluated` (r03).
 
-- Mark (``.c.spare` is not given`): keep / reword: ... / change: ...
-- Mark (`it reads a value that is not given`): keep / reword: ... / change: ...
-- Mark (``.c.qualification` is not given`): keep / reword: ... / change: ...
-- Mark (``.lim(.t)` may be read past the end of its curve`): keep / reword: ... / change: ...
-- Mark (``.g` may be Grade::Low or Grade::High`): keep / reword: ... / change: ...
+- Mark (``.c.spare` is not given`): change: see #1952; the words are good
+- Mark (`it reads a value that is not given`): change: see #1952; and name the value, as the other reasons do (`` `.c.spare` is not given ``)
+- Mark (``.c.qualification` is not given`): change: see #1952; the words are good
+- Mark (``.lim(.t)` may be read past the end of its curve`): change: see #1952; the words are good
+- Mark (``.g` may be Grade::Low or Grade::High`): change: see #1952; the words are good
 
 ### `09-nothing-to-accept`
 
@@ -4607,6 +4635,8 @@ note: std/env.nsm:103: T states no environment (std::env: Commercial, Industrial
 
 Note: Not printed by the command line: the judge gives the warning ``nothing to accept: `.c.margin` holds`` (asserted by `crates/netsmith-resolve/tests/j09_checks.rs`, `an_accept_whose_check_holds_is_nothing_to_accept`, for `.c.no_dcr_limit`), and `board check` drops every warning of the resolve that is not a failed check (`crates/netsmith-pipeline/src/stages.rs`, `guidelines` and `solver_notes`). A bug: the output above has no word of it.
 
+- Mark: change: see #1951; the words, ``nothing to accept: `.c.margin` holds``, are good
+
 
 ## 10 Questions about the circuit, sets and aggregates
 
@@ -4638,7 +4668,7 @@ Output:
 example.nsm:8:11: error: sum is written sum(x in S: EXPR) [10-aggregate-form]
 ```
 
-- Mark (`sum is written sum(x in S: EXPR)`): keep / reword: ... / change: ...
+- Mark (`sum is written sum(x in S: EXPR)`): keep
 
 **b.**
 
@@ -4662,8 +4692,8 @@ example.nsm:6:11: error: count is written count(S), or count(x in S: COND) [10-a
 example.nsm:7:11: error: any is written any(x in S: COND) [10-aggregate-form]
 ```
 
-- Mark (`count is written count(S), or count(x in S: COND)`): keep / reword: ... / change: ...
-- Mark (`any is written any(x in S: COND)`): keep / reword: ... / change: ...
+- Mark (`count is written count(S), or count(x in S: COND)`): keep
+- Mark (`any is written any(x in S: COND)`): keep
 
 ### `10-arguments`
 
@@ -4690,7 +4720,7 @@ Output:
 example.nsm:9:11: error: connected takes 2 arguments, and this gives 1: connected(.a, .b) [10-arguments]
 ```
 
-- Mark (`connected takes 2 arguments, and this gives 1: connected(.a, .b)`): keep / reword: ... / change: ...
+- Mark (`connected takes 2 arguments, and this gives 1: connected(.a, .b)`): keep
 
 ### `10-board-two`
 
@@ -4714,7 +4744,7 @@ src/example.nsm:5:6: error: `.inside` and `.outside` are both an Environment; a 
     src/example.nsm:4:6: the first
 ```
 
-- Mark (``.inside` and `.outside` are both an Environment; a board has one`): keep / reword: ... / change: ...
+- Mark (``.inside` and `.outside` are both an Environment; a board has one`): keep
 
 ### `10-chain-start`
 
@@ -4762,7 +4792,7 @@ Output:
 example.nsm:27:6: error: `Smbj` has no DC statement, so it is in no chain; the rules of Tvs, which it provides, ask chain_start [10-chain-start]
 ```
 
-- Mark (``Smbj` has no DC statement, so it is in no chain; the rules of Tvs, wh…`): keep / reword: ... / change: ...
+- Mark (``Smbj` has no DC statement, so it is in no chain; the rules of Tvs, wh…`): reword: `Smbj` has no DC statement, so it is in no chain, and the rules of Tvs, which it provides, ask chain_start; give Smbj a DC statement
 
 **b.**
 
@@ -4803,7 +4833,7 @@ Output:
 example.nsm:25:11: error: `M` is a module, and only a part is in a chain; chain_start asks about the chain this part is in [10-chain-start]
 ```
 
-- Mark (``M` is a module, and only a part is in a chain; chain_start asks about…`): keep / reword: ... / change: ...
+- Mark (``M` is a module, and only a part is in a chain; chain_start asks about…`): keep
 
 **c.**
 
@@ -4845,7 +4875,7 @@ example.nsm:25:11: error: `Bus` is an interface, and only a part is in a chain; 
 example.nsm:25:26: error: `peak` is not a member of this set of Rail [02-not-a-member]
 ```
 
-- Mark (``Bus` is an interface, and only a part is in a chain; upstream asks ab…`): keep / reword: ... / change: ...
+- Mark (``Bus` is an interface, and only a part is in a chain; upstream asks ab…`): keep
 
 ### `10-filter`
 
@@ -4871,7 +4901,7 @@ Output:
 example.nsm:8:34: error: where keeps the members a condition holds for; c.capacitance is a Capacitance [10-filter]
 ```
 
-- Mark (`where keeps the members a condition holds for; c.capacitance is a Capa…`): keep / reword: ... / change: ...
+- Mark (`where keeps the members a condition holds for; c.capacitance is a Capa…`): reword: `where` keeps the members a condition holds for, and `c.capacitance` is a Capacitance; compare it, as in `c.capacitance > 1uF`
 
 ### `10-for-body`
 
@@ -4901,7 +4931,7 @@ Output:
 example.nsm:9:9: error: a for holds relations and checks only; write this outside it [10-for-body]
 ```
 
-- Mark (`a for holds relations and checks only; write this outside it`): keep / reword: ... / change: ...
+- Mark (`a for holds relations and checks only; write this outside it`): keep
 
 ### `10-not-a-quantity`
 
@@ -4928,7 +4958,7 @@ Output:
 example.nsm:9:27: error: sum takes a quantity of each member; c.capacitance > 1uF is a Bool [10-not-a-quantity]
 ```
 
-- Mark (`sum takes a quantity of each member; c.capacitance > 1uF is a Bool`): keep / reword: ... / change: ...
+- Mark (`sum takes a quantity of each member; c.capacitance > 1uF is a Bool`): reword: `sum` takes a quantity of each member, and `c.capacitance > 1uF` is a Bool
 
 ### `10-pin`
 
@@ -4955,7 +4985,7 @@ Output:
 example.nsm:9:25: error: connected asks about a pin's net; `.r1` is a part: write `.r1.a` [10-pin]
 ```
 
-- Mark (`connected asks about a pin's net; `.r1` is a part: write `.r1.a``): keep / reword: ... / change: ...
+- Mark (`connected asks about a pin's net; `.r1` is a part: write `.r1.a``): keep
 
 ### `10-question-type`
 
@@ -4976,7 +5006,7 @@ Output:
 example.nsm:3:35: error: parts_on looks for the type of a part, a module or an interface; `Voltage` is a value type [10-question-type]
 ```
 
-- Mark (`parts_on looks for the type of a part, a module or an interface; `Volt…`): keep / reword: ... / change: ...
+- Mark (`parts_on looks for the type of a part, a module or an interface; `Volt…`): keep
 
 ### `10-unknown-aggregate`
 
@@ -5002,7 +5032,7 @@ Output:
 example.nsm:8:11: error: `avg` is not an aggregate; an aggregate is count, sum, min, max, any or all [10-unknown-aggregate]
 ```
 
-- Mark (``avg` is not an aggregate; an aggregate is count, sum, min, max, any o…`): keep / reword: ... / change: ...
+- Mark (``avg` is not an aggregate; an aggregate is count, sum, min, max, any o…`): keep
 
 ### `10-used`
 
@@ -5029,7 +5059,7 @@ Output:
 example.nsm:9:16: error: used asks whether an offer is used; `.r1` is not an offer [10-used]
 ```
 
-- Mark (`used asks whether an offer is used; `.r1` is not an offer`): keep / reword: ... / change: ...
+- Mark (`used asks whether an offer is used; `.r1` is not an offer`): keep
 
 ## 11 Functions and conditionals
 
@@ -5063,7 +5093,7 @@ Output:
 example.nsm:10:15: error: `min` takes a quantity, and this is a Bool [11-arguments]
 ```
 
-- Mark (``min` takes a quantity, and this is a Bool`): keep / reword: ... / change: ...
+- Mark (``min` takes a quantity, and this is a Bool`): keep
 
 **b.**
 
@@ -5085,7 +5115,7 @@ Output:
 example.nsm:6:11: error: a curve is read at one value, and this has 2 [11-arguments]
 ```
 
-- Mark (`a curve is read at one value, and this has 2`): keep / reword: ... / change: ...
+- Mark (`a curve is read at one value, and this has 2`): keep
 
 ### `11-branch-not-taken`
 
@@ -5117,7 +5147,7 @@ Output:
 src/example.nsm:12:5: error: `.w.p` exists only when `.on`, and it is false [11-branch-not-taken]
 ```
 
-- Mark (``.w.p` exists only when `.on`, and it is false`): keep / reword: ... / change: ...
+- Mark (``.w.p` exists only when `.on`, and it is false`): keep
 
 **b.**
 
@@ -5145,7 +5175,7 @@ Output:
 src/example.nsm:12:5: error: `.w.p` exists only when `not .on`, and it is false [11-branch-not-taken]
 ```
 
-- Mark (``.w.p` exists only when `not .on`, and it is false`): keep / reword: ... / change: ...
+- Mark (``.w.p` exists only when `not .on`, and it is false`): keep
 
 ### `11-compare`
 
@@ -5174,7 +5204,7 @@ Output:
 example.nsm:11:12: error: cannot compare a Dielectric and a Bool [11-compare]
 ```
 
-- Mark (`cannot compare a Dielectric and a Bool`): keep / reword: ... / change: ...
+- Mark (`cannot compare a Dielectric and a Bool`): reword: a Dielectric cannot be compared with a Bool
 
 ### `11-condition-changed`
 
@@ -5225,7 +5255,7 @@ Output:
 src/example.nsm:30:8: error: the condition at line 30 changes once `.link.fast` is stated at line 18; state it where the condition can see it [11-condition-changed]
 ```
 
-- Mark (`the condition at line 30 changes once `.link.fast` is stated at line 1…`): keep / reword: ... / change: ...
+- Mark (`the condition at line 30 changes once `.link.fast` is stated at line 1…`): keep
 
 ### `11-condition-unknown`
 
@@ -5261,7 +5291,7 @@ Output:
 src/example.nsm:16:8: error: a join's condition must be known before the solve; `.on` has no value on this board [11-condition-unknown]
 ```
 
-- Mark (`a join's condition must be known before the solve; `.on` has no value …`): keep / reword: ... / change: ...
+- Mark (`a join's condition must be known before the solve; `.on` has no value …`): keep
 
 ### `11-curve-axis`
 
@@ -5288,7 +5318,7 @@ example.nsm:6:9: error: `{Rail}` is a set of variants, and `Rail` is not an enum
 example.nsm:7:22: error: a curve is over a quantity, as in `Voltage over Temperature`; `Rail` is not one [11-curve-axis]
 ```
 
-- Mark (`a curve is over a quantity, as in `Voltage over Temperature`; `Rail` i…`): keep / reword: ... / change: ...
+- Mark (`a curve is over a quantity, as in `Voltage over Temperature`; `Rail` i…`): keep
 
 ### `11-curve-points`
 
@@ -5318,7 +5348,7 @@ Output:
 example.nsm:10:45: error: the values of a curve have one type: a Voltage and a Current [11-curve-points]
 ```
 
-- Mark (`the values of a curve have one type: a Voltage and a Current`): keep / reword: ... / change: ...
+- Mark (`the values of a curve have one type: a Voltage and a Current`): reword: the values of a curve are of one type, and these are a Voltage and a Current
 
 **b.**
 
@@ -5337,7 +5367,7 @@ Output:
 example.nsm:3:31: error: the points of a curve are at one type: a Temperature and a Voltage [11-curve-points]
 ```
 
-- Mark (`the points of a curve are at one type: a Temperature and a Voltage`): keep / reword: ... / change: ...
+- Mark (`the points of a curve are at one type: a Temperature and a Voltage`): reword: the points of a curve are of one type, and these are a Temperature and a Voltage
 
 **c.**
 
@@ -5356,7 +5386,7 @@ Output:
 example.nsm:3:19: error: a curve's points are at quantities, and this is a Bool [11-curve-points]
 ```
 
-- Mark (`a curve's points are at quantities, and this is a Bool`): keep / reword: ... / change: ...
+- Mark (`a curve's points are at quantities, and this is a Bool`): keep
 
 **d.**
 
@@ -5375,7 +5405,7 @@ Output:
 example.nsm:3:11: error: a curve has at least one point [11-curve-points]
 ```
 
-- Mark (`a curve has at least one point`): keep / reword: ... / change: ...
+- Mark (`a curve has at least one point`): keep
 
 ### `11-function-arguments`
 
@@ -5400,7 +5430,7 @@ Output:
 example.nsm:5:11: error: `parallel` takes 2 values, and this has 1 [11-function-arguments]
 ```
 
-- Mark (``parallel` takes 2 values, and this has 1`): keep / reword: ... / change: ...
+- Mark (``parallel` takes 2 values, and this has 1`): keep
 
 **b.**
 
@@ -5422,7 +5452,7 @@ Output:
 example.nsm:6:25: error: `parallel` takes a Resistance for `b`, and this is a Voltage [11-function-arguments]
 ```
 
-- Mark (``parallel` takes a Resistance for `b`, and this is a Voltage`): keep / reword: ... / change: ...
+- Mark (``parallel` takes a Resistance for `b`, and this is a Voltage`): keep
 
 ### `11-function-question`
 
@@ -5440,7 +5470,7 @@ Output:
 example.nsm:1:33: error: a function asks no question about the circuit; pass voltage(a, b) as one [11-function-question]
 ```
 
-- Mark (`a function asks no question about the circuit; pass voltage(a, b) as o…`): keep / reword: ... / change: ...
+- Mark (`a function asks no question about the circuit; pass voltage(a, b) as o…`): reword: a function asks no question about the circuit; pass `voltage(a, b)` to it as a parameter
 
 ### `11-function-result`
 
@@ -5458,7 +5488,7 @@ Output:
 example.nsm:1:47: error: `tau` gives a Time, and its formula is a Resistance [11-function-result]
 ```
 
-- Mark (``tau` gives a Time, and its formula is a Resistance`): keep / reword: ... / change: ...
+- Mark (``tau` gives a Time, and its formula is a Resistance`): keep
 
 ### `11-if-condition`
 
@@ -5481,7 +5511,7 @@ Output:
 example.nsm:3:8: error: the condition of an if is a Bool, and this is a Voltage [11-if-condition]
 ```
 
-- Mark (`the condition of an if is a Bool, and this is a Voltage`): keep / reword: ... / change: ...
+- Mark (`the condition of an if is a Bool, and this is a Voltage`): keep
 
 ### `11-ln-exp-number`
 
@@ -5509,7 +5539,7 @@ Output:
 example.nsm:10:11: error: `ln` takes a Number, and this is a Voltage [11-ln-exp-number]
 ```
 
-- Mark (``ln` takes a Number, and this is a Voltage`): keep / reword: ... / change: ...
+- Mark (``ln` takes a Number, and this is a Voltage`): keep
 
 ### `11-match-arms`
 
@@ -5540,7 +5570,7 @@ Output:
 example.nsm:12:35: error: the arms of a match have one type: a Number and a Voltage [11-match-arms]
 ```
 
-- Mark (`the arms of a match have one type: a Number and a Voltage`): keep / reword: ... / change: ...
+- Mark (`the arms of a match have one type: a Number and a Voltage`): reword: the arms of a match are of one type, and these are a Number and a Voltage
 
 ### `11-match-pattern`
 
@@ -5570,7 +5600,7 @@ Output:
 example.nsm:9:9: error: an arm names a variant of E, as `E::V` or `E::{A, B}` [11-match-pattern]
 ```
 
-- Mark (`an arm names a variant of E, as `E::V` or `E::{A, B}``): keep / reword: ... / change: ...
+- Mark (`an arm names a variant of E, as `E::V` or `E::{A, B}``): keep
 
 ### `11-match-scrutinee`
 
@@ -5592,7 +5622,7 @@ Output:
 example.nsm:3:11: error: a match chooses by a variant, and this is a Voltage [11-match-scrutinee]
 ```
 
-- Mark (`a match chooses by a variant, and this is a Voltage`): keep / reword: ... / change: ...
+- Mark (`a match chooses by a variant, and this is a Voltage`): keep
 
 ### `11-match-twice`
 
@@ -5621,7 +5651,7 @@ Output:
 example.nsm:10:9: error: `Enable::External` is covered twice; a match covers each variant once [11-match-twice]
 ```
 
-- Mark (``Enable::External` is covered twice; a match covers each variant once`): keep / reword: ... / change: ...
+- Mark (``Enable::External` is covered twice; a match covers each variant once`): keep
 
 ### `11-not-a-curve`
 
@@ -5649,7 +5679,7 @@ Output:
 example.nsm:10:11: error: `.v` is a Voltage, not a curve; only a curve is read with ( ) [11-not-a-curve]
 ```
 
-- Mark (``.v` is a Voltage, not a curve; only a curve is read with ( )`): keep / reword: ... / change: ...
+- Mark (``.v` is a Voltage, not a curve; only a curve is read with ( )`): keep
 
 ### `11-operand`
 
@@ -5680,7 +5710,7 @@ Output:
 example.nsm:11:19: error: `and` takes a Bool on each side, and this is a Voltage [11-operand]
 ```
 
-- Mark (``and` takes a Bool on each side, and this is a Voltage`): keep / reword: ... / change: ...
+- Mark (``and` takes a Bool on each side, and this is a Voltage`): keep
 
 **b.**
 
@@ -5700,7 +5730,7 @@ Output:
 example.nsm:4:11: error: `-` takes a quantity, and this is a Bool [11-operand]
 ```
 
-- Mark (``-` takes a quantity, and this is a Bool`): keep / reword: ... / change: ...
+- Mark (``-` takes a quantity, and this is a Bool`): keep
 
 **c.**
 
@@ -5720,7 +5750,7 @@ Output:
 example.nsm:4:11: error: `not` takes a Bool, and this is a Voltage [11-operand]
 ```
 
-- Mark (``not` takes a Bool, and this is a Voltage`): keep / reword: ... / change: ...
+- Mark (``not` takes a Bool, and this is a Voltage`): keep
 
 **d.**
 
@@ -5740,7 +5770,7 @@ Output:
 example.nsm:4:11: error: `+` takes quantities, and this is a Bool [11-operand]
 ```
 
-- Mark (``+` takes quantities, and this is a Bool`): keep / reword: ... / change: ...
+- Mark (``+` takes quantities, and this is a Bool`): keep
 
 ### `11-parameter-twice`
 
@@ -5758,7 +5788,7 @@ Output:
 example.nsm:1:17: error: `a` is already a parameter of `f` [11-parameter-twice]
 ```
 
-- Mark (``a` is already a parameter of `f``): keep / reword: ... / change: ...
+- Mark (``a` is already a parameter of `f``): keep
 
 ### `11-solver-condition`
 
@@ -5787,7 +5817,7 @@ Output:
 example.nsm:9:8: error: a declaration's condition must be known before the solve; `.led.current` is the solver's [11-solver-condition]
 ```
 
-- Mark (`a declaration's condition must be known before the solve; `.led.curren…`): keep / reword: ... / change: ...
+- Mark (`a declaration's condition must be known before the solve; `.led.curren…`): keep
 
 ### `11-statement-match-cover`
 
@@ -5817,7 +5847,7 @@ Output:
 example.nsm:10:5: error: the match does not cover Enable::External, Enable::Pulled; write `Enable::{External, Pulled} => {}` if they state nothing [11-statement-match-cover]
 ```
 
-- Mark (`the match does not cover Enable::External, Enable::Pulled; write `Enab…`): keep / reword: ... / change: ...
+- Mark (`the match does not cover Enable::External, Enable::Pulled; write `Enab…`): keep
 
 ### `11-type-as-value`
 
@@ -5844,7 +5874,7 @@ Output:
 example.nsm:9:13: error: `Dielectric` is a type, not a value [11-type-as-value]
 ```
 
-- Mark (``Dielectric` is a type, not a value`): keep / reword: ... / change: ...
+- Mark (``Dielectric` is a type, not a value`): keep
 
 ### `11-unknown-function`
 
@@ -5871,7 +5901,7 @@ Output:
 example.nsm:9:11: error: there is no function `frobnicate` [11-unknown-function]
 ```
 
-- Mark (`there is no function `frobnicate``): keep / reword: ... / change: ...
+- Mark (`there is no function `frobnicate``): keep
 
 ## 12 What the tools read: built-in members
 
@@ -5895,7 +5925,7 @@ Output:
 example.nsm:2:6: error: every part has `.height`; narrow it, do not declare it [12-builtin-declared]
 ```
 
-- Mark (`every part has `.height`; narrow it, do not declare it`): keep / reword: ... / change: ...
+- Mark (`every part has `.height`; narrow it, do not declare it`): keep
 
 ### `realize-designator-letters`
 
@@ -5926,7 +5956,7 @@ Output:
 src/example.nsm:12:6: error: `.z` has `.designator` "c", which is not one or more capital letters such as "R" or "IC" [realize-designator-letters]
 ```
 
-- Mark (``.z` has `.designator` "c", which is not one or more capital letters s…`): keep / reword: ... / change: ...
+- Mark (``.z` has `.designator` "c", which is not one or more capital letters s…`): keep
 
 ### `realize-designator-twice`
 
@@ -5940,7 +5970,7 @@ Output (as the test asserts it):
 the pick lock gives `.p0` and `.p1` the same designator C1, and a designator names one part: give one of them another in the lock's `designators` table, or renumber with `netsmith project lock --update --renumber`
 ```
 
-- Mark (`the pick lock gives `.p0` and `.p1` the same designator C1, and a desi…`): keep / reword: ... / change: ...
+- Mark (`the pick lock gives `.p0` and `.p1` the same designator C1, and a desi…`): keep
 
 ### `realize-track-note`
 
@@ -5957,8 +5987,8 @@ the current of `.u.vdd.pos` is not evaluated, so the tracks of net `VCC` are the
 
 Note: A note of the design stage (cause `track`). The test calls the message's function; no small board here gave it.
 
-- Mark (`the current of `.u.vdd.pos`, `.v.vdd.pos` is not evaluated, so the tra…`): keep / reword: ... / change: ...
-- Mark (`the current of `.u.vdd.pos` is not evaluated, so the tracks of net `VC…`): keep / reword: ... / change: ...
+- Mark (`the current of `.u.vdd.pos`, `.v.vdd.pos` is not evaluated, so the tra…`): reword: the current of `.u.vdd.pos` and `.v.vdd.pos` is not evaluated, so the tracks of net `VCC` are sized for the 50mA that is known: 0.3mm, which may be too narrow; state those currents
+- Mark (`the current of `.u.vdd.pos` is not evaluated, so the tracks of net `VC…`): reword: the current of `.u.vdd.pos` is not evaluated, so the tracks of net `VCC` are the process's least, 0.2mm, which may be too narrow; state that current
 
 ## 13 Imports and files
 
@@ -5988,6 +6018,8 @@ unknown field `environment`, expected one of `project`, `order`, `supply`, `mode
 
 Note: Not triggered by the command line: its own reader of `netsmith.toml` refuses the unknown key first, with the output above. Page 13's row gives the checker's words for `environment` under `[project]`; the reader of the command line answers that case with other words too (`environment = "y" is not a module and a definition: ...`).
 
+- Mark: change: not reached (the command line's reader of `netsmith.toml` speaks first, with the TOML library's words); one reader should give page 13's words
+
 
 ### `13-defined-twice`
 
@@ -6011,7 +6043,7 @@ example.nsm:4:8: error: `M` is already defined in this file (line 1) [13-defined
     example.nsm:1:8: the first
 ```
 
-- Mark (``M` is already defined in this file (line 1)`): keep / reword: ... / change: ...
+- Mark (``M` is already defined in this file (line 1)`): keep
 
 ### `13-file-name`
 
@@ -6031,7 +6063,7 @@ Output:
 MyBoard.nsm:1:1: error: a file name is lower case with underscores: `MyBoard` should be `my_board` [13-file-name]
 ```
 
-- Mark (`a file name is lower case with underscores: `MyBoard` should be `my_bo…`): keep / reword: ... / change: ...
+- Mark (`a file name is lower case with underscores: `MyBoard` should be `my_bo…`): keep
 
 ### `13-imported-defined`
 
@@ -6053,7 +6085,7 @@ example.nsm:1:23: error: `Rail` is defined in this file (line 2); it needs no im
     example.nsm:2:11: defined here
 ```
 
-- Mark (``Rail` is defined in this file (line 2); it needs no import`): keep / reword: ... / change: ...
+- Mark (``Rail` is defined in this file (line 2); it needs no import`): keep
 
 ### `13-lock-file`
 
@@ -6089,7 +6121,7 @@ Output:
 error: src/example.lock.toml is not there, and --locked needs it
 ```
 
-- Mark (`src/example.lock.toml is not there, and --locked needs it`): keep / reword: ... / change: ...
+- Mark (`src/example.lock.toml is not there, and --locked needs it`): reword: src/example.lock.toml is not there, and --locked needs it; write it with `netsmith project lock --update`
 
 **b.**
 
@@ -6136,8 +6168,8 @@ error: the build would change src/example.lock.toml, and --locked keeps it
   B: `old` is in the lock as `X-1`, and is no longer a part of the board
 ```
 
-- Mark (`the build would change src/example.lock.toml, and --locked keeps it`): keep / reword: ... / change: ...
-- Mark (`B: `old` is in the lock as `X-1`, and is no longer a part of the board`): keep / reword: ... / change: ...
+- Mark (`the build would change src/example.lock.toml, and --locked keeps it`): reword: the build would change src/example.lock.toml, and --locked keeps it; `netsmith project lock --update` records the change
+- Mark (`B: `old` is in the lock as `X-1`, and is no longer a part of the board`): keep
 
 **c.**
 
@@ -6188,7 +6220,7 @@ note: B: `old` is in the lock as `X-1`, and is no longer a part of the board
 note: std/env.nsm:103: B states no environment (std::env: Commercial, Industrial, Automotive and the AEC-Q100 grades), so the checks that read it are not judged
 ```
 
-- Mark (`the choices made differ from src/example.lock.toml; `netsmith project …`): keep / reword: ... / change: ...
+- Mark (`the choices made differ from src/example.lock.toml; `netsmith project …`): keep
 
 **d.**
 
@@ -6233,7 +6265,7 @@ Output:
 error: B: `z`: footprint changed: `Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical` is not the one the lock records (hash 0000000000000000 in the lock, 4f0b767adeef1876 now), and --locked keeps src/example.lock.toml
 ```
 
-- Mark (`B: `z`: footprint changed: `...` is not the one the lock records (hash…`): keep / reword: ... / change: ...
+- Mark (`B: `z`: footprint changed: `...` is not the one the lock records (hash…`): reword: B: the footprint of `.z`, `Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical`, is not the one src/example.lock.toml records, and --locked keeps the lock; `netsmith project lock --update` records the new one
 
 ### `13-lock-moved`
 
@@ -6281,7 +6313,7 @@ note: src/example.nsm:13: the lock's GONE-1 for `.z` no longer fits; picked ZPAD
 note: std/env.nsm:103: B states no environment (std::env: Commercial, Industrial, Automotive and the AEC-Q100 grades), so the checks that read it are not judged
 ```
 
-- Mark (`the lock's GONE-1 for `.z` no longer fits; picked ZPAD-1`): keep / reword: ... / change: ...
+- Mark (`the lock's GONE-1 for `.z` no longer fits; picked ZPAD-1`): keep
 
 **b.**
 
@@ -6339,7 +6371,7 @@ the lock's GaugeA for `.g` no longer works; picked GaugeB
 
 Note: The provider's form.
 
-- Mark (`the lock's GaugeA for `.g` no longer works; picked GaugeB`): keep / reword: ... / change: ...
+- Mark (`the lock's GaugeA for `.g` no longer works; picked GaugeB`): keep
 
 **d.**
 
@@ -6353,7 +6385,7 @@ the lock's pin `.u.p9` for `.a` is no longer allowed; put it on `.u.p0`
 
 Note: The pin's form.
 
-- Mark (`the lock's pin `.u.p9` for `.a` is no longer allowed; put it on `.u.p0…`): keep / reword: ... / change: ...
+- Mark (`the lock's pin `.u.p9` for `.a` is no longer allowed; put it on `.u.p0…`): reword: the lock's pin `.u.p9` for `.a` is no longer allowed; `.a` is on `.u.p0` now
 
 ### `13-manifest`
 
@@ -6386,6 +6418,8 @@ unclosed table, expected `]`
 
 Note: Not triggered by the command line: its own reader of `netsmith.toml` stops first, with the output above. The checker's words are `netsmith.toml: <the TOML error>` (`crates/netsmith-semantics/src/manifest.rs`), and no test asserts them.
 
+- Mark: change: not reached, as 13-cut-manifest-key; the command line's TOML error is enough, so drop the checker's copy
+
 
 ### `13-not-a-definition`
 
@@ -6410,7 +6444,7 @@ Output:
 example.nsm:4:19: error: `E` is an enum; what a definition provides is a generic [13-not-a-definition]
 ```
 
-- Mark (``E` is an enum; what a definition provides is a generic`): keep / reword: ... / change: ...
+- Mark (``E` is an enum; what a definition provides is a generic`): keep
 
 **b.**
 
@@ -6429,7 +6463,7 @@ Output:
 example.nsm:2:19: error: `f` is a function; what a definition provides is a generic [13-not-a-definition]
 ```
 
-- Mark (``f` is a function; what a definition provides is a generic`): keep / reword: ... / change: ...
+- Mark (``f` is a function; what a definition provides is a generic`): keep
 
 ### `13-not-a-type`
 
@@ -6456,7 +6490,7 @@ example.nsm:6:9: error: `{Rail}` is a set of variants, and `Rail` is not an enum
 example.nsm:7:22: error: a curve is over a quantity, as in `Voltage over Temperature`; `Rail` is not one [11-curve-axis]
 ```
 
-- Mark (``half` is a function, not a type`): keep / reword: ... / change: ...
+- Mark (``half` is a function, not a type`): keep
 
 ### `13-unknown-type`
 
@@ -6485,7 +6519,7 @@ Output:
 example.nsm:9:13: error: there is no type `Unknown` [13-unknown-type]
 ```
 
-- Mark (`there is no type `Unknown``): keep / reword: ... / change: ...
+- Mark (`there is no type `Unknown``): keep
 
 **b.**
 
@@ -6503,7 +6537,7 @@ Output:
 example.nsm:2:9: error: there is no type `Voltge`; did you mean `Voltage`? [13-unknown-type]
 ```
 
-- Mark (`there is no type `Voltge`; did you mean `Voltage`?`): keep / reword: ... / change: ...
+- Mark (`there is no type `Voltge`; did you mean `Voltage`?`): keep
 
 **c.**
 
@@ -6521,7 +6555,7 @@ Output:
 example.nsm:2:9: error: there is no type `Resistr` [13-unknown-type]
 ```
 
-- Mark (`there is no type `Resistr``): keep / reword: ... / change: ...
+- Mark (`there is no type `Resistr``): change: suggest std's definition and its import when one is close, as `Voltge` gets `Voltage`: `` there is no type `Resistr`; did you mean `Resistor` (`import std::parts::passive::Resistor`)? ``
 
 ### `13-whole-module`
 
@@ -6542,7 +6576,7 @@ Output:
 example.nsm:1:8: error: there is no import of a whole module; name what `std::sources` gives: `import std::sources::{Name}` [13-whole-module]
 ```
 
-- Mark (`there is no import of a whole module; name what `std::sources` gives: …`): keep / reword: ... / change: ...
+- Mark (`there is no import of a whole module; name what `std::sources` gives: …`): keep
 
 ## 14 Cases and time: scenarios, power-up order, corners
 
@@ -6584,7 +6618,7 @@ Output:
 example.nsm:17:14: error: a case is a state of the whole board, solved once: write it outside the `if` or `match` [14-case-in-branch]
 ```
 
-- Mark (`a case is a state of the whole board, solved once: write it outside th…`): keep / reword: ... / change: ...
+- Mark (`a case is a state of the whole board, solved once: write it outside th…`): keep
 
 ### `14-case-narrows-pin`
 
@@ -6615,7 +6649,7 @@ Output:
 example.nsm:12:9: error: a case cannot narrow a line's `.pin`: the pin assignment is the same in every case [14-case-narrows-pin]
 ```
 
-- Mark (`a case cannot narrow a line's `.pin`: the pin assignment is the same i…`): keep / reword: ... / change: ...
+- Mark (`a case cannot narrow a line's `.pin`: the pin assignment is the same i…`): keep
 
 ### `14-case-not-a-narrowing`
 
@@ -6657,10 +6691,10 @@ example.nsm:19:9: error: a case holds narrowings only; a member is the same in e
 example.nsm:20:9: error: a case holds narrowings only; every check of the board is judged again in every case [14-case-not-a-narrowing]
 ```
 
-- Mark (`a case holds narrowings only; a case states its value: write `&=``): keep / reword: ... / change: ...
-- Mark (`a case holds narrowings only; a member is the same in every case: decl…`): keep / reword: ... / change: ...
-- Mark (`a case holds narrowings only; every check of the board is judged again…`): keep / reword: ... / change: ...
-- Mark (`a case holds narrowings only; relations are judged in the base state o…`): keep / reword: ... / change: ...
+- Mark (`a case holds narrowings only; a case states its value: write `&=``): keep
+- Mark (`a case holds narrowings only; a member is the same in every case: decl…`): keep
+- Mark (`a case holds narrowings only; every check of the board is judged again…`): keep
+- Mark (`a case holds narrowings only; relations are judged in the base state o…`): keep
 
 ### `14-level`
 
@@ -6685,7 +6719,7 @@ Output:
 example.nsm:7:30: error: time_at reads when a pin reaches a voltage; 1mA is a Current [14-level]
 ```
 
-- Mark (`time_at reads when a pin reaches a voltage; 1mA is a Current`): keep / reword: ... / change: ...
+- Mark (`time_at reads when a pin reaches a voltage; 1mA is a Current`): reword: `time_at` takes a level that is a Voltage, and `1mA` is a Current
 
 ### `14-time-not-given`
 
@@ -6708,14 +6742,14 @@ the voltage of `.x` is not stated, so when it rises past a voltage is not known
 
 Note: Why a time (`up_at`, `time_at`) is not given; the judge prints them as why a check is not evaluated, which the command line does not print (above). The first five are asserted, in part, by `a_regulator_with_no_soft_start_is_not_given_and_the_check_says_why`, `an_enable_an_output_pin_drives_is_not_given`, `a_pull_up_is_not_given_until_open_has_a_capacitance`, `a_pin_pulled_up_from_two_nets_is_not_given` and `a_supplys_low_side_does_not_rise`; `.x` stands for the path the test gives. The last three are only in `crates/netsmith-resolve/src/time/mod.rs`.
 
-- Mark (``.core` gives no soft_start, so when its output comes up is not known`): keep / reword: ... / change: ...
-- Mark (`the enable of `.io` is driven by `.mcu.gpio`: its time is the firmware…`): keep / reword: ... / change: ...
-- Mark (``.x` is pulled up through `.pull`, and its RC time needs the capacitan…`): keep / reword: ... / change: ...
-- Mark (``.x` is pulled up from two nets, `.a` and `.b``): keep / reword: ... / change: ...
-- Mark (``.x` is the low side of its supply: it does not rise`): keep / reword: ... / change: ...
-- Mark (`no DC statement brings `.x` up`): keep / reword: ... / change: ...
-- Mark (`the voltage of `.x` is not stated, so when it rises past a voltage is …`): keep / reword: ... / change: ...
-- Mark (``.x` comes up only after itself`): keep / reword: ... / change: ...
+- Mark (``.core` gives no soft_start, so when its output comes up is not known`): change: see #1952; the words are good
+- Mark (`the enable of `.io` is driven by `.mcu.gpio`: its time is the firmware…`): change: see #1952; the words are good
+- Mark (``.x` is pulled up through `.pull`, and its RC time needs the capacitan…`): change: see #1952; the words are good
+- Mark (``.x` is pulled up from two nets, `.a` and `.b``): change: see #1952; the words are good
+- Mark (``.x` is the low side of its supply: it does not rise`): change: see #1952; the words are good
+- Mark (`no DC statement brings `.x` up`): change: see #1952; the words are good
+- Mark (`the voltage of `.x` is not stated, so when it rises past a voltage is …`): change: see #1952; the words are good
+- Mark (``.x` comes up only after itself`): change: see #1952; the words are good
 
 ## The parser (rule `syntax`)
 
@@ -6738,7 +6772,7 @@ Output:
 example.nsm:3:14: error: `—` is not ASCII: outside text and comments, write ASCII only [syntax]
 ```
 
-- Mark (``—` is not ASCII: outside text and comments, write ASCII only`): keep / reword: ... / change: ...
+- Mark (``—` is not ASCII: outside text and comments, write ASCII only`): keep
 
 **b.**
 
@@ -6758,7 +6792,7 @@ example.nsm:3:11: error: `10k` has no unit: write the unit after the prefix, as 
 example.nsm:3:11: error: .r holds ohm, but this value is a Number [01-member-type]
 ```
 
-- Mark (``10k` has no unit: write the unit after the prefix, as in 10kohm`): keep / reword: ... / change: ...
+- Mark (``10k` has no unit: write the unit after the prefix, as in 10kohm`): keep
 
 **c.**
 
@@ -6776,7 +6810,7 @@ Output:
 example.nsm:2:23: error: expected the name of a catalog file (`from "resistor"`), found `capacitor` [syntax]
 ```
 
-- Mark (`expected the name of a catalog file (`from "resistor"`), found `capaci…`): keep / reword: ... / change: ...
+- Mark (`expected the name of a catalog file (`from "resistor"`), found `capaci…`): reword: a catalog's name is text: write `from "capacitor"`
 
 **d.**
 
@@ -6796,7 +6830,7 @@ Output:
 example.nsm:3:37: error: `from` names the pin the limits are against: `from .vin.neg` [syntax]
 ```
 
-- Mark (``from` names the pin the limits are against: `from .vin.neg``): keep / reword: ... / change: ...
+- Mark (``from` names the pin the limits are against: `from .vin.neg``): keep
 
 **e.**
 
@@ -6814,7 +6848,7 @@ Output:
 example.nsm:2:26: error: `optional` is written once [syntax]
 ```
 
-- Mark (``optional` is written once`): keep / reword: ... / change: ...
+- Mark (``optional` is written once`): keep
 
 **f.**
 
@@ -6832,7 +6866,7 @@ Output:
 example.nsm:2:21: error: `own` is written once [syntax]
 ```
 
-- Mark (``own` is written once`): keep / reword: ... / change: ...
+- Mark (``own` is written once`): keep
 
 **g.**
 
@@ -6852,7 +6886,7 @@ Output:
 example.nsm:3:22: error: expected the row's source as text (`source "... p.3"`), found `datasheet` [syntax]
 ```
 
-- Mark (`expected the row's source as text (`source "... p.3"`), found `datashe…`): keep / reword: ... / change: ...
+- Mark (`expected the row's source as text (`source "... p.3"`), found `datashe…`): reword: a row's source is text, as in `source "datasheet p.3"`; found `datasheet`
 
 **h.**
 
@@ -6872,7 +6906,7 @@ Output:
 example.nsm:3:12: error: `passiv` is not a pin kind; a pin is power, input, output, bidirectional, tri_state, open_drain, passive or no_connect [syntax]
 ```
 
-- Mark (``passiv` is not a pin kind; a pin is power, input, output, bidirection…`): keep / reword: ... / change: ...
+- Mark (``passiv` is not a pin kind; a pin is power, input, output, bidirection…`): change: add `did you mean `passive`?` when a kind is close, as the checker's unknown names do
 
 **i.**
 
@@ -6890,7 +6924,7 @@ Output:
 example.nsm:2:34: error: a `}` in text is written `}}` [syntax]
 ```
 
-- Mark (`a `}` in text is written `}}``): keep / reword: ... / change: ...
+- Mark (`a `}` in text is written `}}``): keep
 
 **j.**
 
@@ -6915,7 +6949,7 @@ Output:
 example.nsm:9:14: error: a chain (`~>`) and a join (`~`) are two statements; write each on its own line [syntax]
 ```
 
-- Mark (`a chain (`~>`) and a join (`~`) are two statements; write each on its …`): keep / reword: ... / change: ...
+- Mark (`a chain (`~>`) and a join (`~`) are two statements; write each on its …`): keep
 
 **k.**
 
@@ -6940,7 +6974,7 @@ Output:
 example.nsm:9:13: error: a join (`~`) and a chain (`~>`) are two statements; write each on its own line [syntax]
 ```
 
-- Mark (`a join (`~`) and a chain (`~>`) are two statements; write each on its …`): keep / reword: ... / change: ...
+- Mark (`a join (`~`) and a chain (`~>`) are two statements; write each on its …`): keep
 
 **l.**
 
@@ -6962,7 +6996,7 @@ example.nsm:5:5: error: dc resistor needs from:, to: and resistance: [07-dc-miss
 example.nsm:5:17: error: a DC operand is given by name: `input: .vin` (page 07 lists each element's) [syntax]
 ```
 
-- Mark (`a DC operand is given by name: `input: .vin` (page 07 lists each eleme…`): keep / reword: ... / change: ...
+- Mark (`a DC operand is given by name: `input: .vin` (page 07 lists each eleme…`): keep
 
 **m.**
 
@@ -6981,7 +7015,7 @@ Output:
 example.nsm:4:1: error: a file's doc comment (`//!`) comes first in the file, before anything else [syntax]
 ```
 
-- Mark (`a file's doc comment (`//!`) comes first in the file, before anything …`): keep / reword: ... / change: ...
+- Mark (`a file's doc comment (`//!`) comes first in the file, before anything …`): keep
 
 **n.**
 
@@ -7002,7 +7036,7 @@ Output:
 example.nsm:5:13: error: a join has two sides; join a third member in a join of its own [syntax]
 ```
 
-- Mark (`a join has two sides; join a third member in a join of its own`): keep / reword: ... / change: ...
+- Mark (`a join has two sides; join a third member in a join of its own`): keep
 
 **o.**
 
@@ -7025,7 +7059,7 @@ Output:
 example.nsm:7:15: error: an aggregate binds a name to each member of a set: `sum(c in .bulk: c.capacitance)` [syntax]
 ```
 
-- Mark (`an aggregate binds a name to each member of a set: `sum(c in .bulk: c.…`): keep / reword: ... / change: ...
+- Mark (`an aggregate binds a name to each member of a set: `sum(c in .bulk: c.…`): keep
 
 **p.**
 
@@ -7052,7 +7086,7 @@ Output:
 example.nsm:9:20: error: expected a new line, `;` or `}` after the arm, found `&=` [syntax]
 ```
 
-- Mark (`expected a new line, `;` or `}` after the arm, found `&=``): keep / reword: ... / change: ...
+- Mark (`expected a new line, `;` or `}` after the arm, found `&=``): keep
 
 **q.**
 
@@ -7072,7 +7106,7 @@ Output:
 example.nsm:4:18: error: an if with braces holds statements; an if that gives a value is written `if c then a else b` [syntax]
 ```
 
-- Mark (`an if with braces holds statements; an if that gives a value is writte…`): keep / reword: ... / change: ...
+- Mark (`an if with braces holds statements; an if that gives a value is writte…`): keep
 
 **r.**
 
@@ -7092,7 +7126,7 @@ example.nsm:1:1: error: an import names a module and one or more of its names: `
 example.nsm:1:8: error: there is no module `std` [13-unknown-module]
 ```
 
-- Mark (`an import names a module and one or more of its names: `import std::pa…`): keep / reword: ... / change: ...
+- Mark (`an import names a module and one or more of its names: `import std::pa…`): keep
 
 **s.**
 
@@ -7113,7 +7147,7 @@ Output:
 example.nsm:5:23: error: an offer says where its lines go: `on App`, or a block of `.line on .pin, ...`; found the end of the line [syntax]
 ```
 
-- Mark (`an offer says where its lines go: `on App`, or a block of `.line on .p…`): keep / reword: ... / change: ...
+- Mark (`an offer says where its lines go: `on App`, or a block of `.line on .p…`): keep
 
 **t.**
 
@@ -7133,7 +7167,7 @@ Output:
 example.nsm:2:11: error: expected `(` and the members the rows give (`order (.mpn, .package)`), found `{` [syntax]
 ```
 
-- Mark (`expected `(` and the members the rows give (`order (.mpn, .package)`),…`): keep / reword: ... / change: ...
+- Mark (`expected `(` and the members the rows give (`order (.mpn, .package)`),…`): keep
 
 **u.**
 
@@ -7153,7 +7187,7 @@ Output:
 example.nsm:3:41: error: a pin's pools follow one `in`: `in App, Analog "AIN0"` [syntax]
 ```
 
-- Mark (`a pin's pools follow one `in`: `in App, Analog "AIN0"``): keep / reword: ... / change: ...
+- Mark (`a pin's pools follow one `in`: `in App, Analog "AIN0"``): keep
 
 **v.**
 
@@ -7171,7 +7205,7 @@ Output:
 example.nsm:2:6: error: a quoted name is ASCII: outside text and comments, write ASCII only [syntax]
 ```
 
-- Mark (`a quoted name is ASCII: outside text and comments, write ASCII only`): keep / reword: ... / change: ...
+- Mark (`a quoted name is ASCII: outside text and comments, write ASCII only`): keep
 
 **w.**
 
@@ -7189,7 +7223,7 @@ Output:
 example.nsm:2:6: error: a quoted name is not empty [syntax]
 ```
 
-- Mark (`a quoted name is not empty`): keep / reword: ... / change: ...
+- Mark (`a quoted name is not empty`): keep
 
 **x.**
 
@@ -7209,7 +7243,7 @@ Output:
 example.nsm:3:26: error: a row states one source; put every reference in its text [syntax]
 ```
 
-- Mark (`a row states one source; put every reference in its text`): keep / reword: ... / change: ...
+- Mark (`a row states one source; put every reference in its text`): keep
 
 **y.**
 
@@ -7227,7 +7261,7 @@ Output:
 example.nsm:3:3: error: expected a new line after the definition, found `x` [syntax]
 ```
 
-- Mark (`expected a new line after the definition, found `x``): keep / reword: ... / change: ...
+- Mark (`expected a new line after the definition, found `x``): keep
 
 **z.**
 
@@ -7245,7 +7279,7 @@ Output:
 example.nsm:2:17: error: expected the end of the statement (a new line or `;`), found `Voltage` [syntax]
 ```
 
-- Mark (`expected the end of the statement (a new line or `;`), found `Voltage``): keep / reword: ... / change: ...
+- Mark (`expected the end of the statement (a new line or `;`), found `Voltage``): keep
 
 **{.**
 
@@ -7266,7 +7300,7 @@ Output:
 example.nsm:3:8: error: expected the if's condition before its `{` [syntax]
 ```
 
-- Mark (`expected the if's condition before its `{``): keep / reword: ... / change: ...
+- Mark (`expected the if's condition before its `{``): keep
 
 **|.**
 
@@ -7284,7 +7318,7 @@ Output:
 example.nsm:2:8: error: expected a type, found the end of the line [syntax]
 ```
 
-- Mark (`expected a type, found the end of the line`): keep / reword: ... / change: ...
+- Mark (`expected a type, found the end of the line`): keep
 
 **}.**
 
@@ -7302,7 +7336,7 @@ Output:
 example.nsm:2:33: error: inside `{ }` a text is written with plain quotes: `"not stated"`, not `\"not stated\"` [syntax]
 ```
 
-- Mark (`inside `{ }` a text is written with plain quotes: `"not stated"`, not …`): keep / reword: ... / change: ...
+- Mark (`inside `{ }` a text is written with plain quotes: `"not stated"`, not …`): keep
 
 **~.**
 
@@ -7327,7 +7361,7 @@ Output:
 example.nsm:9:14: error: only a group written in the chain takes a block here: `.v.pos ~> 2 x Capacitor { ... } ~> .v.neg` [syntax]
 ```
 
-- Mark (`only a group written in the chain takes a block here: `.v.pos ~> 2 x C…`): keep / reword: ... / change: ...
+- Mark (`only a group written in the chain takes a block here: `.v.pos ~> 2 x C…`): keep
 
 **.**
 
@@ -7346,7 +7380,7 @@ Output:
 example.nsm:3:8: error: `<` compares inside an expression; a statement is a relation (`&=`, `==`, `<=`, `>=`, `?=`) or a join (`~`, `~>`) [syntax]
 ```
 
-- Mark (``<` compares inside an expression; a statement is a relation (`&=`, `=…`): keep / reword: ... / change: ...
+- Mark (``<` compares inside an expression; a statement is a relation (`&=`, `=…`): keep
 
 **.**
 
@@ -7376,7 +7410,7 @@ Output:
 example.nsm:14:38: error: the members of `except` are separated by spaces: `except { .gnd .vdd }` [syntax]
 ```
 
-- Mark (`the members of `except` are separated by spaces: `except { .gnd .vdd }…`): keep / reword: ... / change: ...
+- Mark (`the members of `except` are separated by spaces: `except { .gnd .vdd }…`): keep
 
 **.**
 
@@ -7397,7 +7431,7 @@ Output:
 example.nsm:5:27: error: the operand `from` is given twice (first on line 5); give each operand once [syntax]
 ```
 
-- Mark (`the operand `from` is given twice (first on line 5); give each operand…`): keep / reword: ... / change: ...
+- Mark (`the operand `from` is given twice (first on line 5); give each operand…`): keep
 
 **.**
 
@@ -7417,7 +7451,7 @@ Output:
 example.nsm:4:15: error: there is no `&`: write `and`, or `&=` for a narrowing [syntax]
 ```
 
-- Mark (`there is no `&`: write `and`, or `&=` for a narrowing`): keep / reword: ... / change: ...
+- Mark (`there is no `&`: write `and`, or `&=` for a narrowing`): keep
 
 **.**
 
@@ -7436,7 +7470,7 @@ Output:
 example.nsm:3:11: error: there is no `!`: write `not` [syntax]
 ```
 
-- Mark (`there is no `!`: write `not``): keep / reword: ... / change: ...
+- Mark (`there is no `!`: write `not``): keep
 
 **.**
 
@@ -7456,7 +7490,7 @@ example.nsm:3:11: error: there is no exponent form: write a prefix with the unit
 example.nsm:3:11: error: .r holds ohm, but this value is a Number [01-member-type]
 ```
 
-- Mark (`there is no exponent form: write a prefix with the unit (5e3 is 5k)`): keep / reword: ... / change: ...
+- Mark (`there is no exponent form: write a prefix with the unit (5e3 is 5k)`): keep
 
 **.**
 
@@ -7475,7 +7509,7 @@ Output:
 example.nsm:3:11: error: there is no hex form: write the number in decimal [syntax]
 ```
 
-- Mark (`there is no hex form: write the number in decimal`): keep / reword: ... / change: ...
+- Mark (`there is no hex form: write the number in decimal`): keep
 
 **.**
 
@@ -7492,7 +7526,7 @@ Output:
 example.nsm:1:10: error: this `{` is not closed [syntax]
 ```
 
-- Mark (`this `{` is not closed`): keep / reword: ... / change: ...
+- Mark (`this `{` is not closed`): keep
 
 **.**
 
@@ -7511,8 +7545,8 @@ example.nsm:2:6: error: this quoted name is not closed: it ends with `'` on its 
 example.nsm:2:19: error: expected a relation (`&=`, `==`, `<=`, `>=`, `?=`) or a join (`~`, `~>`) after this expression, found the end of the line [syntax]
 ```
 
-- Mark (`this quoted name is not closed: it ends with `'` on its line`): keep / reword: ... / change: ...
-- Mark (`expected a relation (`&=`, `==`, `<=`, `>=`, `?=`) or a join (`~`, `~>…`): keep / reword: ... / change: ...
+- Mark (`this quoted name is not closed: it ends with `'` on its line`): keep
+- Mark (`expected a relation (`&=`, `==`, `<=`, `>=`, `?=`) or a join (`~`, `~>…`): keep
 
 **.**
 
@@ -7530,7 +7564,7 @@ Output:
 example.nsm:2:31: error: this text is not closed: a text value ends with `"` on its line [syntax]
 ```
 
-- Mark (`this text is not closed: a text value ends with `"` on its line`): keep / reword: ... / change: ...
+- Mark (`this text is not closed: a text value ends with `"` on its line`): keep
 
 **.**
 
@@ -7548,7 +7582,7 @@ Output:
 example.nsm:2:33: error: unknown escape `\q`: the escapes are \", \\, \n and \t [syntax]
 ```
 
-- Mark (`unknown escape `\q`: the escapes are \", \\, \n and \t`): keep / reword: ... / change: ...
+- Mark (`unknown escape `\q`: the escapes are \", \\, \n and \t`): keep
 
 **.**
 
@@ -7566,7 +7600,7 @@ Output:
 example.nsm:2:6: error: variants are separated by a new line or `;`, not `,` [syntax]
 ```
 
-- Mark (`variants are separated by a new line or `;`, not `,``): keep / reword: ... / change: ...
+- Mark (`variants are separated by a new line or `;`, not `,``): keep
 
 **.**
 
@@ -7585,7 +7619,7 @@ Output:
 example.nsm:3:14: error: `$` has no meaning here [syntax]
 ```
 
-- Mark (``$` has no meaning here`): keep / reword: ... / change: ...
+- Mark (``$` has no meaning here`): keep
 
 **.**
 
@@ -7605,4 +7639,4 @@ Output:
 example.nsm:4:8: error: `resistr` is not a DC element; the elements are resistor, diode, nmos, pmos, linear_regulator, switching_regulator, source, load_switch and open [syntax]
 ```
 
-- Mark (``resistr` is not a DC element; the elements are resistor, diode, nmos,…`): keep / reword: ... / change: ...
+- Mark (``resistr` is not a DC element; the elements are resistor, diode, nmos,…`): change: add `did you mean `resistor`?`: the owner's note moves 07-dc-element's suggestion into the parser
