@@ -100,7 +100,8 @@ board Supply {
 1. **A generic holds what is always true of everything that stands in its place:** pins with their kinds and absolute limits (`.signal: Pin passive`), values, interfaces and relations. It has no pin table, no pads and no order codes.
    It may join its own members' pins (`.sw.neg ~ .vin.neg`), which says they are one net in every provider, and a provider's pin table then gives that pin once. A pin a provider may lack is `optional` (page 04).
    It has the built-in members of a part (page 12) and `Part`'s, and may narrow or default them (`.kind ?= PartKind::Capacitor`) only when every provider is a part.
-   It may hold a member of a generic of values only (`.process: TwoLayer`), and no member of a generic with pins.
+   It may hold a member of a generic of values only (`.process: TwoLayer`).
+   It may hold a **part member**, a member whose type is a generic that parts provide (`.catch: Diode optional`), when its own providers are parts. Each provider fills it in its `support` section (4.4). A path through the generic reaches that member's generic members, as for any picked member (rule 2), so `BuckIc` states once what every catch diode must meet. A part member that is not `optional` is one every provider carries; an `optional` one is a part some providers have and others lack (page 04). A generic holds no part, no module and no member of a generic that modules provide.
 2. **A member of a generic type is picked.** The solver chooses a provider for which the whole design holds, and the build names it. A use narrows the generic's members like any member: `.rf: CoaxReceptacle { .max_frequency >= 1.61GHz }`. A path through the member reaches the generic's members only, since the provider is not known where the path is written; a board that needs a provider's own members names the provider's type (page 13). A pick, from the lock or by hand, that is not a provider of the generic is refused. When no provider works, the build gives each one's first failure, nearest first: a provider whose own elaboration fails (a pin it leaves unjoined) comes after every one that fails a relation, and a failure at a choice below a provider counts as that provider's. A failure that no provider changes is the design's own, and the build gives it as it is, not as a failure of the providers: a relation that the design breaks before a provider is chosen and that reads nothing of the member, or the same errors from every provider once its parts are picked (a part's rows that fit under none of them).
 3. **All providers of one generic are of one kind:** all parts, all modules, or all interfaces (for a generic of values only).
 4. **A generic bounds a type parameter** (4.5).
@@ -108,6 +109,7 @@ board Supply {
 ### 4.4 `provides`
 
 1. **`part X provides G`, `module X provides G`, `interface X provides G` or `generic X provides G`** says `X` has every member of `G` and meets every relation of `G`. `X` does not declare `G`'s members again; it narrows and joins them.
+   **A part fills a generic's part member** (4.3) by declaring it in its `support` section, with the generic's type or a type that provides it: `.catch: Schottky` for `BuckIc`'s `.catch: Diode optional`. That declaration is the one place a provider declares a generic's member, and the generic's relations on the member hold for the part it declares. A part member that is not `optional` must be filled by every provider. An `optional` one that a provider does not fill is not given in it.
 2. **A provider may provide several generics:** `provides CoaxReceptacle, RfConnector`. A generic that provides a generic stands for it with all its own providers (`generic TwoLayer provides Process`). A board and a system write no `provides`; a board provides std's `Board` without saying so (4.6).
    Two checks with one name, from two generics a part provides, are an error on the part: each name is unique among a part's checks and those of every generic it provides (page 09).
 3. **A provider whose own names differ from the generic's** joins its pin to the generic's (`.signal ~ .rf`) and equates its value (`.max_frequency == .fmax`).
@@ -149,6 +151,10 @@ board Supply {
 | A board in a board or a module | `.inner: Inner` where `Inner` is a board | `` `Inner` is a board: a board is used only in a system `` |
 | A part with a part outside `support` | `.r: Resistor` in a part | `a part holds no parts; put the datasheet's application circuit in its support section, or make this a module` |
 | A provider that declares the generic's member | `.max_frequency: Frequency` in a provider of `CoaxReceptacle` | `` `.max_frequency` is declared by CoaxReceptacle, which this part provides; do not declare it again `` |
+| A provider that leaves a required part member empty | `.catch: Diode` in `BuckIc`, and a provider with no `.catch` | `` BuckIc's `.catch` is a part every provider carries; declare it in the support section `` |
+| A provider that fills a part member outside `support` | `.catch: Schottky` beside the pin table | `a part holds no parts; put the datasheet's application circuit in its support section, or make this a module` |
+| A filling type that does not provide the member's | `.catch: Zener` for `.catch: Diode` | `` BuckIc's `.catch` is a Diode, and Zener does not provide it `` |
+| A generic holding a part or a module | `.r: Resistor` in a generic, where `Resistor` is a part | `` a generic holds pins, values, interfaces and relations, and `.r` is a Resistor (part); each provider holds its own circuit `` |
 | A provider whose pin is of the wrong kind | `.signal output` where the generic says `passive` | `` CoaxReceptacle's `.signal` is passive, but this part's is output `` |
 | Providers of more than one kind | a part and a module both provide `G` | `G is provided by parts (AcmeMicroCoax) and by modules (CoaxStage); a generic's providers are of one kind` |
 | A generic that nothing provides | `.rf: CoaxReceptacle` | `no part in scope provides CoaxReceptacle` |
@@ -188,3 +194,7 @@ Decided on 2026-12-21:
 Decided on 2026-12-22:
 
 4. **Every board provides the std generic `Board`,** as every part provides `Part`. std's checks of a whole board are `Board`'s, judged once per board; no rule of the judge decides that a check belongs to the board by what it reads.
+
+Decided on 2026-12-27 (`docs/research/checker-open-questions.md`, "how a provider names its catch diode", option A1):
+
+5. **A generic may hold a part member,** a member of a generic that parts provide, which each of its part providers fills in its `support` section with the member's type or one that provides it. It may be `optional`, where a provider has no such part, or required, which every provider fills. std's `Schottky` provides `Diode`, so a part that asks for a `Diode` (`BuckIc`'s `.catch`) may be a Schottky.

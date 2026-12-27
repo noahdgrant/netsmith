@@ -72,7 +72,7 @@ Not gaps:
 
 Not gaps:
 
-- **Closed by page 07 4.2.10 (2026-12-25):** the LMR16006Y's catch diode carries what it carries while the switch is off, (1 - D) x IOUT. The DC analysis gives a diode across a switching regulator's output that share on top of the switch pin's current, so its trial is judged with it and the switch node and GND are sized for it.
+- **Closed by page 07 4.2.10 (2026-12-25, stated 2026-12-27):** the LMR16006Y's catch diode carries what it carries while the switch is off, (1 - D) x IOUT. It fills `BuckIc`'s `.catch`, which the DC statement names (`catch: .catch`), and the DC analysis gives it that share on top of the switch pin's current, so its trial is judged with it and the switch node and GND are sized for it.
 - **The layout spec:** the LMR16006Y's layout block (SNVSA24 11.1, items 1 to 3).
 - **Not checked today either:** a logic level's load (`.y.voh &= ... at 100uA`). The level is a plain voltage, and its doc comment names the load.
 - **Page 07 4.3.5:** a feature that only some of a load switch's order codes have is a `Bool` column of its provider's order table, not `.needs` and `.variants`.

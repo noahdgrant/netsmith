@@ -1,8 +1,9 @@
 //! A pass over the program: `optional` (page 04, 4.5): `optional` on a pin or a part, a
 //! member read bare, `given` and `else` on a member that is not optional.
 //!
-//! - **Where `optional` goes.** On a value; and on a pin (or a group of pins) of a generic or
-//!   an interface, which a provider or an end may lack (04 4.5.2).
+//! - **Where `optional` goes.** On a value; on a pin (or a group of pins) of a generic or an
+//!   interface, which a provider or an end may lack; and on a generic's part member, which a
+//!   provider may not fill (04 4.5.2, 06 4.3.1).
 //! - **A bare read.** Every relation that reads an `optional` member says what happens when
 //!   it is not given: inside `if given(.x) { ... }` (or the `else` arm of `if not
 //!   given(.x)`), on the left of `.x else b`, or in a check. The same holds inside an
@@ -41,7 +42,7 @@ pub(crate) fn run(cx: &mut Cx) {
         if def.module.is_none() {
             continue;
         }
-        placement(def, &mut found);
+        placement(&cx.program, DefId::new(i), def, &mut found);
         let mut walk = Walk {
             program: &cx.program,
             def: DefId::new(i),
@@ -53,10 +54,15 @@ pub(crate) fn run(cx: &mut Cx) {
     }
     for f in found {
         let d = match f {
-            Found::NotValue(at) => Diagnostic::error(
+            Found::NotValue(at, false) => Diagnostic::error(
                 NOT_A_VALUE,
                 at,
                 "only a value may be optional; a pin that may float says so in its pin table",
+            ),
+            Found::NotValue(at, true) => Diagnostic::error(
+                NOT_A_VALUE,
+                at,
+                "only a value, or a generic's part member, may be optional",
             ),
             Found::Bare(at, cut, total) => {
                 let x = display::cut_path(cx.sources.snippet(at), cut, total);
@@ -84,26 +90,31 @@ pub(crate) fn run(cx: &mut Cx) {
 }
 
 enum Found {
-    /// `optional` on what is not a value, at the member's name.
-    NotValue(At),
+    /// `optional` on what is not a value, at the member's name, and whether it is a part
+    /// (or a module) rather than a pin.
+    NotValue(At, bool),
     /// A bare read of the place at `At`, whose optional member is its member or field step
     /// `cut` (counted from 0) of `total`.
     Bare(At, usize, usize),
     NotOptional(At),
 }
 
-/// `optional` on a pin or a part (04 4.5.2): only a value, or a pin of a generic or an
-/// interface.
-fn placement(def: &Def, found: &mut Vec<Found>) {
+/// `optional` on a pin or a part (04 4.5.2): only a value, a pin of a generic or an
+/// interface, or a generic's part member (06 4.3.1).
+fn placement(program: &Program, id: DefId, def: &Def, found: &mut Vec<Found>) {
     let pins_may = matches!(def.kind, DefKind::Generic | DefKind::Interface);
     for m in &def.members {
         let (Origin::Declared(at) | Origin::Offer(at)) = m.origin else {
             continue;
         };
-        if !m.optional || m.ty.holds_values() || (pins_may && m.ty.holds_pins()) {
+        if !m.optional
+            || m.ty.holds_values()
+            || (pins_may && m.ty.holds_pins())
+            || crate::kinds::is_part_member(program, id, m)
+        {
             continue;
         }
-        found.push(Found::NotValue(at));
+        found.push(Found::NotValue(at, !m.ty.holds_pins()));
     }
 }
 

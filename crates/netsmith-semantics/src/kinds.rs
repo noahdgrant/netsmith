@@ -5,8 +5,10 @@
 //! - A part holds no parts and no modules outside its `support` section (4.1.2); an
 //!   interface holds none at all (4.2.1). A generic of values only (no pins anywhere in it,
 //!   06 4.2.3) is no circuit, and either may hold one.
-//! - A generic holds pins, values, interfaces and relations (4.3.1): no part, no module, and
-//!   no generic with pins (whose providers are parts or modules).
+//! - A generic holds pins, values, interfaces and relations (4.3.1), and part members: a
+//!   member of a generic that parts provide, when its own providers are parts, which each of
+//!   them fills in its support section (`provides.rs`). It holds no part, no module and no
+//!   member of a generic that modules provide.
 //! - A generic has no pin table and no order codes (4.3.1).
 //! - Only a part has a `support` section (4.1.2).
 //! - A system holds boards (4.7.1), and a board has one process (4.6.1).
@@ -38,7 +40,8 @@ pub const BOARD_IN_BOARD: &str = "06-board-in-board";
 pub const PART_HOLDS_PART: &str = "06-part-holds-part";
 /// An interface with a part or a module (awaiting the owner's wording).
 pub const INTERFACE_HOLDS_PART: &str = "06-interface-holds-part";
-/// A generic with a part, a module or a generic with pins (awaiting the owner's wording).
+/// A generic with a part, a module, a member of a generic that modules provide, or a part
+/// member while a module provides it (awaiting the owner's wording).
 pub const GENERIC_HOLDS_PART: &str = "06-generic-holds-part";
 /// A generic with a pin table or order codes (awaiting the owner's wording).
 pub const GENERIC_TABLE: &str = "06-generic-table";
@@ -129,7 +132,7 @@ pub(crate) fn has_pins(program: &Program, def: DefId) -> bool {
 
 /// Whether a member of the definition `h` is a circuit: a part, a module, or a generic with
 /// pins (whose providers are parts or modules).
-fn is_circuit(program: &Program, h: DefId) -> bool {
+pub(crate) fn is_circuit(program: &Program, h: DefId) -> bool {
     match program.def(h).kind {
         DefKind::Part | DefKind::Module | DefKind::System => true,
         DefKind::Generic => has_pins(program, h),
@@ -271,16 +274,9 @@ fn members(cx: &mut Cx, def: DefId) {
                 ));
             }
             DefKind::Generic if is_circuit(program, h) => {
-                found.push(Diagnostic::error(
-                    GENERIC_HOLDS_PART,
-                    at,
-                    format!(
-                        "a generic holds pins, values, interfaces and relations, and `.{}` is {} ({}); each provider holds its own circuit",
-                        m.name,
-                        display::with_article(&named),
-                        hd.kind.word()
-                    ),
-                ));
+                if let Some(d) = generic_part_member(program, def, m, h, at) {
+                    found.push(d);
+                }
             }
             DefKind::System if hd.kind != DefKind::Board && is_circuit(program, h) => {
                 found.push(Diagnostic::error(
@@ -319,6 +315,79 @@ fn members(cx: &mut Cx, def: DefId) {
     for d in found {
         cx.report(d);
     }
+}
+
+/// Whether the member `m` of the generic `g` is a part member (06 4.3.1): its type is a
+/// generic with pins, which its providers fill in their support sections.
+pub fn is_part_member(program: &Program, g: DefId, m: &crate::ir::Member) -> bool {
+    program.def(g).kind == DefKind::Generic
+        && m.origin != Origin::BuiltIn
+        && head(&m.ty)
+            .is_some_and(|h| program.def(h).kind == DefKind::Generic && has_pins(program, h))
+}
+
+/// The definitions that provide `g` and are not generics, as the provider index will list
+/// them (it is built after this pass).
+fn providers_of(program: &Program, g: DefId) -> impl Iterator<Item = DefId> + '_ {
+    (0..program.defs.len()).map(DefId::new).filter(move |&a| {
+        let d = program.def(a);
+        d.module.is_some() && d.kind != DefKind::Generic && provides::provides(program, a, g)
+    })
+}
+
+/// A circuit member `m` of type `h` in the generic `def`: allowed when it is a part member
+/// (06 4.3.1), a generic that parts provide held by a generic that parts provide; else the
+/// error.
+fn generic_part_member(
+    program: &Program,
+    def: DefId,
+    m: &crate::ir::Member,
+    h: DefId,
+    at: At,
+) -> Option<Diagnostic> {
+    let hd = program.def(h);
+    if hd.kind != DefKind::Generic {
+        return Some(Diagnostic::error(
+            GENERIC_HOLDS_PART,
+            at,
+            format!(
+                "a generic holds pins, values, interfaces and relations, and `.{}` is {} ({}); each provider holds its own circuit",
+                m.name,
+                display::with_article(&hd.name),
+                hd.kind.word()
+            ),
+        ));
+    }
+    if let Some(other) = providers_of(program, h).find(|&p| program.def(p).kind != DefKind::Part) {
+        return Some(Diagnostic::error(
+            GENERIC_HOLDS_PART,
+            at,
+            format!(
+                "`.{}` is {}, which {} ({}) provides; a generic holds a member of a generic that parts provide, and each provider holds its own circuit",
+                m.name,
+                display::with_article(&hd.name),
+                program.def(other).name,
+                display::kind_words(program.def(other).kind)
+            ),
+        ));
+    }
+    let gd = program.def(def);
+    if let Some(other) = providers_of(program, def).find(|&p| program.def(p).kind != DefKind::Part)
+    {
+        return Some(Diagnostic::error(
+            GENERIC_HOLDS_PART,
+            at,
+            format!(
+                "`.{}` is a part each provider of {} fills in its support section, and {} provides {} as {}; only parts provide a generic with a part member",
+                m.name,
+                gd.name,
+                program.def(other).name,
+                gd.name,
+                display::kind_words(program.def(other).kind)
+            ),
+        ));
+    }
+    None
 }
 
 /// Whether a member of the definition `h` is a process: `Process`, or what provides it.

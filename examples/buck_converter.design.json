@@ -246,7 +246,8 @@
         "refdes": "D1",
         "kind": "CatalogSchottky",
         "provides": [
-          "Schottky"
+          "Schottky",
+          "Diode"
         ],
         "declared_kind": "diode",
         "value": "1N5819WS",

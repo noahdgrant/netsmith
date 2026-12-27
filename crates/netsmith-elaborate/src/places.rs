@@ -535,6 +535,18 @@ impl Walk<'_> {
             Resolved::Inst(i) | Resolved::Element(i, _) => {
                 let inst = self.board.inst(*i);
                 match map_member(self.program, inst.def, d, m) {
+                    // An open generic's optional part member: whether it is given waits for
+                    // the provider (06 4.3.1).
+                    Some(mm)
+                        if inst.kind == InstKind::Contract
+                            && matches!(inst.member(mm), Slotted::NotGiven)
+                            && crate::tree::unfilled_part_member(self.program, inst.def, mm) =>
+                    {
+                        match contract_key(self.program, self.board, *i) {
+                            Some(key) => Resolved::Pending(vec![key]),
+                            None => Resolved::NotGiven,
+                        }
+                    }
                     Some(mm) => Resolved::of(*i, mm, inst.member(mm)),
                     None => match contract_key(self.program, self.board, *i) {
                         Some(key) => Resolved::Pending(vec![key]),

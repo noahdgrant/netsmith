@@ -10,7 +10,7 @@
 
 import std::sources::{Cell, Rail}
 import std::parts::passive::{Capacitor, Inductor, Resistor, Supercap}
-import std::parts::diode::Schottky
+import std::parts::diode::{Diode, Schottky}
 
 /// How a stage's enable pin is driven (page 11).
 enum Enable {
@@ -81,6 +81,11 @@ module FeedbackDivider {
 /// its current the load's, and the inductor is a chain from it to the output. The DC statement
 /// is the power balance over the efficiency range, so the input draws what the output gives.
 ///
+/// An asynchronous IC's low side is a catch diode, from ground to the switch node, which its
+/// datasheet asks for: the IC fills `.catch` in its `support` section (the LMR16006Y's
+/// `.catch: Schottky`), and the DC statement's `catch:` gives it what it carries while the
+/// switch is off (page 07 4.2.10). A synchronous IC has its own low-side switch and no `.catch`.
+///
 /// There is no buck-boost generic: the one buck-boost IC so far (the TPS55288 of
 /// `examples/power_manifold_charger`) states its DC statement on its own rails as a part.
 generic BuckIc {
@@ -141,8 +146,11 @@ generic BuckIc {
     if not .reverse_blocks {
         .reverse_drop ?= 0.4V..1.2V      // wide on purpose: a part that states nothing
     }
+    /// The catch diode of an asynchronous IC, from its `support` section; none in a
+    /// synchronous one.
+    .catch: Diode optional
 
-    dc switching_regulator(input: .vin, output: .sw, efficiency: .efficiency,
+    dc switching_regulator(input: .vin, output: .sw, efficiency: .efficiency, catch: .catch,
                            enable: .en, enable_threshold: .enable_threshold,
                            enable_delay: .enable_delay, soft_start: .soft_start_time,
                            reverse_drop: .reverse_drop)
@@ -152,6 +160,14 @@ generic BuckIc {
 
     // The switch node supplies what the datasheet allows, the divider's share with the load.
     -.sw.current <= .max_output_current
+
+    // What every catch diode meets: it blocks the input while the switch is on, and carries
+    // the inductor's current, the output's, while it is off. A datasheet that asks more says
+    // so in its IC's `support` section.
+    if given(.catch) {
+        .catch.max_reverse_voltage >= max(.vin.voltage)
+        .catch.max_forward_current >= -.sw.current
+    }
 }
 
 /// Any buck converter: what a board asks for when it does not name the IC
@@ -340,8 +356,9 @@ module Buck<Ic: BuckIc> provides BuckConverter {
 /// bootstrap capacitor, 100 nF from CB to SW rated 10 V or more (p.14); the catch diode, a
 /// Schottky from ground (anode) to SW (cathode), rated for 1.25 times the input ("25 % higher than
 /// the maximum input voltage", p.13) and for the output current ("equal or greater to the maximum
-/// output current", p.13), which carries "approximately (1-D) x IOUT" (p.13), the share the DC
-/// analysis gives a catch diode (page 07 4.2.10); the 100 kohm from VIN to SHDN.
+/// output current", p.13, which `BuckIc` states for every catch diode), which carries
+/// "approximately (1-D) x IOUT" (p.13), the share the DC analysis gives the diode `BuckIc`'s
+/// `catch:` names (page 07 4.2.10); the 100 kohm from VIN to SHDN.
 part Lmr16006y provides BuckIc {
     .vref &= 0.747V..0.782V
     .fsw &= 1785kHz..2415kHz
@@ -368,14 +385,13 @@ part Lmr16006y provides BuckIc {
         .boost: Capacitor { .capacitance &= 100nF +/- 20% }
         .cb ~> .boost ~> .sw.pos
         .boost.max_voltage >= 10V
+        // Fills `BuckIc`'s `.catch`: the DC analysis gives it what it carries on average while
+        // the switch is off, "approximately (1-D) x IOUT" (p.13; page 07 4.2.10), so its trial
+        // is judged with that share.
         .catch: Schottky
         .catch.anode ~ .vin.neg
         .catch.cathode ~ .sw.pos
         .catch.max_reverse_voltage >= max(.vin.voltage) * 1.25
-        .catch.max_forward_current >= -.sw.current
-        // The DC analysis gives the catch diode what it carries on average while the switch is
-        // off, "approximately (1-D) x IOUT" (p.13): a diode across a switching regulator's
-        // output is its catch path (page 07 4.2.10), so its trial is judged with that share.
         .shdn_pullup: Resistor { .resistance &= 100kohm +/- 1% }
         .vin.pos ~> .shdn_pullup ~> .en
     }

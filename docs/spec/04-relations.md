@@ -102,6 +102,7 @@ The solver picks `.r` in each lamp so that the chain's current, worked out from 
    - **A question whose answer may be not given** (`board(Environment)`, page 10) is not an `optional` member, so reading it bare is no error. A relation or a branch that reads it while it is not given is not evaluated (page 11).
    - **What handles an `optional` member:** the `else` arm of `if not given(.x)`, `if given(.x) then .x else ...`, and an aggregate filtered by `given(...)` (page 10), beside the three forms above.
    - **A pin of a generic or an interface may be `optional` too** (`.en: Pin input optional`): a provider or an end may lack it, and a rule reads or joins it inside `if given(.en) { ... }` (page 06).
+   - **A generic's part member may be `optional`** (`.catch: Diode optional`, page 06): a provider may have no such part, and then the member is not given. A rule reads it inside `if given(.catch) { ... }`, or bare into an optional operand of a DC statement (`catch: .catch`, page 07). `optional` on a part member anywhere else is an error.
    - **A member that is not `optional` is never "not given".** If nothing states it, a relation that reads it is not evaluated (rule 1).
 3. **Members whose equations wait on each other in a circle** have no value until a narrowing gives one of them a range to start from. The build names the circle and the member to state. A circle that starts and does not settle leaves its members wide, and a relation that reads one of them fails, with the widening reported (page 01).
 4. **A pick that nothing limits** is a finding: a part with a value column chosen while no relation read that value. It names the part and the row taken. A range says "any value will do".
@@ -125,7 +126,8 @@ The order of statements never matters. A design means the same thing with its st
 | A bound that fails | `.drop * .current <= .max_power` | ``.r.drop * .r.current must be at most .r.max_power, but 120mW can be above 100mW`` |
 | Two defaults | `?=` in a module and in a board | ``.supply.voltage has two defaults, at line 5 and line 10; keep one, and state the other with &=`` |
 | A default of the wrong type | `.voltage ?= 2mA` | ``.voltage holds V, but this value is A`` |
-| `optional` on a pin or a part | `.en: Pin optional` | `only a value may be optional; a pin that may float says so in its pin table` |
+| `optional` on a pin of a part or a module | `.en: Pin optional` | `only a value may be optional; a pin that may float says so in its pin table` |
+| `optional` on a part member outside a generic | `.d: Diode optional` in a module | `only a value, or a generic's part member, may be optional` |
 | An `optional` member read bare | `.dcr <= .max_dcr` | ``this reads .max_dcr, which is optional: say what happens when it is not given (`if given(.max_dcr) { ... }`, `.max_dcr else ...`, or a check)`` |
 | `given` or `else` on a member that is not `optional` | `given(.dcr)` | ``.dcr is not optional, so it is always given once stated; declare it `optional` if a datasheet may leave it out`` |
 
@@ -148,3 +150,7 @@ Decided on 2026-12-21:
 Decided on 2026-12-22, with the readings of the new stages (`docs/research/checker-open-questions.md`):
 
 - **A bound is judged at each point, on `a - b`,** so a quantity read on both sides cancels and `.x <= .x + 1V` holds.
+
+Decided on 2026-12-27 (`docs/research/checker-open-questions.md`, "how a provider names its catch diode"):
+
+- **A generic's part member may be `optional`** (page 06): a provider may have no such part, and then the member is not given.

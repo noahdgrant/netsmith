@@ -150,12 +150,13 @@ board Probe {
    | `diode` | `anode`, `cathode`, `forward_voltage`, `current?` |
    | `nmos`, `pmos` | `gate`, `drain`, `source`, `threshold`, `on_resistance` |
    | `linear_regulator` | `input`, `output`, `quiescent?`, `dropout?` |
-   | `switching_regulator` | `input`, `output`, `efficiency` |
+   | `switching_regulator` | `input`, `output`, `efficiency`, `catch?` |
    | `load_switch` | `input`, `output`, `enable`, `on_resistance` |
    | `source` | `rail`, `on?`, `rise?` |
    | `open` | `a`, `b`, `capacitance?` |
 
    The regulators and the load switch also take page 14's operands. A rail operand (`input: .vin`) is an interface with two pins, the first declared the positive one, so the element holds the voltage between them and names no member of `Rail`.
+   `catch:` names a part, not a pin, a rail or a value: a member of the part that is itself one part with a `dc diode` statement, the catch diode of an asynchronous buck, which the IC's `support` section declares or fills (page 06: `BuckIc`'s `catch: .catch`). A synchronous regulator gives no `catch:`, or names an `optional` member its provider leaves empty.
 4. **A part with no DC statement is a boundary:** a DC analysis cannot see through it, and a chain cannot pass through it.
 5. **A part's limits stay relations of its own,** written by std: `.drop * .current <= .max_power`.
 6. **`open` carries no current at DC** and gives a chain its two terminals. The analysis still gives the voltage across it: a capacitor's bias is `voltage(.a, .b)` (page 10).
@@ -163,7 +164,7 @@ board Probe {
    A relation may read what the analysis gives, and the analysis then reads its value: a header's pin stated as what a regulator draws, `.power_in.p1.current &= -.reg.vin.current`, carries that draw, worked out from the analysis. A value that the analysis reads back while working it out, through the current or the voltage it reads, is a cycle and an error: a header's pin across a coin cell stated as what the cell gives, which is what the header's pin draws. Taken for the owner's review on 2026-12-25 (`docs/research/checker-open-questions.md`).
 8. **A pin that drives is low or high at DC,** by its kind: an `output`, `bidirectional` or `tri_state` pin is low or high, and an `open_drain` pin low or released. The analysis judges every state, so a pull-up's current is the range over them. Low and high are the nets of the part's lowest and highest `power` pins, rail to rail; std's checks judge `vol` and `voh`. A pin's kind is the language's, so this names no std member.
 9. **An `input` pin whose `.current` nothing states draws none.**
-10. **A switching regulator's catch diode carries its share of the period.** A `dc diode` whose cathode is on the net of a `switching_regulator`'s output's positive pin and whose anode is on the net of its negative pin, the only such diode of that output, is the catch path of an asynchronous buck (the LMR16006Y's Schottky from ground to SW). The analysis holds the output at its average, where such a diode blocks, but it conducts the inductor's current while the switch is off. So the analysis gives it `(1 - D) x I`, with `I` what the output gives and `D = Vout / Vin`, the output's voltage over the input's, held to `0..1`. The share enters the anode, leaves the cathode and is the diode's `current:`, on top of what the network's solve gives it. It is in no balance: the output still gives the inductor's whole current, which the switch pin carries while the switch is on, and the input draws what the output gives. So a net the diode is on carries the switch's current and the diode's together, as the old sum sized them. A diode or a regulator in a tail is no catch path. Taken for the owner's review on 2026-12-25 (`docs/research/checker-open-questions.md`).
+10. **A switching regulator's catch diode carries its share of the period.** The diode its `catch:` operand names is the catch path of an asynchronous buck (the LMR16006Y's Schottky from ground to SW). The analysis holds the output at its average, where such a diode blocks, but it conducts the inductor's current while the switch is off. So the analysis gives it `(1 - D) x I`, with `I` what the output gives and `D = Vout / Vin`, the output's voltage over the input's, held to `0..1`. The share enters the anode, leaves the cathode and is the diode's `current:`, on top of what the network's solve gives it. It is in no balance: the output still gives the inductor's whole current, which the switch pin carries while the switch is on, and the input draws what the output gives. So a net the diode is on carries the switch's current and the diode's together. Where the diode sits is the board's: behind a sense resistor, or on a switch node that is not the regulator's output, it carries the same share. A diode that no `catch:` names gets no share, wherever it is. A regulator or a diode in a tail has no catch path. The owner's decision of 2026-12-27 (`docs/research/checker-open-questions.md`).
 
 ### 4.3 Order codes
 
@@ -190,6 +191,9 @@ board Probe {
 | A DC operand of the wrong quantity | `resistance: .current` | `` the resistor's resistance is a Resistance, and `.current` is a Current `` |
 | A second DC statement for the same rail | two `dc linear_regulator(output: .vout ...)` | `` `.vout` is given twice by DC statements `` |
 | A value that the DC analysis reads back | `.hdr.p1.current &= .cell.rail.pos.current`, the header across the cell | `` `.hdr.p1.current` reads `.cell.rail.pos.current` of the DC analysis, which reads it back `` |
+| A `catch:` that names no diode | `catch: .boost`, a capacitor | `` `catch:` names `.boost`, a Capacitor; a catch diode is a part with a `dc diode` statement `` |
+| A catch diode that is a tail | `.catch: 1..2 x Schottky` | `` `catch:` names `.catch`, a tail of 1..2 parts; a regulator has one catch diode `` |
+| One diode named by two regulators | two `dc switching_regulator` (one per rail) with `catch: .catch` | `` `.catch` is the catch diode of two switching regulators (lines 12 and 15); give each its own `` |
 | An equation the DC statement already writes | `.drop == .current * .resistance` beside `dc resistor` | `the DC statement already says .drop == .current * .resistance; drop this line` |
 | A row with no source | `"LDO9-33-SOT" ... ` with no `source` | `every order code states its source` |
 | A value of the wrong type in a row | `"3.3"` for `.vout.voltage` | `` `.vout.voltage` holds V, but this cell is text `` |
@@ -218,3 +222,7 @@ Decided on 2026-12-22, with the readings of the new stages (`docs/research/check
 - **A provider's row with no limit has the generic's;** a row that states one meets or tightens it.
 - **A ranged absolute limit is judged at its strict end.**
 - **The example's `Probe` uses its output:** `.out: Rail` and `.u.vout ~ .out`.
+
+Decided on 2026-12-27 (`docs/research/checker-open-questions.md`):
+
+- **A switching regulator's catch path is stated, not found by its nets:** the optional operand `catch:` names the diode, which carries `(1 - D) x I` wherever it sits (rule 4.2.10). The guess from the output's nets is gone.

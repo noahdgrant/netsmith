@@ -171,9 +171,9 @@ The capacitor's `.bias` is the voltage across it, `voltage(.a, .b)`, which the D
 
 ### Diodes (`std::parts::diode`)
 
-std has five kinds of diode, each a generic with one provider that reads its catalog: `Diode` (rectifier and switching diodes, `diode.csv`), `Schottky`, `Zener`, `Tvs` and `TvsBidirectional`. The pads are KiCad's, cathode 1 and anode 2, as for `Led`.
+std has five kinds of diode, each a generic with one provider that reads its catalog: `Diode` (rectifier and switching diodes, `diode.csv`), `Schottky`, `Zener`, `Tvs` and `TvsBidirectional`. The pads are KiCad's, cathode 1 and anode 2, as for `Led`. A `Schottky` provides `Diode`, so a member that asks for a `Diode` is picked from `diode.csv` first and from `schottky.csv` when no row there holds.
 
-**In a chain.** A `Diode` or a `Schottky` conducts from anode to cathode in a `~>` chain: it drops its `.forward_voltage`, the datasheet's maximum at the rated current, and carries the chain's current, which is held to `.max_forward_current`. Its `.bias` is the voltage the other way, cathode against anode, from the DC analysis, and is held to `.max_reverse_voltage`: a diode joined across a rail with its cathode on `.pos` blocks the whole rail and is rated for it. A `Schottky` has the same members and rules. It is a generic of its own because a design says which one it needs: a Schottky for the low drop of a reverse-polarity diode.
+**In a chain.** A `Diode` or a `Schottky` conducts from anode to cathode in a `~>` chain: it drops its `.forward_voltage`, the datasheet's maximum at the rated current, and carries the chain's current, which is held to `.max_forward_current`. Its `.bias` is the voltage the other way, cathode against anode, from the DC analysis, and is held to `.max_reverse_voltage`: a diode joined across a rail with its cathode on `.pos` blocks the whole rail and is rated for it. A `Schottky` has the same members and rules, since it provides `Diode`. It is a generic of its own because a design says when it needs one: a Schottky for the low drop of a reverse-polarity diode.
 
 **A supply wired the wrong way round.** A rail that may be reversed states how far, as a positive number: `.reverse_peak &= 30V`. The first part of a chain from it that has a reverse rating (a `Diode`, a `Schottky`, a `Tvs`) meets the reversed supply and is held to it, and what is behind that part is protected by it. A unidirectional TVS diode first in such a chain would conduct the reversed supply, so a TVS diode on an input like this goes behind the blocking diode:
 
@@ -227,8 +227,8 @@ board Unprotected {
 ```
 
 ```text
-std/parts/diode.nsm:252:9: error: Unprotected.clamp is a unidirectional TVS diode first in a chain from a rail that reaches 30V the wrong way round, so it conducts the reversed supply (ADR 0091): put a blocking diode in front of it, or use a TvsBidirectional [09-check]
-    std/parts/diode.nsm:252:9: .supply.reverse_peak is 30V
+std/parts/diode.nsm:217:9: error: Unprotected.clamp is a unidirectional TVS diode first in a chain from a rail that reaches 30V the wrong way round, so it conducts the reversed supply (ADR 0091): put a blocking diode in front of it, or use a TvsBidirectional [09-check]
+    std/parts/diode.nsm:217:9: .supply.reverse_peak is 30V
 ```
 
 **Behind a fuse.** A diode behind a `Fuse` in its chain carries what the fuse lets through before it opens, the least `.limit_current` of the fuses in front of it, and is rated for that, not only for the load's current. A fuse behind the diode gives it nothing.
@@ -363,7 +363,7 @@ A regulator comes in three shapes, one for each thing a design may want to say:
 
 Each stage has `.vin` and `.vout`, two rails that share a ground. Its DC statement holds its output rail at that rail's `.voltage` and draws from its input what its output gives, so a stage states the voltage it makes, `.vout.voltage &= 3.3V +/- 5%`, and the DC analysis gives every current behind it.
 
-**Switching regulators.** `.reg: BuckConverter { .vout.voltage &= 3.3V +/- 5% }` asks for any buck converter: its provider is `Buck<Ic>`, a candidate for each part in scope that provides `BuckIc`, and netsmith takes the first that holds. std's ICs are the LMR16006Y (4 V to 60 V, 0.6 A), the RT8059 (2.8 V to 5.5 V, 1 A), the TPS54202 (4.5 V to 28 V, 2 A) and the LT8641 (3 V to 65 V, 3.5 A), each with its datasheet's numbers and the parts its own circuit needs in its `support` section (the LMR16006Y's catch diode and bootstrap capacitor). The output's tolerance must leave room for the IC's reference and the divider: std's ICs are good to 2 % or 2.5 %, so 5 % holds for each and 3 % for none. A board that names the IC writes `Buck<Tps54202>`:
+**Switching regulators.** `.reg: BuckConverter { .vout.voltage &= 3.3V +/- 5% }` asks for any buck converter: its provider is `Buck<Ic>`, a candidate for each part in scope that provides `BuckIc`, and netsmith takes the first that holds. std's ICs are the LMR16006Y (4 V to 60 V, 0.6 A), the RT8059 (2.8 V to 5.5 V, 1 A), the TPS54202 (4.5 V to 28 V, 2 A) and the LT8641 (3 V to 65 V, 3.5 A), each with its datasheet's numbers and the parts its own circuit needs in its `support` section (the LMR16006Y's catch diode and bootstrap capacitor). The LMR16006Y is asynchronous: its low side is a Schottky from ground to the switch node, which fills `BuckIc`'s `.catch: Diode optional`. `BuckIc` names it in its DC statement (`catch: .catch`), so the DC analysis gives the diode what it carries while the switch is off, `(1 - D) x I`, and holds it to the input voltage and the output current; the synchronous ICs leave `.catch` empty. A board that names the IC reaches the diode as `.reg.ic.catch`. The output's tolerance must leave room for the IC's reference and the divider: std's ICs are good to 2 % or 2.5 %, so 5 % holds for each and 3 % for none. A board that names the IC writes `Buck<Tps54202>`:
 
 ```nsm solve
 import std::sources::Rail
@@ -429,7 +429,7 @@ board Headroom {
 ```
 
 ```text
-std/parts/regulator.nsm:717:6: error: no row of ldo fits .reg.ic: the nearest, XC6206P332MR-G, fails because .reg.ic.vin.voltage must be at least min(.reg.ic.vout.voltage) + .reg.ic.dropout, but 3.42V can be below 3.815V [08-no-row]
+std/parts/regulator.nsm:733:6: error: no row of ldo fits .reg.ic: the nearest, XC6206P332MR-G, fails because .reg.ic.vin.voltage must be at least min(.reg.ic.vout.voltage) + .reg.ic.dropout, but 3.42V can be below 3.815V [08-no-row]
 ```
 
 A rail whose regulator may be in dropout states the least it may fall to, `.vout.voltage_floor`, and the loads on it are judged from there.

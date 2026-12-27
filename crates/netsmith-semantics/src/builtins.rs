@@ -361,6 +361,7 @@ const SWITCHING_REGULATOR: &[DcOperand] = &[
     ("input", false),
     ("output", false),
     ("efficiency", false),
+    ("catch", true),
     ("enable", true),
     ("enable_threshold", true),
     ("enable_delay", true),

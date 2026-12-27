@@ -60,8 +60,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use netsmith_elaborate::model::system::System;
 use netsmith_elaborate::model::{
-    Board, CountId, DcId, Design, IDc, IExpr, InstId, InstKind, Mult, NetId, Operand, PinId,
-    PinSource, SlotId,
+    Board, CountId, DcId, Design, IExpr, InstId, InstKind, Mult, NetId, Operand, PinId, PinSource,
+    SlotId,
 };
 use netsmith_semantics::Program;
 use netsmith_semantics::ir::{DcElement, PinKind, RelOp, Value};
@@ -650,35 +650,21 @@ pub(crate) fn mated(board: &Board, system: Option<&System>) -> Vec<Option<(PinId
 }
 
 /// The catch diodes of `board`'s switching regulators (07 4.2.10), each as `(diode,
-/// regulator)`: a `dc diode` whose cathode is on the net of a `dc switching_regulator`'s
-/// output's positive pin and whose anode is on the net of its negative pin, the only such diode
-/// of that output. Neither is in a tail: a catch diode is one part.
+/// regulator)`: the `dc diode` of the part a `dc switching_regulator`'s `catch:` names,
+/// wherever its pins are. Neither is in a tail: a catch diode is one part.
 pub(crate) fn catch_diodes(board: &Board) -> Vec<(DcId, DcId)> {
-    let net = |dc: &IDc, name: &str| match dc.operands.get(name) {
-        Some(Operand::Pin(p)) => Some(board.pin(*p).net),
-        _ => None,
-    };
     let mut out = Vec::new();
     for (r, reg) in board.dc.iter().enumerate() {
         if reg.element != DcElement::SwitchingRegulator || !reg.mult.factors.is_empty() {
             continue;
         }
-        let Some(Operand::Rail { pos, neg }) = reg.operands.get("output") else {
+        let Some(Operand::Part(part)) = reg.operands.get("catch") else {
             continue;
         };
-        let (pos, neg) = (board.pin(*pos).net, board.pin(*neg).net);
-        let across: Vec<usize> = board
+        if let Some(d) = board
             .dc
             .iter()
-            .enumerate()
-            .filter(|(_, d)| {
-                d.element == DcElement::Diode
-                    && net(d, "cathode") == Some(pos)
-                    && net(d, "anode") == Some(neg)
-            })
-            .map(|(i, _)| i)
-            .collect();
-        if let [d] = across[..]
+            .position(|d| d.inst == *part && d.element == DcElement::Diode)
             && board.dc[d].mult.factors.is_empty()
         {
             out.push((DcId::new(d), DcId::new(r)));

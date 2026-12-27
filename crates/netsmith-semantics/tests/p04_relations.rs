@@ -145,7 +145,22 @@ fn optional_on_a_pin_or_a_part() {
 #[test]
 fn optional_on_a_part_member() {
     let src = "part R {\n    .a: Pin\n}\nmodule M {\n    .r: R optional\n}\n";
-    assert_eq!(one(src).1, "04-optional-not-value");
+    assert_eq!(
+        one(src),
+        (
+            "only a value, or a generic's part member, may be optional".into(),
+            "04-optional-not-value"
+        )
+    );
+}
+
+/// A generic's part member may be `optional` (06 4.3.1): a provider may have no such part.
+#[test]
+fn a_generics_part_member_may_be_optional() {
+    let checked = fragment(
+        "generic D {\n    .a: Pin passive\n}\npart D1 provides D {\n    pins {\n        .a passive \"A\" \"1\"\n    }\n}\ngeneric Ic {\n    .catch: D optional\n}\n",
+    );
+    assert!(mine(&checked).is_empty(), "{}", checked.render());
 }
 
 #[test]

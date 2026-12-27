@@ -539,9 +539,16 @@ fn catalog_providers_map_as_the_families_they_provide(stem: &str) {
         if !part.kind.starts_with("Catalog") {
             continue;
         }
-        let [family] = part.provides.as_slice() else {
+        // The family first, then what it provides in turn (`Schottky`, then `Diode`): the
+        // family is what maps it, as `add_packages` takes the first that does.
+        let Some(family) = part.provides.first() else {
             panic!("{stem}: {} provides {:?}", part.path, part.provides);
         };
+        if family == "Schottky" {
+            assert_eq!(part.provides, ["Schottky", "Diode"], "{stem}: {}", part.path);
+        } else {
+            assert_eq!(part.provides.len(), 1, "{stem}: {} provides {:?}", part.path, part.provides);
+        }
         let family = family.as_str();
         // `CatalogLdo provides LdoIc`, today's `LinearRegulator`, which the old mapping
         // names by its old name only: it maps by the package table, as a project's part.

@@ -50,6 +50,9 @@ const RULES: &[&str] = &[
     "07-dc-missing",
     "07-dc-not-a-path",
     "07-dc-generic-states",
+    "07-dc-catch-not-diode",
+    "07-dc-catch-tail",
+    "07-dc-catch-twice",
     "07-order-cell-type",
     "07-order-mpn-twice",
     "07-order-outside-part",
@@ -1124,5 +1127,110 @@ fn a_part_takes_its_article() {
     assert_eq!(
         one("interface I {\n    pins {\n        .a passive \"A\" \"1\"\n    }\n}\n").0,
         "an interface has no pin table: only a part has pads, and its rows give them"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// A switching regulator's `catch:` (4.2.3, 4.2.10)
+// ---------------------------------------------------------------------------------------------
+
+/// A dual buck IC with two DC statements, at lines 12 and 15, whose support section holds
+/// `SUPPORT`; and a diode and a capacitor part.
+const DUAL: &str = "part Dual {
+    .vin: Rail
+    .o1: Rail
+    .o2: Rail
+    dc switching_regulator(input: .vin, output: .o1, efficiency: .eff, catch: CATCH1)
+    .eff: Number
+    .vin.neg ~ .o1.neg
+    dc switching_regulator(input: .vin, output: .o2, efficiency: .eff CATCH2)
+    .vin.neg ~ .o2.neg
+    pins {
+        .vin.pos power \"IN\"  \"1\"
+        .vin.neg power \"GND\" \"2\"
+        .o1.pos  power \"O1\"  \"3\"
+        .o2.pos  power \"O2\"  \"4\"
+    }
+    support {
+        SUPPORT
+    }
+}
+part Dio {
+    .forward_voltage: Voltage
+    pins {
+        .anode   passive \"A\" \"2\"
+        .cathode passive \"K\" \"1\"
+    }
+    dc diode(anode: .anode, cathode: .cathode, forward_voltage: .forward_voltage)
+}
+part Capacitor {
+    pins {
+        .a passive \"1\" \"1\"
+        .b passive \"2\" \"2\"
+    }
+    dc open(a: .a, b: .b)
+}
+";
+
+fn dual(catch1: &str, catch2: &str, support: &str) -> String {
+    with_rail(
+        &DUAL
+            .replace("CATCH1", catch1)
+            .replace("CATCH2", catch2)
+            .replace("SUPPORT", support),
+    )
+}
+
+const ONE_CATCH: &str = ".catch: Dio\n        .boost: Capacitor\n        .c2: Dio";
+
+#[test]
+fn a_catch_operand_names_a_diode_of_the_part() {
+    none(&dual(".catch", ", catch: .c2", ONE_CATCH));
+    // A synchronous rail names none.
+    none(&dual(".catch", "", ONE_CATCH));
+}
+
+#[test]
+fn a_catch_that_names_no_diode() {
+    one_of(
+        &dual(".boost", "", ONE_CATCH),
+        "07-dc-catch-not-diode",
+        "`catch:` names `.boost`, a Capacitor; a catch diode is a part with a `dc diode` statement",
+    );
+    one_of(
+        &dual(".eff", "", ONE_CATCH),
+        "07-dc-catch-not-diode",
+        "`catch:` names `.eff`, a Number; a catch diode is a part with a `dc diode` statement",
+    );
+}
+
+#[test]
+fn a_catch_diode_that_is_a_tail() {
+    one_of(
+        &dual(".catch", "", ".catch: 1..2 x Dio"),
+        "07-dc-catch-tail",
+        "`catch:` names `.catch`, a tail of 1..2 parts; a regulator has one catch diode",
+    );
+}
+
+#[test]
+fn one_diode_named_by_two_regulators() {
+    let src = dual(".catch", ", catch: .catch", ONE_CATCH);
+    one_of(
+        &src,
+        "07-dc-catch-twice",
+        "`.catch` is the catch diode of two switching regulators (lines 12 and 15); give each its own",
+    );
+}
+
+#[test]
+fn only_a_switching_regulator_has_a_catch() {
+    let checked = fragment(&ldo(
+        "dc linear_regulator(input: .vin, output: .vout, catch: .quiescent)",
+    ));
+    assert!(
+        checked.diagnostics.iter().any(|d| d.rule == "07-dc-operand"),
+        "{}",
+        checked.render()
     );
 }

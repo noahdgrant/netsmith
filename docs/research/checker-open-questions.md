@@ -764,7 +764,9 @@ Switch PR 4. `netsmith-lang` keeps the physical file's grammar alone (imports, `
 - **Second sources are derived, with no syntax** (#1915): the search knows which rows meet every requirement of a part; fab lists the next best of them as second sources in the BOM, and the lock records them so they do not drift. Nothing is written for them.
 - **#1926 needs no answer:** page 14 (accepted) says a burst and a hold-up are std rules over ranges (a peak current, a charge, a capacitance) and a supply taken away is a `case`; a charge time is a std rule of the same kind.
 
-## Open for the owner: how a provider names its catch diode (2026-12-27)
+## Decided: how a provider names its catch diode (2026-12-27)
+
+**Decided on 2026-12-27: option A, with A1.** The owner's words: "whatever option is the flexible long-term option for best support". A generic may hold a part member, which its part providers fill in their `support` sections; it may be `optional` or required (a required one every provider fills, `06-member-not-filled`), which settles the point left open at the end of this section. `BuckIc` declares `.catch: Diode optional`, and std states `generic Schottky provides Diode`, since every member and rule of `Diode` holds for a Schottky (std's `Schottky` was a copy of them). A `Diode` member is then picked from `CatalogDiode` first and from `CatalogSchottky` only when no row of the first holds. Pages 04, 06 and 07 say it; the section below is the question as it was put.
 
 The 2026-12-27 answer says a switching regulator's catch path is stated: `BuckIc` gains `.catch: Diode optional`, `dc switching_regulator` gains an operand `catch: .catch`, and an asynchronous IC's `support` section fills the member (the LMR16006Y's `.catch: Schottky`). Page 07 rule 10, the guess from the output's nets, goes.
 
