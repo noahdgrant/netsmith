@@ -3107,7 +3107,7 @@
         ]
       },
       {
-        "name": "net-header_east.mating.contacts[1]",
+        "name": "net-header_east.p2",
         "pins": [
           {
             "refdes": "J2",
@@ -3120,7 +3120,7 @@
         ]
       },
       {
-        "name": "net-header_east.mating.contacts[2]",
+        "name": "net-header_east.p3",
         "pins": [
           {
             "refdes": "J2",
@@ -3133,7 +3133,7 @@
         ]
       },
       {
-        "name": "net-header_east.mating.contacts[3]",
+        "name": "net-header_east.p4",
         "pins": [
           {
             "refdes": "J2",
@@ -3146,7 +3146,7 @@
         ]
       },
       {
-        "name": "net-header_east.mating.contacts[4]",
+        "name": "net-header_east.p5",
         "pins": [
           {
             "refdes": "J2",
@@ -3159,7 +3159,7 @@
         ]
       },
       {
-        "name": "net-header_east.mating.contacts[5]",
+        "name": "net-header_east.p6",
         "pins": [
           {
             "refdes": "J2",
@@ -3172,7 +3172,7 @@
         ]
       },
       {
-        "name": "net-header_east.mating.contacts[6]",
+        "name": "net-header_east.p7",
         "pins": [
           {
             "refdes": "J2",
@@ -3185,7 +3185,7 @@
         ]
       },
       {
-        "name": "net-header_east.mating.contacts[7]",
+        "name": "net-header_east.p8",
         "pins": [
           {
             "refdes": "J2",
@@ -3198,7 +3198,7 @@
         ]
       },
       {
-        "name": "net-header_west.mating.contacts[1]",
+        "name": "net-header_west.p2",
         "pins": [
           {
             "refdes": "J3",
@@ -3211,7 +3211,7 @@
         ]
       },
       {
-        "name": "net-header_west.mating.contacts[2]",
+        "name": "net-header_west.p3",
         "pins": [
           {
             "refdes": "J3",
@@ -3224,7 +3224,7 @@
         ]
       },
       {
-        "name": "net-header_west.mating.contacts[3]",
+        "name": "net-header_west.p4",
         "pins": [
           {
             "refdes": "J3",
@@ -3245,7 +3245,7 @@
         ]
       },
       {
-        "name": "net-header_west.mating.contacts[4]",
+        "name": "net-header_west.p5",
         "pins": [
           {
             "refdes": "J3",
@@ -3258,7 +3258,7 @@
         ]
       },
       {
-        "name": "net-header_west.mating.contacts[5]",
+        "name": "net-header_west.p6",
         "pins": [
           {
             "refdes": "J3",
@@ -3271,7 +3271,7 @@
         ]
       },
       {
-        "name": "net-header_west.mating.contacts[6]",
+        "name": "net-header_west.p7",
         "pins": [
           {
             "refdes": "J3",
@@ -4168,31 +4168,31 @@
           },
           {
             "name": "contacts[1]",
-            "net": "net-header_east.mating.contacts[1]"
+            "net": "net-header_east.p2"
           },
           {
             "name": "contacts[2]",
-            "net": "net-header_east.mating.contacts[2]"
+            "net": "net-header_east.p3"
           },
           {
             "name": "contacts[3]",
-            "net": "net-header_east.mating.contacts[3]"
+            "net": "net-header_east.p4"
           },
           {
             "name": "contacts[4]",
-            "net": "net-header_east.mating.contacts[4]"
+            "net": "net-header_east.p5"
           },
           {
             "name": "contacts[5]",
-            "net": "net-header_east.mating.contacts[5]"
+            "net": "net-header_east.p6"
           },
           {
             "name": "contacts[6]",
-            "net": "net-header_east.mating.contacts[6]"
+            "net": "net-header_east.p7"
           },
           {
             "name": "contacts[7]",
-            "net": "net-header_east.mating.contacts[7]"
+            "net": "net-header_east.p8"
           }
         ]
       },
@@ -4206,27 +4206,27 @@
           },
           {
             "name": "contacts[1]",
-            "net": "net-header_west.mating.contacts[1]"
+            "net": "net-header_west.p2"
           },
           {
             "name": "contacts[2]",
-            "net": "net-header_west.mating.contacts[2]"
+            "net": "net-header_west.p3"
           },
           {
             "name": "contacts[3]",
-            "net": "net-header_west.mating.contacts[3]"
+            "net": "net-header_west.p4"
           },
           {
             "name": "contacts[4]",
-            "net": "net-header_west.mating.contacts[4]"
+            "net": "net-header_west.p5"
           },
           {
             "name": "contacts[5]",
-            "net": "net-header_west.mating.contacts[5]"
+            "net": "net-header_west.p6"
           },
           {
             "name": "contacts[6]",
-            "net": "net-header_west.mating.contacts[6]"
+            "net": "net-header_west.p7"
           },
           {
             "name": "contacts[7]",

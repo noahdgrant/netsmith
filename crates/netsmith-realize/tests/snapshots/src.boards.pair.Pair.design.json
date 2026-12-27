@@ -203,7 +203,7 @@
         ]
       },
       {
-        "name": "net-mcu.twim0.levels.reference.pos",
+        "name": "net-mcu.vdd.pos",
         "pins": [
           {
             "refdes": "U1",
@@ -229,7 +229,7 @@
       "net_widths": [],
       "rail_nets": [
         "GND",
-        "net-mcu.twim0.levels.reference.pos"
+        "net-mcu.vdd.pos"
       ],
       "net_currents": [],
       "outline": null,
@@ -281,7 +281,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-mcu.twim0.levels.reference.pos"
+            "net": "net-mcu.vdd.pos"
           },
           {
             "name": "neg",
@@ -295,7 +295,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-mcu.twim0.levels.reference.pos"
+            "net": "net-mcu.vdd.pos"
           },
           {
             "name": "neg",
@@ -323,7 +323,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-mcu.twim0.levels.reference.pos"
+            "net": "net-mcu.vdd.pos"
           },
           {
             "name": "neg",
@@ -337,7 +337,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-mcu.twim0.levels.reference.pos"
+            "net": "net-mcu.vdd.pos"
           },
           {
             "name": "neg",
@@ -351,7 +351,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-mcu.twim0.levels.reference.pos"
+            "net": "net-mcu.vdd.pos"
           },
           {
             "name": "neg",
@@ -384,7 +384,7 @@
           },
           {
             "name": "bus.levels.reference.pos",
-            "net": "net-mcu.twim0.levels.reference.pos"
+            "net": "net-mcu.vdd.pos"
           },
           {
             "name": "bus.scl",
@@ -400,7 +400,7 @@
           },
           {
             "name": "supply.pos",
-            "net": "net-mcu.twim0.levels.reference.pos"
+            "net": "net-mcu.vdd.pos"
           }
         ]
       }
@@ -486,15 +486,6 @@
         ]
       },
       {
-        "name": "net-t.i2c.levels.reference.pos",
-        "pins": [
-          {
-            "refdes": "U1",
-            "pin": "1"
-          }
-        ]
-      },
-      {
         "name": "net-t.i2c.scl",
         "pins": [
           {
@@ -511,6 +502,15 @@
             "pin": "3"
           }
         ]
+      },
+      {
+        "name": "net-t.vdd.pos",
+        "pins": [
+          {
+            "refdes": "U1",
+            "pin": "1"
+          }
+        ]
       }
     ],
     "process": null,
@@ -518,7 +518,7 @@
       "net_widths": [],
       "rail_nets": [
         "GND",
-        "net-t.i2c.levels.reference.pos"
+        "net-t.vdd.pos"
       ],
       "net_currents": [],
       "outline": null,
@@ -556,7 +556,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-t.i2c.levels.reference.pos"
+            "net": "net-t.vdd.pos"
           },
           {
             "name": "neg",
@@ -584,7 +584,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-t.i2c.levels.reference.pos"
+            "net": "net-t.vdd.pos"
           },
           {
             "name": "neg",
@@ -598,7 +598,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-t.i2c.levels.reference.pos"
+            "net": "net-t.vdd.pos"
           },
           {
             "name": "neg",

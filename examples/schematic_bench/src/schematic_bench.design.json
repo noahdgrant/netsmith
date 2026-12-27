@@ -3467,7 +3467,7 @@
         ]
       },
       {
-        "name": "net-modem.control.mating.contacts[2]",
+        "name": "net-modem.control.p3",
         "pins": [
           {
             "refdes": "J1",
@@ -3480,7 +3480,7 @@
         ]
       },
       {
-        "name": "net-modem.control.mating.contacts[3]",
+        "name": "net-modem.control.p4",
         "pins": [
           {
             "refdes": "J1",
@@ -3716,7 +3716,7 @@
           "from": "analysis"
         },
         {
-          "net": "net-modem.control.mating.contacts[3]",
+          "net": "net-modem.control.p4",
           "current": 4.3969228698069976e-20,
           "least_width": 7.507328428271076e-28,
           "vias": 1,
@@ -3880,7 +3880,7 @@
           "current": 0.0
         },
         {
-          "net": "net-modem.control.mating.contacts[3]",
+          "net": "net-modem.control.p4",
           "path": "modem.control.p4",
           "pins": [
             {
@@ -4317,11 +4317,11 @@
           },
           {
             "name": "contacts[2]",
-            "net": "net-modem.control.mating.contacts[2]"
+            "net": "net-modem.control.p3"
           },
           {
             "name": "contacts[3]",
-            "net": "net-modem.control.mating.contacts[3]"
+            "net": "net-modem.control.p4"
           }
         ]
       },

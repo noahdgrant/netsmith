@@ -66,7 +66,9 @@ fn pin_path(checked: &Checked, b: &Board, p: netsmith_elaborate::model::PinId) -
 }
 
 /// Each board keeps its own nets (06 4.7.2): no net has pins of two boards, and each board
-/// has its own `GND` (05 4.5.5). A net nobody names is called after its path on its own board.
+/// has its own `GND` (05 4.5.5). A net nobody names is called after its path on its own board,
+/// and after a pin with a row before an alias (05 4.5.4): `.t.vdd.pos`, though the alias
+/// `.t.i2c.levels.reference.pos` sorts first.
 #[test]
 fn each_board_keeps_its_own_nets() {
     let (checked, done) = system("Pair");
@@ -105,7 +107,7 @@ fn each_board_keeps_its_own_nets() {
     assert_eq!(
         derived,
         [
-            "net-t.i2c.levels.reference.pos",
+            "net-t.vdd.pos",
             "net-t.i2c.sda",
             "net-t.i2c.scl",
             "net-bus.levels.reference.pos"
