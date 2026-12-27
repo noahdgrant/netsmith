@@ -759,6 +759,9 @@ Switch PR 4. `netsmith-lang` keeps the physical file's grammar alone (imports, `
 - **Kept as taken:** a search that stops at its budget is an error (`08-search-stopped`); a value the DC analysis reads back is an error (`07-dc-cycle`); the 0.12 note is dropped.
 - **One flag for a strict run.** `--strict` makes every warning an error, `height_unchecked` and `case_unchecked` among them. `--constraints` goes, with no hidden alias and no help text that points to `--strict` (the owner wants no two flags for one thing): a breaking change, with its `docs/MIGRATING.md` entry. Relaxing requirements to warnings stays in the manifest (`constraints = "warn"`).
 - **Not to be argued:** "nothing needs it yet" is no reason to leave a known gap open.
+- **P2 and P3 are accepted** (`docs/spec/physical/02-the-physical-file.md`, `03-part-and-net-facts.md`): their grammar goes into `netsmith-syntax`, and #1906 (a part's own keepout), #1910 (the physical file's statements the bridge refuses) and #1911 (a part's layout guidelines and a net's routing requirements) are ready.
+- **Second sources are derived, with no syntax** (#1915): the search knows which rows meet every requirement of a part; fab lists the next best of them as second sources in the BOM, and the lock records them so they do not drift. Nothing is written for them.
+- **#1926 needs no answer:** page 14 (accepted) says a burst and a hold-up are std rules over ranges (a peak current, a charge, a capacitance) and a supply taken away is a `case`; a charge time is a std rule of the same kind.
 
 ## Open for the owner: how a provider names its catch diode (2026-12-27)
 

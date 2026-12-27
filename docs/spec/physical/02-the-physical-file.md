@@ -1,6 +1,6 @@
 # P2 The physical file
 
-Status: draft for the owner's review, 2026-12-22 (see P1).
+Status: accepted by the owner, 2026-12-27; not built yet (issues #1906, #1910, #1911). Drafted 2026-12-22 (see P1).
 
 ## 1. What it is
 
