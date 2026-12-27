@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.14.0](https://github.com/noahdgrant/netsmith/compare/v0.13.0...v0.14.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **lang:** a generic holds a part its providers fill; a buck names its catch diode ([#1961](https://github.com/noahdgrant/netsmith/issues/1961))
+* **cli:** --strict is the one strict flag; --constraints goes ([#1948](https://github.com/noahdgrant/netsmith/issues/1948))
+
+### Features
+
+* **cli:** --strict is the one strict flag; --constraints goes ([#1948](https://github.com/noahdgrant/netsmith/issues/1948)) ([262079a](https://github.com/noahdgrant/netsmith/commit/262079ad93dcc55d78029b7f14ce3b4f95d1b655))
+* **elaborate:** a net is named after a real pin before an alias ([#1947](https://github.com/noahdgrant/netsmith/issues/1947)) ([c88125f](https://github.com/noahdgrant/netsmith/commit/c88125fedd2bd33e5ebb7c73c2f9b6d40c2863bd))
+* **lang:** a generic holds a part its providers fill; a buck names its catch diode ([#1961](https://github.com/noahdgrant/netsmith/issues/1961)) ([64742ac](https://github.com/noahdgrant/netsmith/commit/64742acd1d83c9cc83b70e89a3ace730bd7527db))
+
+
+### Refactoring
+
+* delete the old language road (switch PR 2) ([#1941](https://github.com/noahdgrant/netsmith/issues/1941)) ([1990190](https://github.com/noahdgrant/netsmith/commit/1990190ade87c1bed70a2f1976e5e70426e7c897))
+* **lang:** keep only the physical file's grammar in netsmith-lang ([#1944](https://github.com/noahdgrant/netsmith/issues/1944)) ([ca41e1e](https://github.com/noahdgrant/netsmith/commit/ca41e1e82f4055a92c4077104c28d20330ab8720))
+* name the pipeline's modules for what they do, not the reset road (switch PR 3) ([#1943](https://github.com/noahdgrant/netsmith/issues/1943)) ([cebf3e5](https://github.com/noahdgrant/netsmith/commit/cebf3e5b8ba4bb5e01449ab4d3c85ee163b9a3c5))
+
+
+### Documentation
+
+* **research:** mark the messages for review ([#1960](https://github.com/noahdgrant/netsmith/issues/1960)) ([6acdc8a](https://github.com/noahdgrant/netsmith/commit/6acdc8a239e59ffee8bcd46b902663d9a24a2b92))
+* **research:** the catch path's two designs, for the owner ([#1946](https://github.com/noahdgrant/netsmith/issues/1946)) ([5b2f7d7](https://github.com/noahdgrant/netsmith/commit/5b2f7d73682208e306ddb65cc004d92817ec2366))
+* **research:** the messages the spec gives no words for, for review ([#1950](https://github.com/noahdgrant/netsmith/issues/1950)) ([3c1e4dd](https://github.com/noahdgrant/netsmith/commit/3c1e4dd250ccc30e495d929b6ebf739f70ccc6af))
+* **research:** the owner's answers of 2026-12-27 ([#1945](https://github.com/noahdgrant/netsmith/issues/1945)) ([1f634af](https://github.com/noahdgrant/netsmith/commit/1f634afdceeee052989f225bf1653b1770aebcfe))
+* **spec:** P2 and P3 are accepted; second sources are derived ([#1949](https://github.com/noahdgrant/netsmith/issues/1949)) ([f39d64e](https://github.com/noahdgrant/netsmith/commit/f39d64e11c9694329d835a093e1da30fb4e9db88))
+
 ## [0.13.0](https://github.com/noahdgrant/netsmith/compare/v0.12.0...v0.13.0) (2026-12-26)
 
 
