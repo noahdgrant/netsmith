@@ -227,8 +227,8 @@ board Unprotected {
 ```
 
 ```text
-std/parts/diode.nsm:252:9: error: Unprotected.clamp is a unidirectional TVS diode first in a chain from a rail that reaches 30V the wrong way round, so it conducts the reversed supply (ADR 0091): put a blocking diode in front of it, or use a TvsBidirectional [09-check]
-    std/parts/diode.nsm:252:9: .supply.reverse_peak is 30V
+std/parts/diode.nsm:217:9: error: Unprotected.clamp is a unidirectional TVS diode first in a chain from a rail that reaches 30V the wrong way round, so it conducts the reversed supply (ADR 0091): put a blocking diode in front of it, or use a TvsBidirectional [09-check]
+    std/parts/diode.nsm:217:9: .supply.reverse_peak is 30V
 ```
 
 **Behind a fuse.** A diode behind a `Fuse` in its chain carries what the fuse lets through before it opens, the least `.limit_current` of the fuses in front of it, and is rated for that, not only for the load's current. A fuse behind the diode gives it nothing.
@@ -429,7 +429,7 @@ board Headroom {
 ```
 
 ```text
-std/parts/regulator.nsm:717:6: error: no row of ldo fits .reg.ic: the nearest, XC6206P332MR-G, fails because .reg.ic.vin.voltage must be at least min(.reg.ic.vout.voltage) + .reg.ic.dropout, but 3.42V can be below 3.815V [08-no-row]
+std/parts/regulator.nsm:733:6: error: no row of ldo fits .reg.ic: the nearest, XC6206P332MR-G, fails because .reg.ic.vin.voltage must be at least min(.reg.ic.vout.voltage) + .reg.ic.dropout, but 3.42V can be below 3.815V [08-no-row]
 ```
 
 A rail whose regulator may be in dropout states the least it may fall to, `.vout.voltage_floor`, and the loads on it are judged from there.
