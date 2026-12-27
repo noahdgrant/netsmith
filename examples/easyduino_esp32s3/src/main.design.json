@@ -1850,7 +1850,8 @@
         "refdes": "D2",
         "kind": "CatalogSchottky",
         "provides": [
-          "Schottky"
+          "Schottky",
+          "Diode"
         ],
         "declared_kind": "diode",
         "value": "RB161QS-40T18R",
@@ -2061,7 +2062,8 @@
         "refdes": "D3",
         "kind": "CatalogSchottky",
         "provides": [
-          "Schottky"
+          "Schottky",
+          "Diode"
         ],
         "declared_kind": "diode",
         "value": "RB161QS-40T18R",

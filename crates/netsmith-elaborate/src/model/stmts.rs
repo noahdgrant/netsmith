@@ -192,6 +192,8 @@ pub enum Operand {
         neg: PinId,
     },
     Value(SlotId),
+    /// A part: a switching regulator's catch diode (07 4.2.3).
+    Part(InstId),
     /// An optional operand that is not given.
     Absent,
     /// An optional pin of an open generic (the contract view): a provider may lack it, so

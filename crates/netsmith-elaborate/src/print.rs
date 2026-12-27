@@ -418,6 +418,7 @@ impl Printer<'_> {
                         format!("(rail {} {})", self.pin(*pos), self.pin(*neg))
                     }
                     Operand::Value(slot) => self.slot(*slot),
+                    Operand::Part(i) => format!("(part {})", self.inst(*i)),
                     Operand::Absent => "absent".to_string(),
                     Operand::Pending(keys) => format!("(pending {})", keys_text(keys)),
                 };

@@ -18,7 +18,7 @@ A generic says what a kind of part is, and the parts that provide it are what ne
 | `std::parts::connector::UsbCSinkReceptacle` | The receptacle of a device that takes power from a USB Type-C host: what `UsbCSink` relies on, and no more. |
 | `std::parts::connector::UsbCSourceReceptacle` | The receptacle of a port that gives power to a USB Type-C device: a charger, or a host's downstream port, whose VBUS the board drives (#463). |
 | `std::parts::connector::UsbCDualRoleReceptacle` | The receptacle of a dual-role USB Type-C port, which takes power from the cable or gives it, as the two ends agree (#463). |
-| `std::parts::diode::Diode` | A rectifier or switching diode. |
+| `std::parts::diode::Diode` | A rectifier or switching diode, or a `Schottky`, which provides it. |
 | `std::parts::diode::Schottky` | A Schottky diode: a `Diode` with a low forward voltage and a metal junction. |
 | `std::parts::diode::Zener` | A Zener diode, used in its reverse direction: it conducts from cathode to anode above `.zener_voltage`, the datasheet's minimum to maximum at `.test_current`. |
 | `std::parts::diode::Tvs` | A unidirectional transient-voltage-suppression diode. |

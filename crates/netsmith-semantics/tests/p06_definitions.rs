@@ -44,6 +44,8 @@ const RULES: &[&str] = &[
     "06-provides-not-generic",
     "06-interface-provides-pins",
     "06-provider-redeclares",
+    "06-member-not-filled",
+    "06-fill-not-provider",
     "06-provider-pin-kind",
     "06-provider-limits",
     "06-provider-kinds",
@@ -745,5 +747,200 @@ fn a_port_with_no_partner_when_two_boards_are_joined_whole() {
         )],
         "{}",
         checked.render()
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Part members (06 4.3.1, 4.4.1; the owner's decision of 2026-12-27)
+// ---------------------------------------------------------------------------------------------
+
+/// Three diode families, a Schottky providing `Diode`, each with one catalog part.
+const DIODES: &str = "
+generic Diode {
+    .anode: Pin passive
+    .cathode: Pin passive
+    .max_forward_current: Current
+}
+part D1 provides Diode {
+    pins {
+        .anode   passive \"A\" \"2\"
+        .cathode passive \"K\" \"1\"
+    }
+}
+generic Schottky provides Diode { }
+part S1 provides Schottky {
+    pins {
+        .anode   passive \"A\" \"2\"
+        .cathode passive \"K\" \"1\"
+    }
+}
+generic Zener {
+    .anode: Pin passive
+    .cathode: Pin passive
+}
+part Z1 provides Zener {
+    pins {
+        .anode   passive \"A\" \"2\"
+        .cathode passive \"K\" \"1\"
+    }
+}
+";
+
+/// A buck IC's generic whose part member is `.catch: {ty}`.
+fn buck_ic(ty: &str) -> String {
+    let rule = if ty.ends_with("optional") {
+        "if given(.catch) {\n        .catch.max_forward_current >= 1A\n    }"
+    } else {
+        ".catch.max_forward_current >= 1A"
+    };
+    format!(
+        "{DIODES}generic BuckIc {{\n    .sw: Pin power\n    .gnd: Pin power\n    .catch: {ty}\n    {rule}\n}}\n"
+    )
+}
+
+/// A part of `BuckIc` whose support section says `support`.
+fn provider(name: &str, support: &str) -> String {
+    format!(
+        "part {name} provides BuckIc {{\n    pins {{\n        .sw  power \"SW\"  \"1\"\n        .gnd power \"GND\" \"2\"\n    }}\n    support {{\n{support}    }}\n}}\n"
+    )
+}
+
+const FILL: &str = "        .catch: Schottky\n        .catch.anode ~ .gnd\n        .catch.cathode ~ .sw\n";
+
+#[test]
+fn a_generic_holds_an_optional_part_member_that_a_provider_fills_or_leaves_empty() {
+    let src = format!(
+        "{}{}{}",
+        buck_ic("Diode optional"),
+        provider("Async", FILL),
+        provider("Sync", "")
+    );
+    let checked = fragment(&src);
+    assert!(checked.is_ok(), "{}", checked.render());
+}
+
+#[test]
+fn a_provider_fills_a_part_member_with_the_generics_type_too() {
+    let fill = "        .catch: Diode\n        .catch.anode ~ .gnd\n        .catch.cathode ~ .sw\n";
+    let src = format!("{}{}", buck_ic("Diode optional"), provider("Async", fill));
+    let checked = fragment(&src);
+    assert!(checked.is_ok(), "{}", checked.render());
+}
+
+#[test]
+fn a_required_part_member_every_provider_fills() {
+    let src = format!(
+        "{}{}{}",
+        buck_ic("Diode"),
+        provider("Async", FILL),
+        provider("Sync", "")
+    );
+    assert_eq!(
+        one(&src),
+        (
+            "BuckIc's `.catch` is a part every provider carries; declare it in the support section".into(),
+            "06-member-not-filled"
+        )
+    );
+    let checked = fragment(&src);
+    let line = src.lines().position(|l| l.starts_with("part Sync")).expect("Sync") + 1;
+    assert_eq!(the_line_of(&checked, "06-member-not-filled"), line);
+    // Filled by every provider, it is quiet.
+    let src = format!("{}{}", buck_ic("Diode"), provider("Async", FILL));
+    let checked = fragment(&src);
+    assert!(checked.is_ok(), "{}", checked.render());
+}
+
+#[test]
+fn a_fill_whose_type_does_not_provide_the_members() {
+    let fill = "        .catch: Zener\n        .catch.anode ~ .gnd\n        .catch.cathode ~ .sw\n";
+    let src = format!("{}{}", buck_ic("Diode optional"), provider("Async", fill));
+    assert_eq!(
+        one(&src),
+        (
+            "BuckIc's `.catch` is a Diode, and Zener does not provide it".into(),
+            "06-fill-not-provider"
+        )
+    );
+}
+
+#[test]
+fn a_fill_outside_the_support_section_is_a_part_holding_a_part() {
+    let src = format!(
+        "{}part Async provides BuckIc {{\n    pins {{\n        .sw  power \"SW\"  \"1\"\n        .gnd power \"GND\" \"2\"\n    }}\n    .catch: Schottky\n}}\n",
+        buck_ic("Diode optional")
+    );
+    assert_eq!(one(&src).1, "06-part-holds-part");
+}
+
+#[test]
+fn optional_on_a_part_member_outside_a_generic() {
+    let src = format!("{DIODES}module M {{\n    .d: Diode optional\n}}\n");
+    let checked = fragment(&src);
+    let found: Vec<&str> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.rule == "04-optional-not-value")
+        .map(|d| d.message.as_str())
+        .collect();
+    assert_eq!(
+        found,
+        ["only a value, or a generic's part member, may be optional"],
+        "{}",
+        checked.render()
+    );
+}
+
+#[test]
+fn a_part_member_of_a_generic_that_modules_provide() {
+    let src = format!(
+        "{RAIL}generic Stage {{\n    .out: Rail\n}}\nmodule Lin provides Stage {{ }}\ngeneric G {{\n    .s: Stage optional\n}}\n"
+    );
+    assert_eq!(
+        one(&src),
+        (
+            "`.s` is a Stage, which Lin (a module) provides; a generic holds a member of a generic that parts provide, and each provider holds its own circuit".into(),
+            "06-generic-holds-part"
+        )
+    );
+}
+
+#[test]
+fn a_generic_with_a_part_member_that_a_module_provides() {
+    let src = format!("{}module Stage provides BuckIc {{ }}\n", buck_ic("Diode optional"));
+    assert_eq!(
+        one(&src),
+        (
+            "`.catch` is a part each provider of BuckIc fills in its support section, and Stage provides BuckIc as a module; only parts provide a generic with a part member".into(),
+            "06-generic-holds-part"
+        )
+    );
+}
+
+#[test]
+fn a_part_member_declared_again_as_a_value() {
+    let outside = format!(
+        "{}part Async provides BuckIc {{\n    pins {{\n        .sw  power \"SW\"  \"1\"\n        .gnd power \"GND\" \"2\"\n    }}\n    .catch: Bool\n}}\n",
+        buck_ic("Diode optional")
+    );
+    assert_eq!(
+        one(&outside),
+        (
+            "`.catch` is declared by BuckIc, which this part provides; do not declare it again"
+                .into(),
+            "06-provider-redeclares"
+        )
+    );
+    let inside = format!(
+        "{}{}",
+        buck_ic("Diode optional"),
+        provider("Async", "        .catch: Voltage\n")
+    );
+    assert_eq!(
+        one(&inside),
+        (
+            "BuckIc's `.catch` is a Diode, and Voltage does not provide it".into(),
+            "06-fill-not-provider"
+        )
     );
 }

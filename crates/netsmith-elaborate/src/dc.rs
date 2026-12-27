@@ -7,8 +7,10 @@
 //! - An operand that names a pin is `Pin`; a rail is `Rail` with its two pins in the order
 //!   its interface declares them (checker open question 4); a value is `Value`; an optional
 //!   member the instance does not have (`Zbuck2`'s `.en`) is `Absent`, and one of an open
-//!   generic, which a provider may lack, is `Pending` with the provider's key. An optional
-//!   operand the statement does not write is left out of `operands`.
+//!   generic, which a provider may lack, is `Pending` with the provider's key. A switching
+//!   regulator's `catch:` is `Part`, the diode's instance: `Absent` where a provider fills no
+//!   catch diode, and `Pending` in an open generic. An optional operand the statement does
+//!   not write is left out of `operands`.
 //! - A tail's element has the tail's multiplicity: the solver scales its terms by the
 //!   product of `n - lo` over the tails it is inside (`Mult`).
 //!
@@ -47,6 +49,9 @@ pub(crate) fn build(cx: &mut Cx<'_>, oracle: &dyn Oracle) {
                     None => Operand::Pin(p),
                 },
                 Resolved::Slot(s) => Operand::Value(s),
+                // A switching regulator's catch diode is a part (07 4.2.3).
+                Resolved::Inst(i) if *name == "catch" => Operand::Part(i),
+                Resolved::Pending(keys) if *name == "catch" => Operand::Pending(keys),
                 Resolved::Inst(i) | Resolved::Element(i, _) => match rail(cx, i) {
                     Some(op) => op,
                     None => continue,

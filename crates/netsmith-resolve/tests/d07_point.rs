@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use netsmith_elaborate::model::{Board, DcId, NetId, PinId, SlotId};
+use netsmith_elaborate::model::{Board, DcId, NetId, Operand, PinId, SlotId};
 use netsmith_elaborate::{Choices, Elaborated, elaborate};
 use netsmith_resolve::Work;
 use netsmith_resolve::internals::quantity_graph;
@@ -441,37 +441,56 @@ fn a_switching_regulators_input_is_a_fixed_point_on_its_own_voltage() {
     assert_eq!(at.islands[island.index()].as_ref().unwrap().collapse, None);
 }
 
-/// 07 4.2.10: a diode from a switching regulator's output's negative net to its positive one is
-/// its catch diode, and carries `(1 - Vout / Vin)` of what the output gives, which still gives
-/// the whole load: the share is on top of the network's balance, and the input draws the same.
-#[test]
-fn a_switching_regulators_catch_diode_carries_the_off_share_of_its_output() {
-    let src = FED
-        .replace("import fx::parts::Zres", "import fx::parts::{Zdiode, Zres}")
+/// `FED` with an asynchronous regulator: `Zsw` names the catch diode of its support section in
+/// its DC statement, whose anode joins `anode` and whose cathode `cathode`, beside `more`.
+fn fed_async(anode: &str, cathode: &str, more: &str) -> String {
+    FED.replace("import fx::parts::Zres", "import fx::parts::{Zdiode, Zres}")
         .replace(
-            "    .reg.vout.pos ~> .load ~> .s.neg\n",
-            "    .reg.vout.pos ~> .load ~> .s.neg\n    .catch: Zdiode\n    \
-             .catch.anode ~ .s.neg\n    .catch.cathode ~ .reg.vout.pos\n",
-        );
-    let mut fx = Fx::inline(&src, "Fed");
+            "dc switching_regulator(input: .vin, output: .vout, efficiency: .efficiency)",
+            &format!(
+                "dc switching_regulator(input: .vin, output: .vout, efficiency: .efficiency,\n                           catch: .catch)\n    support {{\n        .catch: Zdiode\n        .catch.anode ~ {anode}\n        .catch.cathode ~ {cathode}\n{more}    }}"
+            ),
+        )
+}
+
+/// Solves an asynchronous `Fed` of `src` as `fed` does, with the catch diode's drop and the
+/// values `more` gives.
+fn fed_solved(src: &str, more: &[(&str, f64)]) -> (Fx, BoardPoint) {
+    let mut fx = Fx::inline(src, "Fed");
+    for (path, v) in more {
+        fx.set(path, *v);
+    }
     fx.set(".s.voltage", 12.0)
         .set(".feed.resistance", 1.0)
         .set(".reg.vout.voltage", 5.0)
         .set(".reg.efficiency", 0.9)
         .set(".load.resistance", 10.0)
-        .set(".catch.forward_voltage", 0.3);
+        .set(".reg.catch.forward_voltage", 0.3);
     let at = fx.solve(&mut Work::default());
-    assert_eq!(fx.netlist.catches.len(), 1, "one catch diode");
+    (fx, at)
+}
+
+/// The catch share of `FED`'s regulator, `(1 - Vout / Vin)` of its 0.5 A.
+fn fed_share() -> f64 {
     let pin = 5.0 * 0.5 / 0.9;
     let vin = (12.0 + (144.0f64 - 4.0 * pin).sqrt()) / 2.0;
-    let share = (1.0 - 5.0 / vin) * 0.5;
-    assert_close(fx.current(&at, ".catch.anode"), share);
-    assert_close(fx.current(&at, ".catch.cathode"), -share);
+    (1.0 - 5.0 / vin) * 0.5
+}
+
+/// 07 4.2.10: the diode a switching regulator's `catch:` names is its catch diode, and carries
+/// `(1 - Vout / Vin)` of what the output gives, which still gives the whole load: the share is
+/// on top of the network's balance, and the input draws the same.
+#[test]
+fn a_switching_regulators_catch_diode_carries_the_off_share_of_its_output() {
+    let (fx, at) = fed_solved(&fed_async(".vin.neg", ".vout.pos", ""), &[]);
+    assert_eq!(fx.netlist.catches.len(), 1, "one catch diode");
+    let share = fed_share();
+    assert_close(fx.current(&at, ".reg.catch.anode"), share);
+    assert_close(fx.current(&at, ".reg.catch.cathode"), -share);
     let n = &fx.netlist;
-    assert_close(at.current(n, fx.dc("catch")).unwrap(), share);
+    assert_close(at.current(n, fx.dc("reg.catch")).unwrap(), share);
     // The output gives the whole load, and the input draws what it did with no diode.
     assert_close(fx.current(&at, ".reg.vout.pos"), -0.5);
-    assert_close(fx.current(&at, ".reg.vin.pos"), pin / vin);
     let (bare, alone) = fed(1.0, 10.0);
     assert_close(
         fx.current(&at, ".reg.vin.pos"),
@@ -479,18 +498,144 @@ fn a_switching_regulators_catch_diode_carries_the_off_share_of_its_output() {
     );
 }
 
-/// A diode across the output the other way round is no catch diode.
+/// A catch diode behind a sense resistor to ground carries the same share: where it sits is
+/// the board's (07 4.2.10).
 #[test]
-fn a_diode_across_the_output_the_other_way_round_is_no_catch_diode() {
-    let src = FED
-        .replace("import fx::parts::Zres", "import fx::parts::{Zdiode, Zres}")
-        .replace(
-            "    .reg.vout.pos ~> .load ~> .s.neg\n",
-            "    .reg.vout.pos ~> .load ~> .s.neg\n    .clamp: Zdiode\n    \
-             .clamp.anode ~ .reg.vout.pos\n    .clamp.cathode ~ .s.neg\n",
-        );
-    let fx = Fx::inline(&src, "Fed");
-    assert!(fx.netlist.catches.is_empty());
+fn a_catch_diode_behind_a_sense_resistor_carries_its_share() {
+    let more = "        .sense: Zres { .resistance &= 0.1ohm }\n        .sense.b ~ .vin.neg\n";
+    let (fx, at) = fed_solved(
+        &fed_async(".sense.a", ".vout.pos", more),
+        &[(".reg.sense.resistance", 0.1)],
+    );
+    assert_eq!(fx.netlist.catches.len(), 1, "one catch diode");
+    let share = fed_share();
+    assert_close(fx.current(&at, ".reg.catch.anode"), share);
+    assert_close(fx.current(&at, ".reg.catch.cathode"), -share);
+    assert_close(fx.current(&at, ".reg.vout.pos"), -0.5);
+}
+
+/// A catch diode on a switch node that is not the regulator's output (an inductor between
+/// them, here a small resistor) carries the same share.
+#[test]
+fn a_catch_diode_on_a_switch_node_that_is_not_the_output() {
+    let more = "        .ind: Zres { .resistance &= 0.01ohm }\n        .ind.b ~ .vout.pos\n";
+    let (fx, at) = fed_solved(
+        &fed_async(".vin.neg", ".ind.a", more),
+        &[(".reg.ind.resistance", 0.01)],
+    );
+    assert_eq!(fx.netlist.catches.len(), 1, "one catch diode");
+    assert_ne!(fx.net(".reg.catch.cathode"), fx.net(".reg.vout.pos"));
+    let share = fed_share();
+    assert_close(fx.current(&at, ".reg.catch.anode"), share);
+    assert_close(fx.current(&at, ".reg.catch.cathode"), -share);
+}
+
+/// A diode that no `catch:` names gets no share, even one across the output where a catch
+/// diode would sit, either way round (07 4.2.10).
+#[test]
+fn a_diode_no_catch_names_is_no_catch_diode() {
+    for (anode, cathode) in [(".s.neg", ".reg.vout.pos"), (".reg.vout.pos", ".s.neg")] {
+        let src = FED
+            .replace("import fx::parts::Zres", "import fx::parts::{Zdiode, Zres}")
+            .replace(
+                "    .reg.vout.pos ~> .load ~> .s.neg\n",
+                &format!(
+                    "    .reg.vout.pos ~> .load ~> .s.neg\n    .d: Zdiode\n    .d.anode ~ {anode}\n    .d.cathode ~ {cathode}\n"
+                ),
+            );
+        let fx = Fx::inline(&src, "Fed");
+        assert!(fx.netlist.catches.is_empty(), "{anode} to {cathode}");
+    }
+}
+
+/// A generic regulator's optional catch diode (06 4.3.1): a provider that fills it has the
+/// share on it, and a synchronous one that leaves it empty has no catch diode.
+#[test]
+fn a_synchronous_provider_has_no_catch_diode() {
+    let src = r#"
+import proof::sources::Rail
+import fx::parts::Zres
+
+generic Zd {
+    .forward_voltage: Voltage
+    .anode: Pin passive
+    .cathode: Pin passive
+    dc diode(anode: .anode, cathode: .cathode, forward_voltage: .forward_voltage)
+}
+part Zd1 provides Zd {
+    .forward_voltage &= 0.2V..0.45V
+    pins {
+        .anode    passive  "A"  "1"
+        .cathode  passive  "K"  "2"
+    }
+}
+
+generic Zbuck {
+    .vin: Rail
+    .vout: Rail
+    .vin.neg ~ .vout.neg
+    .efficiency: Number
+    .catch: Zd optional
+    dc switching_regulator(input: .vin, output: .vout, efficiency: .efficiency, catch: .catch)
+}
+
+part Zasync provides Zbuck {
+    .vout.voltage &= 5V
+    .efficiency &= 0.9
+    pins {
+        .vin.pos   power  "IN"   "1"
+        .vin.neg   power  "GND"  "2"
+        .vout.pos  power  "OUT"  "3"
+    }
+    support {
+        .catch: Zd
+        .catch.anode ~ .vin.neg
+        .catch.cathode ~ .vout.pos
+    }
+}
+
+part Zsync provides Zbuck {
+    .vout.voltage &= 5V
+    .efficiency &= 0.9
+    pins {
+        .vin.pos   power  "IN"   "1"
+        .vin.neg   power  "GND"  "2"
+        .vout.pos  power  "OUT"  "3"
+    }
+}
+
+board Fed {
+    .s: Rail { .voltage &= 12V }
+    .feed: Zres { .resistance &= 1ohm }
+    .reg: REG
+    .load: Zres { .resistance &= 10ohm }
+    .s.pos ~> .feed ~> .reg.vin.pos
+    .reg.vin.neg ~ .s.neg
+    .reg.vout.pos ~> .load ~> .s.neg
+}
+"#;
+    let solve = |reg: &str| {
+        let mut fx = Fx::inline(&src.replace("REG", reg), "Fed");
+        fx.set(".s.voltage", 12.0)
+            .set(".feed.resistance", 1.0)
+            .set(".reg.vout.voltage", 5.0)
+            .set(".reg.efficiency", 0.9)
+            .set(".load.resistance", 10.0);
+        if reg == "Zasync" {
+            fx.set(".reg.catch.forward_voltage", 0.3);
+        }
+        let at = fx.solve(&mut Work::default());
+        (fx, at)
+    };
+    let (sync, at) = solve("Zsync");
+    assert!(sync.netlist.catches.is_empty());
+    let reg = sync.b().inst_at("reg").expect("reg");
+    let dc = sync.b().dc.iter().find(|d| d.inst == reg).expect("its DC element");
+    assert_eq!(dc.operands.get("catch"), Some(&Operand::Absent));
+    assert_close(sync.current(&at, ".reg.vout.pos"), -0.5);
+    let (asy, at) = solve("Zasync");
+    assert_eq!(asy.netlist.catches.len(), 1, "one catch diode");
+    assert_close(asy.current(&at, ".reg.catch.anode"), fed_share());
 }
 
 #[test]

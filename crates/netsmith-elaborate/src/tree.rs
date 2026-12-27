@@ -57,6 +57,21 @@ use crate::model::{
 };
 use crate::places::{self, Env, Resolved};
 
+/// Whether the member `m` of `def` is a generic's `optional` part member (06 4.3.1) that no
+/// part fills here: the generic's own (in a contract), or a copy a provider has from it.
+pub(crate) fn unfilled_part_member(program: &Program, def: DefId, m: MemberId) -> bool {
+    let member = program.member(def, m);
+    if !member.optional {
+        return false;
+    }
+    match member.origin {
+        Origin::Inherited { from, member: gm } => {
+            netsmith_semantics::query::is_part_member(program, from, program.member(from, gm))
+        }
+        _ => netsmith_semantics::query::is_part_member(program, def, member),
+    }
+}
+
 /// A group's count that is not a whole number of at least 1 (02 4.6): the checker's rule, for
 /// a count that is a member, which only elaboration knows.
 pub const GROUP_COUNT: &str = "02-group-count";
@@ -598,6 +613,12 @@ impl Builder<'_, '_> {
             return Slotted::NotGiven;
         }
         if member.optional && ty.is_pin() && self.unlisted_in_part(owner, m) {
+            return Slotted::NotGiven;
+        }
+        // A generic's optional part member (06 4.3.1) that a part leaves empty is not given;
+        // one it fills is its own support part, which is not optional. In an open generic (a
+        // contract) it waits for the provider (`places`).
+        if unfilled_part_member(program, def, m) {
             return Slotted::NotGiven;
         }
         let decl = Decl {

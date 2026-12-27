@@ -9,7 +9,8 @@
 //!   TwoLayer`, a generic, to provide `Process`), and names a generic only. An interface
 //!   provides only a generic of values, with no pins (4.2.3).
 //! - **Conformance** (4.4.1, 4.4.4): a provider does not declare a member of its generic
-//!   again; a pin row that gives a generic's pin is of the kind the generic states, and its
+//!   again, but for a part member (4.3.1), which a part fills in its support section with the
+//!   member's type or one that provides it, and must fill when it is not `optional`; a pin row that gives a generic's pin is of the kind the generic states, and its
 //!   absolute limits are at least as strict, against the same pin (07 4.1.6). A row that
 //!   states none inherits the generic's (the owner, 2026-12-22).
 //! - **One kind of provider** per generic (4.3.3), and a member of a generic type has at
@@ -44,6 +45,11 @@ pub const NOT_A_GENERIC: &str = "06-provides-not-generic";
 pub const INTERFACE_PROVIDES_PINS: &str = "06-interface-provides-pins";
 /// A provider that declares the generic's member again.
 pub const REDECLARED: &str = "06-provider-redeclares";
+/// A part provider that leaves a generic's required part member empty (06 4.4.1).
+pub const NOT_FILLED: &str = "06-member-not-filled";
+/// A part provider that fills a generic's part member with a type that does not provide the
+/// member's (06 4.4.1).
+pub const FILL_NOT_PROVIDER: &str = "06-fill-not-provider";
 /// A provider's pin of another kind than the generic's.
 pub const PIN_KIND: &str = "06-provider-pin-kind";
 /// A provider's absolute limit less strict than the generic's (awaiting the owner's wording).
@@ -220,7 +226,8 @@ fn declarer(program: &Program, g: DefId, m: MemberId) -> DefId {
     }
 }
 
-/// A member of a generic that the provider declares again.
+/// A member of a generic that the provider declares again; a part member (06 4.3.1) a part
+/// fills, or leaves empty.
 fn redeclared(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) {
     let d = program.def(def);
     let mut seen = BTreeSet::new();
@@ -229,11 +236,18 @@ fn redeclared(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) {
             continue;
         }
         let member = d.member(own);
+        let theirs = program.member(g, gm);
+        if d.kind == DefKind::Part && kinds::is_part_member(program, g, theirs) {
+            if seen.insert(own) {
+                fill(program, def, g, gm, member, out);
+            }
+            continue;
+        }
         let at = match member.origin {
             Origin::Declared(at) | Origin::Offer(at) => at,
             _ => continue,
         };
-        if program.member(g, gm).origin == Origin::BuiltIn || !seen.insert(own) {
+        if theirs.origin == Origin::BuiltIn || !seen.insert(own) {
             continue;
         }
         let by = declarer(program, g, gm);
@@ -248,6 +262,74 @@ fn redeclared(program: &Program, def: DefId, out: &mut Vec<Diagnostic>) {
             ),
         ));
     }
+}
+
+/// A part's member `member` for the part member `gm` of its generic `g` (06 4.4.1): declared
+/// in its support section, of the member's type or one that provides it; or not declared, which
+/// only an `optional` one may be. One declared outside the section is `kinds.rs`'s
+/// (`06-part-holds-part`).
+fn fill(
+    program: &Program,
+    def: DefId,
+    g: DefId,
+    gm: MemberId,
+    member: &Member,
+    out: &mut Vec<Diagnostic>,
+) {
+    let theirs = program.member(g, gm);
+    let by = program.def(declarer(program, g, gm)).name.as_str();
+    let at = match member.origin {
+        Origin::Declared(at) | Origin::Offer(at) => at,
+        _ => {
+            if !theirs.optional {
+                out.push(Diagnostic::error(
+                    NOT_FILLED,
+                    program.def(def).at,
+                    format!(
+                        "{by}'s `.{}` is a part every provider carries; declare it in the support section",
+                        theirs.name
+                    ),
+                ));
+            }
+            return;
+        }
+    };
+    let have = kinds::head(&member.ty);
+    let circuit = have.is_some_and(|h| kinds::is_circuit(program, h));
+    if !member.support {
+        // A part or a module outside the section is `06-part-holds-part`; anything else
+        // declares the generic's member again.
+        if !circuit {
+            out.push(Diagnostic::error(
+                REDECLARED,
+                at,
+                format!(
+                    "`.{}` is declared by {by}, which this part provides; do not declare it again",
+                    member.name
+                ),
+            ));
+        }
+        return;
+    }
+    let Some(want) = kinds::head(&theirs.ty) else {
+        return;
+    };
+    if member.ty == Ty::Error || have.is_some_and(|h| h == want || provides(program, h, want)) {
+        return;
+    }
+    let named = match have {
+        Some(h) => program.def(h).name.clone(),
+        None => display::ty_in(program, def, &member.ty),
+    };
+    out.push(Diagnostic::error(
+        FILL_NOT_PROVIDER,
+        at,
+        format!(
+            "{by}'s `.{}` is {}, and {named} does not provide it",
+            theirs.name,
+            display::with_article(&program.def(want).name),
+        ),
+    ));
 }
 
 /// A limit a row inherits from its generic: the row (table, row), whether it is the

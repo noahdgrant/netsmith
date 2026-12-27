@@ -276,6 +276,15 @@ The physical file keeps its form in this release; its new form (`docs/spec/physi
   | `netsmith board fab --constraints warn` | `constraints = "warn"` in `[project]` of netsmith.toml, or `netsmith board fab --for-review` to look at the board without an order |
   | `netsmith project order NAME --constraints warn` | `constraints = "warn"` in `[project]` of netsmith.toml |
 
+- **`BuckIc` has a member `.catch`, the catch diode its providers fill, and a buck's catch diode is the one its DC statement names (the owner's decision of 2026-12-27, spec pages 04, 06 and 07).** `BuckIc` declares `.catch: Diode optional`, and its `dc switching_regulator` names it (`catch: .catch`). A project's own `part X provides BuckIc` whose `support` section declares a `.catch` fills that member, so it must be a part that provides `Diode` (std's `Schottky` does). One of another type is an error: `` BuckIc's `.catch` is a Diode, and Zener does not provide it `` (`06-fill-not-provider`), and a `.catch` value outside the section is `` `.catch` is declared by BuckIc, which this part provides; do not declare it again ``. Give the catch diode a type that provides `Diode`, or the member another name. An asynchronous provider whose catch diode has another name (`.d1: Schottky`) still builds, but the DC analysis no longer finds it by its nets (page 07 4.2.10 used to take the one diode from the output's negative net to its positive one), so it carries no off-time share: name it `.catch`. A synchronous provider writes nothing.
+
+  | Old | New |
+  |---|---|
+  | `support { .d1: Schottky; .d1.anode ~ .vin.neg; .d1.cathode ~ .sw.pos }` in a provider of `BuckIc` | `support { .catch: Schottky; .catch.anode ~ .vin.neg; .catch.cathode ~ .sw.pos }` |
+  | `support { .catch: MyDiode }`, `MyDiode` a part that provides nothing | `part MyDiode provides Schottky { ... }` (or `provides Diode`) |
+
+  `Schottky` now provides `Diode`, so a `.d: Diode` is picked from the `diode` catalog first and from the `schottky` catalog when no row there holds; a board with a `Diode` member has a provider for it in its pick lock, and `netsmith project lock --check` names it until `netsmith project lock --update` writes it.
+
 - **The `kelvin` guideline statement is cut (question 13 of `docs/spec/physical/questions.md`).** A part's `layout` block took `kelvin NAME SELECTOR to .pin` (issue #1148), a sense pin the router routed alone from the pad it senses, with the pours of its net carved round its copper (issue #1174). No part, example or catalog stated it, so it was cut with the router's code for it. The statement is now an error of the parser: `` expected `source "..."`, a guideline statement (`near`, `away`, `loop`, `keepout`, `edge`, `vias`, `route`) or `}` in a `layout` block, found `kelvin` ``. Delete the line. The sense pin is then routed as any other line of its net; where the datasheet's Kelvin connection matters, draw the sense track in the routes file (`netsmith routes`), lock its net, and keep a pour of the net off it with a keepout. The board file no longer holds the rule areas named `kelvin U1.1`.
 
   | Old | New |

@@ -14,6 +14,9 @@
 //!   A switching regulator's power balance reads its rails' voltages, which the language does
 //!   not name (open question 4), so it is not looked for.
 //! - A `reverse_max_current` with no `reverse_drop` (14 2).
+//! - A switching regulator's `catch:` (4.2.3, 4.2.10) names a part, not a pin, a rail or a
+//!   value: one member (no group) whose definition has a `dc diode` statement, its own or a
+//!   generic's it provides, and no other of the definition's DC statements names it.
 //!
 //! Awaiting the owner's review (no table row gives these messages): a DC statement outside a
 //! part or a generic, an element that does not exist, an operand the element does not have, an
@@ -65,6 +68,12 @@ pub const MISSING: &str = "07-dc-missing";
 pub const NOT_A_PATH: &str = "07-dc-not-a-path";
 /// A provider's DC statement where its generic states one (07 4.2.1).
 pub const GENERIC_STATES: &str = "07-dc-generic-states";
+/// `catch: .boost`, a capacitor (07 4.2.3).
+pub const CATCH_NOT_DIODE: &str = "07-dc-catch-not-diode";
+/// `catch: .catch`, a group of parts (07 4.2.3).
+pub const CATCH_TAIL: &str = "07-dc-catch-tail";
+/// One diode named by two switching regulators' `catch:` (07 4.2.3).
+pub const CATCH_TWICE: &str = "07-dc-catch-twice";
 
 /// What an operand must be.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -75,6 +84,8 @@ enum Expect {
     PinOrRail,
     Value(QTy),
     Bool,
+    /// A part with a `dc diode` statement: a switching regulator's catch diode.
+    Diode,
 }
 
 fn q(name: &str) -> QTy {
@@ -89,6 +100,7 @@ fn expected(element: DcElement, name: &str) -> Expect {
         (E::LoadSwitch, "input" | "output") => Expect::PinOrRail,
         (E::Source, "rail") => Expect::Rail,
         (E::Source, "on") => Expect::Bool,
+        (E::SwitchingRegulator, "catch") => Expect::Diode,
         (
             _,
             "from" | "to" | "anode" | "cathode" | "a" | "b" | "gate" | "drain" | "source"
@@ -112,6 +124,7 @@ fn expect_words(e: Expect) -> String {
         Expect::PinOrRail => "a pin or a rail".to_string(),
         Expect::Value(q) => display::ty_words(q),
         Expect::Bool => "a Bool".to_string(),
+        Expect::Diode => "a part with a `dc diode` statement".to_string(),
     }
 }
 
@@ -122,6 +135,19 @@ pub fn is_rail(program: &crate::ir::Program, ty: &Ty) -> bool {
     };
     let d = program.def(*def);
     d.kind == DefKind::Interface && d.members.iter().filter(|m| m.ty == Ty::Pin).count() == 2
+}
+
+/// Whether `ty` is one part with a `dc diode` statement: its definition's own, or that of a
+/// generic it provides (a generic member, such as a `Schottky`).
+fn is_diode(program: &crate::ir::Program, ty: &Ty) -> bool {
+    let Ty::Inst { def, .. } = ty else {
+        return false;
+    };
+    program
+        .def(*def)
+        .dc_terminals
+        .as_ref()
+        .is_some_and(|t| t.element == DcElement::Diode)
 }
 
 /// Whether a member of type `ty` fits `e`; `None` when `ty` did not resolve.
@@ -137,6 +163,7 @@ fn fits(program: &crate::ir::Program, e: Expect, ty: &Ty) -> Option<bool> {
         (Expect::PinOrRail, t) => *t == Ty::Pin || is_rail(program, t),
         (Expect::Value(want), Ty::Quantity(have)) => same_q(*have, want),
         (Expect::Bool, Ty::Bool) => true,
+        (Expect::Diode, t) => is_diode(program, t),
         _ => false,
     })
 }
@@ -258,6 +285,7 @@ pub(crate) fn lower_dc(lw: &mut Lower<'_>, stmt: &ast::Dc, _out: &mut Vec<Stmt>)
     }
 
     once(lw, def, element, &given, &written, at);
+    catch_once(lw, def, &given, &written, at);
     equations(lw, def, element, &written);
 
     lw.cx.program.defs[def.index()].dc.push(DcStmt {
@@ -305,6 +333,9 @@ fn operand(
         report(lw, NOT_A_MEMBER, value_at, message);
         return None;
     };
+    if want == Expect::Diode {
+        return catch(lw, place, &text, value_at);
+    }
     match fits(&lw.cx.program, want, &place.ty)? {
         true => Some(place),
         false => {
@@ -318,6 +349,74 @@ fn operand(
             None
         }
     }
+}
+
+/// A switching regulator's `catch:` (07 4.2.3): one part with a `dc diode` statement.
+fn catch(lw: &mut Lower<'_>, place: Place, text: &str, at: At) -> Option<Place> {
+    let program = &lw.cx.program;
+    let mut ty = &place.ty;
+    while let Ty::Optional(inner) = ty {
+        ty = inner;
+    }
+    let message = match ty {
+        Ty::Error => return None,
+        Ty::Group { count, .. } => {
+            let count = match count {
+                crate::ir::Count::Fixed(n) => format!("a group of {n} parts"),
+                crate::ir::Count::Range { lo, hi: Some(hi) } => {
+                    format!("a tail of {lo}..{hi} parts")
+                }
+                crate::ir::Count::Range { lo, hi: None } => format!("a tail of {lo}.. parts"),
+                _ => "a group of parts".to_string(),
+            };
+            let message =
+                format!("`catch:` names `{text}`, {count}; a regulator has one catch diode");
+            report(lw, CATCH_TAIL, at, message);
+            return None;
+        }
+        t if is_diode(program, t) => return Some(place),
+        t => {
+            let what = match t {
+                Ty::Inst { def, .. } => display::with_article(&program.def(*def).name),
+                t => words(lw, t),
+            };
+            format!(
+                "`catch:` names `{text}`, {what}; a catch diode is a part with a `dc diode` statement"
+            )
+        }
+    };
+    report(lw, CATCH_NOT_DIODE, at, message);
+    None
+}
+
+/// The other DC statement of the definition whose `catch:` names the diode this one's does
+/// (07 4.2.3): one diode is the catch path of one regulator.
+fn catch_once(
+    lw: &mut Lower<'_>,
+    def: DefId,
+    given: &BTreeMap<&'static str, Place>,
+    written: &BTreeMap<&'static str, (String, At)>,
+    at: At,
+) {
+    let Some(mine) = given.get("catch").and_then(|p| key(&p.steps)) else {
+        return;
+    };
+    let program = &lw.cx.program;
+    let Some(earlier) = program.def(def).dc.iter().find(|d| {
+        d.operands
+            .get("catch")
+            .and_then(|p| key(&p.steps))
+            .is_some_and(|k| k == mine)
+    }) else {
+        return;
+    };
+    let first = line_of(&lw.cx.sources, earlier.at);
+    let second = line_of(&lw.cx.sources, at);
+    let (text, op_at) = written.get("catch").cloned().unwrap_or((String::new(), at));
+    let message = format!(
+        "`{text}` is the catch diode of two switching regulators (lines {first} and {second}); give each its own"
+    );
+    report(lw, CATCH_TWICE, op_at, message);
 }
 
 /// One DC statement, or one for each rail the part gives; none where a generic it provides

@@ -414,17 +414,18 @@ fn a_catch_diodes_share_is_its_hull_over_the_input() {
     let src = FED
         .replace("import fx::parts::Zres", "import fx::parts::{Zdiode, Zres}")
         .replace(
-            "    .reg.vout.pos ~> .load ~> .s.neg\n",
-            "    .reg.vout.pos ~> .load ~> .s.neg\n    .catch: Zdiode\n    \
-             .catch.anode ~ .s.neg\n    .catch.cathode ~ .reg.vout.pos\n",
+            "dc switching_regulator(input: .vin, output: .vout, efficiency: .efficiency)",
+            "dc switching_regulator(input: .vin, output: .vout, efficiency: .efficiency,\n                           \
+             catch: .catch)\n    support {\n        .catch: Zdiode\n        \
+             .catch.anode ~ .vin.neg\n        .catch.cathode ~ .vout.pos\n    }",
         );
     let fx = Fx::inline(&src, "Fed");
     let mut ranges = fx.ranges();
     let share = |vs: f64, eff: f64| (1.0 - 5.0 / (vs - drawn(vs, 1.0, 2.5, eff))) * 0.5;
     let (lo, hi) = (share(11.0, 0.85), share(13.0, 0.95));
     for (q, sign) in [
-        (DcQ::PinCurrent(fx.pin(".catch.anode")), 1.0),
-        (DcQ::PinCurrent(fx.pin(".catch.cathode")), -1.0),
+        (DcQ::PinCurrent(fx.pin(".reg.catch.anode")), 1.0),
+        (DcQ::PinCurrent(fx.pin(".reg.catch.cathode")), -1.0),
     ] {
         let b = ranges.bounds(q, &fx.sub);
         let inner = b.inner.expect("an inner bound");

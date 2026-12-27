@@ -147,3 +147,102 @@ fn an_open_type_argument_has_its_bounds_element() {
         .collect();
     assert_eq!(el, [DcElement::SwitchingRegulator]);
 }
+
+/// A diode generic with two providers (so a member of it is a choice), and a buck generic whose
+/// catch diode is an optional part member (06 4.3.1): `Zasync` fills it, `Zsync` does not.
+const CATCH: &str = "\
+import proof::sources::Rail
+
+generic Zd {
+    .forward_voltage: Voltage
+    .anode: Pin passive
+    .cathode: Pin passive
+    dc diode(anode: .anode, cathode: .cathode, forward_voltage: .forward_voltage)
+}
+part Zd1 provides Zd {
+    pins {
+        .anode    passive  \"A\"  \"1\"
+        .cathode  passive  \"K\"  \"2\"
+    }
+}
+part Zd2 provides Zd {
+    pins {
+        .anode    passive  \"A\"  \"2\"
+        .cathode  passive  \"K\"  \"1\"
+    }
+}
+generic Zbk {
+    .vin: Rail
+    .vout: Rail
+    .vin.neg ~ .vout.neg
+    .efficiency: Number
+    .catch: Zd optional
+    dc switching_regulator(input: .vin, output: .vout, efficiency: .efficiency, catch: .catch)
+}
+part Zasync provides Zbk {
+    pins {
+        .vin.pos   power  \"IN\"   \"1\"
+        .vin.neg   power  \"GND\"  \"2\"
+        .vout.pos  power  \"OUT\"  \"3\"
+    }
+    support {
+        .catch: Zd
+        .catch.anode ~ .vin.neg
+        .catch.cathode ~ .vout.pos
+    }
+}
+part Zsync provides Zbk {
+    pins {
+        .vin.pos   power  \"IN\"   \"1\"
+        .vin.neg   power  \"GND\"  \"2\"
+        .vout.pos  power  \"OUT\"  \"3\"
+    }
+}
+board B {
+    .input: Rail
+    .reg: REG
+    .input ~ .reg.vin
+}
+";
+
+/// The regulator's `catch:` operand and the keys the run left open, for `.reg: reg`.
+fn catch_of(reg: &str) -> (Operand, Vec<String>, Elaborated) {
+    let checked = with(&CATCH.replace("REG", reg));
+    assert!(checked.diagnostics.is_empty(), "{}", checked.render());
+    let done = statements(&checked, "src::t", "B");
+    let ic = done
+        .board
+        .dc
+        .iter()
+        .find(|d| d.element == DcElement::SwitchingRegulator)
+        .expect("the regulator's element");
+    let open = done.open.iter().map(|p| p.key.inst.dotted()).collect();
+    (ic.operands["catch"].clone(), open, done)
+}
+
+#[test]
+fn a_provider_that_fills_no_catch_diode_has_none_to_pick() {
+    let (op, open, done) = catch_of("Zsync");
+    assert_eq!(op, Operand::Absent);
+    assert!(done.board.inst_at("reg.catch").is_none());
+    assert!(open.is_empty(), "{open:?}");
+}
+
+#[test]
+fn a_provider_that_fills_its_catch_diode_names_its_support_part() {
+    let (op, open, done) = catch_of("Zasync");
+    let part = done.board.inst_at("reg.catch").expect("the support part");
+    // A member of `Zd`, which two parts provide: its pick is a choice.
+    assert_eq!(open, [".reg.catch"]);
+    assert_eq!(op, Operand::Part(part));
+}
+
+#[test]
+fn an_open_generics_catch_diode_waits_for_its_provider() {
+    let (op, open, done) = catch_of("Zbk");
+    let ic = done.board.inst_at("reg").unwrap();
+    assert_eq!(done.board.inst(ic).kind, InstKind::Contract);
+    assert_eq!(op, Operand::Pending(vec![ChoiceKey::provider("reg")]));
+    assert!(done.board.inst_at("reg.catch").is_none());
+    assert_eq!(open, [".reg"]);
+}
