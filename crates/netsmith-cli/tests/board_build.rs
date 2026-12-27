@@ -1,25 +1,12 @@
 //! `board build` (switch plan, item A): the binary builds a project of the new language with
 //! the std it embeds, records each part's footprint in the new lock and
-//! says when one changed (ADR 0145), and says when a file is in the old language.
+//! says when one changed (ADR 0145).
 
 use std::{fs, path::Path, process::Command};
 
 use netsmith_testkit::TempDir;
 
 const LED: &str = include_str!("../../../examples/led.nsm");
-/// A board and its panel as netsmith 0.12 wrote them: the `panel` is of the old language only.
-const OLD_PANEL: &str = "\
-import std::parts::passive::Resistor
-
-board Tile {
-    .r1: Resistor {}
-}
-
-panel Tiles {
-    .cell: Tile
-}
-";
-
 /// The board's resistor is drawn with the project's own footprint.
 const KICAD_TOML: &str = "\
 [[library]]
@@ -117,21 +104,4 @@ fn a_project_builds_with_the_embedded_std_and_its_lock_keeps_the_footprints() {
     let locked = netsmith(&root, &["board", "build", "--locked", "src/main.nsm"]);
     assert!(!locked.status.success(), "{}", text(&locked));
     assert!(text(&locked).contains("footprint changed"), "{}", text(&locked));
-}
-
-#[test]
-fn a_file_in_the_old_language_says_so() {
-    let dir = TempDir::new("build-old");
-    let folder = dir.join("boards");
-    fs::create_dir_all(&folder).unwrap();
-    fs::write(folder.join("led.nsm"), OLD_PANEL).unwrap();
-    let run = netsmith(&folder, &["board", "build", "led.nsm"]);
-    assert!(!run.status.success(), "{}", text(&run));
-    assert!(
-        text(&run).contains(
-            "this file is in the language of netsmith 0.12 and before; see docs/MIGRATING.md"
-        ),
-        "{}",
-        text(&run)
-    );
 }

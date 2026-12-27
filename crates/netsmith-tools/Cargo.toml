@@ -19,7 +19,6 @@ netsmith-fab = { path = "../netsmith-fab" }
 netsmith-fabricate = { path = "../netsmith-fabricate" }
 netsmith-geom = { path = "../netsmith-geom" }
 netsmith-kicad = { path = "../netsmith-kicad" }
-netsmith-lang = { path = "../netsmith-lang" }
 netsmith-netlist = { path = "../netsmith-netlist" }
 netsmith-pcb = { path = "../netsmith-pcb" }
 netsmith-pipeline = { path = "../netsmith-pipeline" }
@@ -34,6 +33,8 @@ toml = "1.1.8"
 [dev-dependencies]
 automod = "1.0.17"
 netsmith-kicad = { path = "../netsmith-kicad", features = ["test-support"] }
+# The physical file's parser and formatter, which the DXF writer's and the guide's tests read with.
+netsmith-lang = { path = "../netsmith-lang" }
 netsmith-lint = { path = "../netsmith-lint" }
 # `Libraries::sample()`, over the sample libraries of netsmith-testkit.
 netsmith-pipeline = { path = "../netsmith-pipeline", features = ["test-support"] }

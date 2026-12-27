@@ -15,7 +15,7 @@ Every change below that makes source an error was a pull request whose title has
 
 ### The language is the spec's (ADR 0156)
 
-This release replaces the language. The language netsmith reads is the one in `docs/spec/`, page by page, and the language of 0.12.0 and before is gone: no flag or setting reads it. A source of 0.12.0 stops at its first error, and the message of that error ends with `this file is in the language of netsmith 0.12 and before; see docs/MIGRATING.md`. The standard library is rewritten in the new language (`std/`), and so are the examples and the guide. Most of a design reads the same: definitions, members, `&=`, `==`, `~`, `~>`, `?=`, net names and most of std's names keep their spelling. What changed is what the old language said in more than one way, and the rules Rust used to hold by name, which are now std's.
+This release replaces the language. The language netsmith reads is the one in `docs/spec/`, page by page, and the language of 0.12.0 and before is gone: no flag or setting reads it. A source of 0.12.0 stops at its first error. The standard library is rewritten in the new language (`std/`), and so are the examples and the guide. Most of a design reads the same: definitions, members, `&=`, `==`, `~`, `~>`, `?=`, net names and most of std's names keep their spelling. What changed is what the old language said in more than one way, and the rules Rust used to hold by name, which are now std's.
 
 How to move a project:
 

@@ -1,29 +1,26 @@
-//! The formatter (issue #1103): one layout for `.nsm` source, what `netsmith project fmt` writes.
+//! The formatter of a physical file (issue #1103): one layout, what `netsmith project fmt`
+//! writes for a `<stem>.physical.nsm`.
 //!
 //! It lays out the tokens, the plain comments and the doc comments of a file that parses, and
 //! changes nothing else: the formatted text parses to the same syntax tree (the imports aside,
 //! which it sorts) and holds the same comments, which [`format`] checks before it answers. The
-//! rules are the guide's (`docs/language/25-comments.md`, _The layout of a file_):
+//! rules are those of the language's formatter (`netsmith_syntax::format`):
 //!
 //! - 4 spaces of indent for each block, and 100 columns. A line that continues a statement (after
-//!   a connection or relation operator, inside parentheses, a polygon's next corners) is indented
-//!   one more than the statement's first line.
+//!   a relation operator, inside parentheses, a polygon's next corners) is indented one more than
+//!   the statement's first line.
 //! - The line breaks are the formatter's, as rustfmt makes them: a statement or a block written
 //!   over several lines is joined onto one line when it fits (the statements of a block parted by
-//!   `;`), and broken only when it does not. The body of a definition or of a section (`pins`,
-//!   `lines`, `support`, ...) is always one statement to a line, and a statement or block with a
-//!   comment, a doc comment or an attribute inside it stays broken (see [`join`]).
+//!   `;`), and broken only when it does not. The body of a unit, an enclosure or a `case` section
+//!   is always one statement to a line, and a statement or block with a comment or a doc comment
+//!   inside it stays broken (see [`join`]).
 //! - A line longer than 100 columns is broken: a block on the line goes over several, one
-//!   statement to a line (this is how a long `n x kind` statement breaks: in its block, never
-//!   between the count and the kind); then a connection breaks after each `~`, `~>` or `?~`, a
-//!   relation after its operator and its value after `+/-`, `+`, `-`, `*` or `/`; a polygon
-//!   before a corner. A comment does not count, and is never broken.
+//!   statement to a line; then a relation breaks after its operator and its value after `+/-`,
+//!   `+`, `-`, `*` or `/`; a polygon before a corner. A comment does not count, and is never
+//!   broken.
 //! - One space between tokens, none inside brackets, before `,`, `;`, `:` and `.` or around `::`
-//!   and `..` (a range of rows, `.a .. .b`, keeps its spaces), and one space after `,` and `:`
-//!   (a function's kind touches its name, `UART1_TX:output`). `±` is written `+/-`.
-//! - The rows of a `pins` table are aligned in columns (the pin, its kind, its name, its pads),
-//!   and so are the rows of a `lines` block (the line and its direction), over the rows that are
-//!   not parted by a blank line.
+//!   and `..` (a range of parts, `.a .. .b`, keeps its spaces), and one space after `,` and `:`.
+//!   `±` is written `+/-`.
 //! - Two spaces before a comment at the end of a line.
 //! - At most one blank line in a row, none at the start or end of a block, and one after the
 //!   file's `//!` lines, after the imports and between two definitions.
@@ -149,10 +146,7 @@ impl T {
     }
 
     fn opens(&self) -> bool {
-        matches!(
-            self.tok,
-            Some(Tok::LBrace | Tok::LParen | Tok::LBracket | Tok::HashBracket)
-        )
+        matches!(self.tok, Some(Tok::LBrace | Tok::LParen | Tok::LBracket))
     }
 
     fn closes(&self) -> bool {
@@ -172,10 +166,7 @@ impl T {
 fn continues(tok: &Tok) -> bool {
     matches!(
         tok,
-        Tok::Tilde
-            | Tok::TildeArrow
-            | Tok::QuestionTilde
-            | Tok::AmpEq
+        Tok::AmpEq
             | Tok::QuestionEq
             | Tok::EqEq
             | Tok::GtEq
@@ -188,10 +179,6 @@ fn continues(tok: &Tok) -> bool {
     )
 }
 
-fn is_connection(tok: &Tok) -> bool {
-    matches!(tok, Tok::Tilde | Tok::TildeArrow | Tok::QuestionTilde)
-}
-
 fn is_relation(tok: &Tok) -> bool {
     matches!(
         tok,
@@ -201,8 +188,7 @@ fn is_relation(tok: &Tok) -> bool {
 
 /// An operator with a space on each side (`+` and `-` when they are not a sign).
 fn is_binary(tok: &Tok) -> bool {
-    is_connection(tok)
-        || is_relation(tok)
+    is_relation(tok)
         || matches!(
             tok,
             Tok::Eq | Tok::PlusMinus | Tok::Star | Tok::Slash | Tok::Plus | Tok::Minus
@@ -220,9 +206,6 @@ struct Line {
     /// It goes on with the statement of the line before.
     cont: bool,
     indent: usize,
-    /// What the innermost block it is in begins with (`pins`, `lines`), when it
-    /// is in a block of the source.
-    block: Option<String>,
     /// The number of brackets open at its start.
     depth: usize,
     /// The number of brackets open at its end.
@@ -237,7 +220,6 @@ impl Line {
             blank: false,
             cont: false,
             indent: 0,
-            block: None,
             depth: 0,
             depth_after: 0,
         }
@@ -257,7 +239,7 @@ fn layout(src: &str) -> Result<String, ParseError> {
     for line in lines {
         out.extend(break_long(line));
     }
-    let rendered = align(&out);
+    let rendered = out.iter().map(|l| render(&l.toks).0).collect();
     Ok(write(&out, rendered))
 }
 
@@ -409,54 +391,16 @@ fn split_blocks(lines: Vec<Line>) -> Vec<Line> {
     out
 }
 
-/// The words that begin a definition (`board`, `part`, ... and a physical file's `physical`) or
-/// a section of one (`pins`, `pads`, `lines`, `support`, `layout`, `defaults`, `case`, `sequence`, `scenario`): a block whose
-/// statements are always one to a line, as rustfmt lays out the body of a function.
+/// The words that begin a definition (`enclosure` and `physical`) or a `case` section: a block
+/// whose statements are always one to a line, as rustfmt lays out the body of a function.
 fn is_item_word(word: &str) -> bool {
-    DefKind::from_keyword(word).is_some()
-        || matches!(
-            word,
-            "physical"
-                | "pins"
-                | "pads"
-                | "lines"
-                | "support"
-                | "layout"
-                | "defaults"
-                | "case"
-                | "sequence"
-                | "scenario"
-        )
+    DefKind::from_keyword(word).is_some() || matches!(word, "physical" | "case")
 }
 
 /// Whether a `{` after the tokens `head` of a statement opens the body of a definition or of a
-/// section: whether the statement, past its attributes (`#[series(E24)]`), begins with one of
-/// their words.
+/// section: whether the statement begins with one of their words.
 fn opens_item(head: &[T]) -> bool {
-    let mut k = 0;
-    while head.get(k).is_some_and(|t| t.is(&Tok::HashBracket)) {
-        let mut depth = 0usize;
-        while let Some(t) = head.get(k) {
-            k += 1;
-            if t.opens() {
-                depth += 1;
-            } else if t.closes() {
-                depth -= 1;
-                if depth == 0 {
-                    break;
-                }
-            }
-        }
-    }
-    // `.variants { ... }`, a part's table of order codes (issue 1311): one row to a line.
-    if head.get(k).is_some_and(|t| t.is(&Tok::LeadingDot))
-        && head
-            .get(k + 1)
-            .is_some_and(|t| matches!(&t.tok, Some(Tok::Ident(w)) if w == "variants"))
-    {
-        return true;
-    }
-    head.get(k)
+    head.first()
         .is_some_and(|t| matches!(&t.tok, Some(Tok::Ident(w)) if is_item_word(w)))
 }
 
@@ -464,8 +408,8 @@ fn opens_item(head: &[T]) -> bool {
 /// line breaks are the formatter's, not the author's), which [`break_long`] breaks again when it
 /// is longer than [`WIDTH`], as it breaks a line written so: what fits is on one line, and what
 /// does not is laid out the same however it was written. What is not joined: the body of a
-/// definition or of a section, and a statement or block with a comment, a doc comment or an
-/// attribute inside it (a comment is never moved onto a line with code); a block that is not
+/// definition or of a section, and a statement or block with a comment or a doc comment inside
+/// it (a comment is never moved onto a line with code); a block that is not
 /// joined keeps its `{` line and its `}` line, and what is in it is joined in its turn.
 fn join(lines: &[Line]) -> Vec<Line> {
     let mut out = Vec::with_capacity(lines.len());
@@ -506,9 +450,9 @@ fn join_range(lines: &[Line], out: &mut Vec<Line>) {
 fn joined(unit: &[Line]) -> Option<(Line, bool)> {
     let last = unit.len() - 1;
     for (n, line) in unit.iter().enumerate() {
-        let first = line.first()?;
+        // A comment alone on its line is never joined.
+        line.first()?;
         if (n < last && line.comment.is_some())
-            || first.is(&Tok::HashBracket)
             || line.toks.iter().any(T::is_doc)
             || (line.toks.last().is_some_and(|t| t.is(&Tok::LBrace)) && opens_item(&line.toks))
         {
@@ -603,8 +547,8 @@ fn sort_import_names(toks: Vec<T>) -> Vec<T> {
 
 /// The indent of every line, and what it is in.
 fn indent(mut lines: Vec<Line>) -> Vec<Line> {
-    // Each open bracket: the token, the indent of the line it is on, and what that line begins with.
-    let mut stack: Vec<(Tok, usize, Option<String>)> = Vec::new();
+    // Each open bracket: the token and the indent of the line it is on.
+    let mut stack: Vec<(Tok, usize)> = Vec::new();
     // The indent of the statement the last line of code began, and whether that statement is a
     // polygon (whose next corners go on over lines that begin with `(`, `round` or `arc`).
     let mut statement = 0usize;
@@ -615,23 +559,20 @@ fn indent(mut lines: Vec<Line>) -> Vec<Line> {
         let Some(first) = line.first().cloned() else {
             // A comment alone: at the indent of what follows it in its block.
             line.indent = match stack.last() {
-                Some((_, indent, _)) => indent + 1,
+                Some((_, indent)) => indent + 1,
                 None => 0,
             };
-            line.block = stack.last().and_then(|(_, _, b)| b.clone());
             line.depth_after = stack.len();
             continue;
         };
-        let in_parens = stack
-            .last()
-            .is_some_and(|(t, _, _)| !matches!(t, Tok::LBrace));
+        let in_parens = stack.last().is_some_and(|(t, _)| !matches!(t, Tok::LBrace));
         let after_operator = last_code.as_ref().is_some_and(continues);
         let corner =
             polygon && (first.is(&Tok::LParen) || first.is_word("round") || first.is_word("arc"));
         let base = if first.closes() {
-            stack.last().map_or(0, |(_, indent, _)| *indent)
+            stack.last().map_or(0, |(_, indent)| *indent)
         } else {
-            stack.last().map_or(0, |(_, indent, _)| indent + 1)
+            stack.last().map_or(0, |(_, indent)| indent + 1)
         };
         line.cont = !first.closes() && !in_parens && (after_operator || corner);
         line.indent = if line.cont { statement + 1 } else { base };
@@ -639,19 +580,10 @@ fn indent(mut lines: Vec<Line>) -> Vec<Line> {
             statement = line.indent;
             polygon = first.is_word("polygon");
         }
-        line.block = stack.last().and_then(|(_, _, b)| b.clone());
-        let begins = line
-            .toks
-            .iter()
-            .find(|t| !t.closes())
-            .and_then(|t| match &t.tok {
-                Some(Tok::Ident(w)) => Some(w.clone()),
-                _ => None,
-            });
         for t in &line.toks {
             if t.opens() {
                 let tok = t.tok.clone().expect("a bracket is a token");
-                stack.push((tok, line.indent, begins.clone()));
+                stack.push((tok, line.indent));
             } else if t.closes() {
                 stack.pop();
             }
@@ -681,7 +613,7 @@ fn space(toks: &[T], i: usize, ctx: Ctx) -> bool {
     if ctx.import && (matches!(p, Tok::LBrace) || matches!(n, Tok::RBrace)) {
         return false;
     }
-    if matches!(p, Tok::LParen | Tok::LBracket | Tok::HashBracket) {
+    if matches!(p, Tok::LParen | Tok::LBracket) {
         return false;
     }
     if matches!(n, Tok::RParen | Tok::RBracket | Tok::Comma | Tok::Semi) {
@@ -697,19 +629,15 @@ fn space(toks: &[T], i: usize, ctx: Ctx) -> bool {
         return false;
     }
     if matches!(p, Tok::Colon) {
-        // A function's kind touches its name, `UART1_TX:output`; the type of a member or of a
-        // type parameter does not.
+        // The type of a member is apart from its `:`; elsewhere the source says.
         let member = i >= 3
             && matches!(
                 toks[i - 3].tok,
-                Some(Tok::LeadingDot | Tok::Dot | Tok::Lt | Tok::Comma)
+                Some(Tok::LeadingDot | Tok::Dot | Tok::Comma)
             );
         return member || next.space;
     }
     if matches!(n, Tok::Dot) || matches!(p, Tok::Dot | Tok::LeadingDot) {
-        return false;
-    }
-    if matches!(p, Tok::Lt) || matches!(n, Tok::Lt | Tok::Gt) {
         return false;
     }
     if prev_sign {
@@ -754,7 +682,7 @@ fn is_sign(toks: &[T], i: usize) -> bool {
     let Some(prev) = i.checked_sub(1).map(|k| &toks[k]) else {
         return true;
     };
-    let value_before = prev.is_atom() || prev.closes() || prev.is(&Tok::Gt);
+    let value_before = prev.is_atom() || prev.closes();
     if !value_before {
         return true;
     }
@@ -787,7 +715,7 @@ fn width(line: &Line) -> usize {
 
 /// `line`, over several lines when it is longer than [`WIDTH`].
 fn break_long(line: Line) -> Vec<Line> {
-    if line.toks.is_empty() || width(&line) <= WIDTH || is_row(&line) {
+    if line.toks.is_empty() || width(&line) <= WIDTH {
         return vec![line];
     }
     if let Some(lines) = expand_block(&line) {
@@ -801,12 +729,7 @@ fn break_long(line: Line) -> Vec<Line> {
         );
     }
     let top = top_level(&line.toks);
-    let connection = top
-        .iter()
-        .any(|&k| line.toks[k].tok.as_ref().is_some_and(is_connection));
-    let pieces = if connection {
-        split_after(&line, is_connection)
-    } else if let Some(&k) = top
+    let pieces = if let Some(&k) = top
         .iter()
         .find(|&&k| line.toks[k].tok.as_ref().is_some_and(is_relation))
     {
@@ -884,19 +807,6 @@ fn top_level(toks: &[T]) -> Vec<usize> {
     out
 }
 
-/// The tokens of `line` in pieces, each ending after a top-level operator `is`.
-fn split_after(line: &Line, is: impl Fn(&Tok) -> bool) -> Vec<Vec<T>> {
-    let top = top_level(&line.toks);
-    let mut pieces = vec![Vec::new()];
-    for (k, t) in line.toks.iter().enumerate() {
-        pieces.last_mut().expect("a piece").push(t.clone());
-        if top.contains(&k) && t.tok.as_ref().is_some_and(&is) && k + 1 < line.toks.len() {
-            pieces.push(Vec::new());
-        }
-    }
-    pieces
-}
-
 /// `line` broken at the top-level places `can_break` allows, as few times as the width needs;
 /// the lines after the first go on with its statement.
 fn fill(line: Line, can_break: impl Fn(&[T], usize) -> bool, already_cont: bool) -> Vec<Line> {
@@ -966,9 +876,10 @@ fn expand_block(line: &Line) -> Option<Vec<Line>> {
     let inner = &toks[open + 1..close];
     let inner_top: Vec<usize> = top_level(inner);
     let statements = inner_top.iter().any(|&k| {
-        inner[k].tok.as_ref().is_some_and(|t| {
-            matches!(t, Tok::Semi | Tok::Colon | Tok::Eq) || is_connection(t) || is_relation(t)
-        })
+        inner[k]
+            .tok
+            .as_ref()
+            .is_some_and(|t| matches!(t, Tok::Semi | Tok::Colon | Tok::Eq) || is_relation(t))
     });
     let list = !statements && inner_top.iter().any(|&k| inner[k].is(&Tok::Comma));
     if inner.is_empty() {
@@ -980,7 +891,7 @@ fn expand_block(line: &Line) -> Option<Vec<Line>> {
         ..line.clone()
     }];
     if list {
-        // A list (a catalog's columns, an import's names): as many to a line as fit, broken
+        // A list (an import's names): as many to a line as fit, broken
         // after a `,`.
         out.extend(fill(
             inner_line(line, inner.to_vec()),
@@ -1028,108 +939,8 @@ fn inner_line(line: &Line, toks: Vec<T>) -> Line {
         blank: false,
         cont: false,
         indent: line.indent + 1,
-        block: line.first().and_then(|t| match &t.tok {
-            Some(Tok::Ident(w)) => Some(w.clone()),
-            _ => None,
-        }),
         ..line.clone()
     }
-}
-
-/// A row of a `pins` table or of a `lines` block.
-fn is_row(line: &Line) -> bool {
-    !line.cont
-        && matches!(line.block.as_deref(), Some("pins" | "lines"))
-        && line.first().is_some_and(|t| t.is(&Tok::LeadingDot))
-}
-
-/// The columns of a row: the pin, its kind, its name and its pads (one column), and the rest; or,
-/// in a `lines` block, the line, its direction and the rest.
-fn columns(line: &Line) -> Vec<String> {
-    let (text, spaces) = render(&line.toks);
-    // The cells: the tokens with no space between them.
-    let mut cells: Vec<(String, bool)> = Vec::new();
-    let mut at = 0usize;
-    for (k, t) in line.toks.iter().enumerate() {
-        let len = t.text.len() + usize::from(spaces[k]);
-        let piece = &text[at + usize::from(spaces[k])..at + len];
-        if spaces[k] || cells.is_empty() {
-            cells.push((piece.to_string(), matches!(t.tok, Some(Tok::Str(_)))));
-        } else {
-            let cell = cells.last_mut().expect("a cell");
-            cell.0.push_str(piece);
-            cell.1 = false;
-        }
-        at += len;
-    }
-    let mut cols: Vec<String> = Vec::new();
-    let mut rest = cells.into_iter().peekable();
-    for _ in 0..2 {
-        if let Some((cell, _)) = rest.next() {
-            cols.push(cell);
-        }
-    }
-    if line.block.as_deref() == Some("pins")
-        && let Some((name, _)) = rest.next_if(|(_, s)| *s)
-    {
-        cols.push(name);
-        let mut pads = Vec::new();
-        while let Some((pad, _)) = rest.next_if(|(_, s)| *s) {
-            pads.push(pad);
-        }
-        if !pads.is_empty() {
-            cols.push(pads.join(" "));
-        }
-    }
-    let tail: Vec<String> = rest.map(|(c, _)| c).collect();
-    if !tail.is_empty() {
-        cols.push(tail.join(" "));
-    }
-    cols
-}
-
-/// The text of each line without its indent and comment: the rows of each table in columns.
-fn align(lines: &[Line]) -> Vec<String> {
-    let mut out: Vec<String> = lines.iter().map(|l| render(&l.toks).0).collect();
-    let mut i = 0;
-    while i < lines.len() {
-        if !is_row(&lines[i]) {
-            i += 1;
-            continue;
-        }
-        // A run: rows of one block, with comments alone between them and no blank line.
-        let mut run = vec![i];
-        let mut k = i + 1;
-        while k < lines.len() && !lines[k].blank {
-            if is_row(&lines[k]) && lines[k].indent == lines[i].indent {
-                run.push(k);
-            } else if !lines[k].toks.is_empty() {
-                break;
-            }
-            k += 1;
-        }
-        let rows: Vec<Vec<String>> = run.iter().map(|&r| columns(&lines[r])).collect();
-        let most = rows.iter().map(Vec::len).max().unwrap_or(0);
-        let mut widths = vec![0usize; most];
-        for row in &rows {
-            for (c, cell) in row.iter().enumerate().take(row.len().saturating_sub(1)) {
-                widths[c] = widths[c].max(cell.chars().count());
-            }
-        }
-        for (&r, row) in run.iter().zip(&rows) {
-            let mut text = String::new();
-            for (c, cell) in row.iter().enumerate() {
-                text.push_str(cell);
-                if c + 1 < row.len() {
-                    let pad = widths[c] - cell.chars().count();
-                    text.push_str(&" ".repeat(pad + 1));
-                }
-            }
-            out[r] = text;
-        }
-        i = k;
-    }
-    out
 }
 
 /// The lines written out: their indent and text, the comments, the blank lines, and the imports
@@ -1179,7 +990,7 @@ enum Kind {
     FileDoc,
     /// A line that begins an import.
     Import,
-    /// A comment alone, or a `///` line, or an attribute: what goes with the line after it.
+    /// A comment alone, or a `///` line: what goes with the line after it.
     Leading,
     /// Any other line.
     Code,
@@ -1189,7 +1000,7 @@ fn kind(line: &Line) -> Kind {
     match line.first() {
         None => Kind::Leading,
         Some(t) if line.depth == 0 && matches!(t.tok, Some(Tok::DocInner(_))) => Kind::FileDoc,
-        Some(t) if t.is_doc() || t.is(&Tok::HashBracket) => Kind::Leading,
+        Some(t) if t.is_doc() => Kind::Leading,
         Some(t) if line.depth == 0 && t.is_word("import") => Kind::Import,
         Some(_) => Kind::Code,
     }

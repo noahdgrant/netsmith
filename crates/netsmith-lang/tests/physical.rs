@@ -71,7 +71,7 @@ fn a_unit_needs_the_board_name_and_a_brace() {
 #[test]
 fn physical_is_still_an_ordinary_name_elsewhere() {
     // Only `physical for` at the top level starts a unit.
-    let file = parse("board B {\n    .physical: Length\n}\n").unwrap();
+    let file = parse("enclosure B {\n    .physical: Length\n}\n").unwrap();
     assert_eq!(file.definitions.len(), 1);
     assert!(file.physicals.is_empty());
 }
@@ -148,7 +148,7 @@ fn a_row_statement_needs_each_part_of_it() {
 
 #[test]
 fn row_is_still_an_ordinary_name() {
-    let file = parse("board B {\n    .row: Length\n    .row &= 2mm\n}\n").unwrap();
+    let file = parse("enclosure B {\n    .row: Length\n    .row &= 2mm\n}\n").unwrap();
     assert_eq!(file.definitions.len(), 1);
 }
 
@@ -248,16 +248,11 @@ fn a_polygon_needs_its_points_whole() {
 
 #[test]
 fn polygon_is_still_an_ordinary_name_elsewhere() {
-    let file = parse("board B {\n    .polygon: Length\n    .polygon &= 1mm\n}\n").unwrap();
+    let file = parse("enclosure B {\n    .polygon: Length\n    .polygon &= 1mm\n}\n").unwrap();
     assert_eq!(file.definitions.len(), 1);
 }
 
 const DOCK: &str = "\
-module Dock {
-    physical \"dock.physical.nsm\"
-    .row_a: Header1x2
-}
-
 physical for Dock {
     anchor .dock = .row_a
     .row_b.place.x - .dock.place.x == 17.5mm
@@ -265,20 +260,14 @@ physical for Dock {
 ";
 
 #[test]
-fn a_module_names_its_physical_file_and_its_unit_declares_anchors() {
+fn a_unit_declares_anchors() {
     let file = parse(DOCK).unwrap();
-    let Item::PhysicalFile(f) = &file.definitions[0].items[0] else {
-        panic!("a physical statement")
-    };
-    assert_eq!(f.file, "dock.physical.nsm");
-    assert_eq!(&DOCK[f.file_span.start..f.file_span.end], "\"dock.physical.nsm\"");
     let Item::Anchor(a) = &file.physicals[0].items[0] else {
         panic!("an anchor")
     };
     assert_eq!(a.name.name, "dock");
     assert_eq!(a.target.to_source(), ".row_a");
     let printed = file.to_source();
-    assert!(printed.contains("physical \"dock.physical.nsm\""), "{printed}");
     assert!(printed.contains("anchor .dock = .row_a"), "{printed}");
     assert_eq!(parse(&printed).unwrap().to_source(), printed);
 }
@@ -288,7 +277,7 @@ fn an_anchor_is_one_name() {
     let e = parse("physical for D {\n    anchor .a.b = .row_a\n}\n").unwrap_err();
     assert!(e.message.contains("an anchor is one name of its own"), "{}", e.message);
     // `physical` and `anchor` stay usable as names.
-    assert!(parse("module M {\n    .physical: Pin\n    .anchor: Pin\n    .anchor ~ .physical\n}\n").is_ok());
+    assert!(parse("enclosure M {\n    .physical: Pin\n    .anchor: Pin\n    .anchor &= .physical\n}\n").is_ok());
 }
 
 #[test]
@@ -386,7 +375,7 @@ fn a_within_and_a_route_statement_need_each_part_of_them() {
 #[test]
 fn within_of_and_route_are_still_ordinary_names() {
     let file =
-        parse("board B {\n    .within: Length\n    .route: Length\n    .of &= 2mm\n}\n").unwrap();
+        parse("enclosure B {\n    .within: Length\n    .route: Length\n    .of &= 2mm\n}\n").unwrap();
     assert_eq!(file.definitions.len(), 1);
 }
 
@@ -404,7 +393,7 @@ fn a_soft_margin_statement_needs_each_part_of_it() {
 #[test]
 fn soft_margin_and_round_are_still_ordinary_names() {
     let file =
-        parse("board B {\n    .soft: Length\n    .margin: Length\n    .round: Length\n}\n").unwrap();
+        parse("enclosure B {\n    .soft: Length\n    .margin: Length\n    .round: Length\n}\n").unwrap();
     assert_eq!(file.definitions.len(), 1);
 }
 
@@ -454,7 +443,7 @@ fn a_keep_statement_needs_each_part_of_it() {
 #[test]
 fn keep_between_and_are_still_ordinary_names() {
     let file = parse(
-        "board B {\n    .keep: Length\n    .between: Length\n    .keep &= 3mm\n}\n",
+        "enclosure B {\n    .keep: Length\n    .between: Length\n    .keep &= 3mm\n}\n",
     )
     .unwrap();
     assert_eq!(file.definitions.len(), 1);

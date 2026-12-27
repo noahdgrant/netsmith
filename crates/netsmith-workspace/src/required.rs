@@ -78,18 +78,16 @@ pub(crate) fn scan(text: &str, board: &str, file: &str) -> HashMap<String, Scan>
         match item {
             Item::Constraint(c) => {
                 let mut mentioned = Vec::new();
-                for e in [Some(&c.lhs), Some(&c.rhs), c.at.as_ref()]
-                    .into_iter()
-                    .flatten()
-                {
+                for e in [&c.lhs, &c.rhs] {
                     places_in(e, &mut mentioned);
                 }
                 let owned = match &c.lhs {
-                    Expr::Path(p) if c.op == CmpOp::Narrow && c.at.is_none() => place_of(p)
-                        .and_then(|(part, field)| {
+                    Expr::Path(p) if c.op == CmpOp::Narrow => {
+                        place_of(p).and_then(|(part, field)| {
                             let field = FIELDS.into_iter().find(|f| *f == field)?;
                             literal(field, &c.rhs).map(|v| (part, field, v))
-                        }),
+                        })
+                    }
                     _ => None,
                 };
                 if let Some((part, field, value)) = owned {
@@ -211,16 +209,7 @@ fn places_in(e: &Expr, out: &mut Vec<(String, String)>) {
             places_in(center, out);
             places_in(tol, out);
         }
-        Expr::Call { args, .. } => args.iter().for_each(|a| places_in(a, out)),
-        Expr::Steps { steps, .. } => steps.iter().for_each(|s| {
-            places_in(&s.value, out);
-            places_in(&s.to, out);
-        }),
-        Expr::SupplySteps { rows, .. } => rows.iter().for_each(|r| {
-            places_in(&r.value, out);
-            places_in(&r.at, out);
-        }),
-        Expr::Number(..) | Expr::Str(..) | Expr::Variant { .. } => {}
+        Expr::Number(..) | Expr::Str(..) => {}
     }
 }
 

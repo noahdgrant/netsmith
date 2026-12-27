@@ -1,6 +1,6 @@
 //! The build as the real thing (switch plan, item A): its std embedded in the binary, the
-//! settings of each call, the files it loads in and out of a project, a board with no process,
-//! the footprints of its lock, and the note on a file in the old language.
+//! settings of each call, the files it loads in and out of a project, a board with no process
+//! and the footprints of its lock.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -330,31 +330,4 @@ fn a_build_that_reads_the_footprints_records_them() {
     let again = outcome_in(&settings, "led.nsm", &led_port(), &loader, &policy, None, &|_| {})
         .unwrap_or_else(|p| panic!("{}", render_problems(&p)));
     assert_eq!(&again.lock.expect("a lock").boards["LedExample"].footprints, footprints);
-}
-
-// A6. A file in the old language.
-
-/// A file the new parser refuses and the old one reads says it is in the old language.
-#[test]
-fn a_file_in_the_old_language_says_so() {
-    let dir = TempDir::new("build-old");
-    let folder = dir.path().join("boards");
-    fs::create_dir_all(&folder).unwrap();
-    let path = folder.join("led.nsm");
-    // Its `panel` is of the old language only.
-    let old = include_str!("fixtures/old-examples/led_panel.nsm");
-    fs::write(&path, old).unwrap();
-    let Err(refused) = built(&path, &Settings::default()) else {
-        panic!("the old language built");
-    };
-    assert!(
-        refused.contains(&format!("note: led.nsm: {}", netsmith_pipeline::stages::OLD_LANGUAGE)),
-        "{refused}"
-    );
-    // A file that neither parser reads is told nothing of the kind.
-    fs::write(&path, "board {").unwrap();
-    let Err(refused) = built(&path, &Settings::default()) else {
-        panic!("no language built");
-    };
-    assert!(!refused.contains(netsmith_pipeline::stages::OLD_LANGUAGE), "{refused}");
 }

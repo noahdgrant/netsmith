@@ -192,8 +192,8 @@ after_solver() {
 # and the formatter's tests hold every example clean, the pipeline's tests build each one on the road and
 # realize's resolve each one) and so by netsmith-cli, their dependent; some are also included by the tests
 # of a stage crate. A stage crate that reads one more has to be added here: scripts/ci-changes-test finds
-# the ones that are missing in the repository's own tests. netsmith-lang reads frozen copies of the
-# old examples (`tests/fixtures/old-examples/`), not these.
+# the ones that are missing in the repository's own tests. netsmith-lang reads no example: its tests
+# hold their physical files in the source.
 any_example="netsmith-tools netsmith-workspace netsmith-lint netsmith-syntax netsmith-pipeline netsmith-realize"
 # The crates whose tests include the placer's `tests/common`, which reads some examples' design files.
 placer_common="netsmith-placer netsmith-router netsmith-3d"

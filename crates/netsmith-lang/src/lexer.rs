@@ -1,4 +1,4 @@
-//! Turns source text into tokens. Newlines are tokens because statements end at a
+//! Turns the text of a physical file into tokens. Newlines are tokens because statements end at a
 //! newline or `;`; the parser decides where they are insignificant.
 
 use crate::ast::Number;
@@ -14,11 +14,9 @@ pub enum Tok {
     RBrace,
     LParen,
     RParen,
-    /// `[` and `]` around the index of one part of a group (`.decoupling[2]`, ADR 0119).
+    /// `[` and `]` around the index of one member of a group (`.decoupling[2]`, ADR 0119).
     LBracket,
     RBracket,
-    /// `#[`, which opens an attribute (`#[bank]`, `#[role(bias)]`, ADR 0125).
-    HashBracket,
     Comma,
     Semi,
     Colon,
@@ -28,10 +26,6 @@ pub enum Tok {
     /// A dot that starts a name: `.a` is a member of the enclosing definition.
     LeadingDot,
     DotDot,
-    Tilde,
-    TildeArrow,
-    /// `?~`, a join a board may replace (ADR 0130).
-    QuestionTilde,
     AmpEq,
     /// `?=`, a default a board may replace.
     QuestionEq,
@@ -39,10 +33,6 @@ pub enum Tok {
     EqEq,
     GtEq,
     LtEq,
-    /// `<` and `>` around the type parameters of a module and the type arguments of a use
-    /// (`Buck<Lt8641>`, ADR 0115). Not a comparison: those are `<=` and `>=`.
-    Lt,
-    Gt,
     Plus,
     Minus,
     Star,
@@ -352,22 +342,16 @@ impl Lexer<'_> {
             });
         }
         // Longer spellings first.
-        let table: [(&str, Tok); 28] = [
-            ("#[", Tok::HashBracket),
+        let table: [(&str, Tok); 22] = [
             ("::", Tok::ColonColon),
-            ("~>", Tok::TildeArrow),
             ("&=", Tok::AmpEq),
             ("?=", Tok::QuestionEq),
-            ("?~", Tok::QuestionTilde),
             ("==", Tok::EqEq),
             (">=", Tok::GtEq),
             ("<=", Tok::LtEq),
-            ("<", Tok::Lt),
-            (">", Tok::Gt),
             ("+/-", Tok::PlusMinus),
             ("±", Tok::PlusMinus),
             ("..", Tok::DotDot),
-            ("~", Tok::Tilde),
             ("=", Tok::Eq),
             ("+", Tok::Plus),
             ("-", Tok::Minus),
@@ -496,7 +480,7 @@ mod tests {
         };
         assert_eq!(dots(".a.b"), [Tok::LeadingDot, Tok::Dot]);
         assert_eq!(dots(".a .b"), [Tok::LeadingDot, Tok::LeadingDot]);
-        assert_eq!(dots("x ~> .y.'5'"), [Tok::LeadingDot, Tok::Dot]);
+        assert_eq!(dots("x == .y.'5'"), [Tok::LeadingDot, Tok::Dot]);
         assert_eq!(dots("(.a - .b)"), [Tok::LeadingDot, Tok::LeadingDot]);
         assert_eq!(dots("1V..2V"), [], "a range is not a dot");
     }
@@ -530,16 +514,6 @@ mod tests {
             let at = src.find("/*").unwrap();
             assert_eq!((e.span.start, e.span.end), (at, at + 2), "{src}");
         }
-    }
-
-    #[test]
-    fn question_tilde_is_one_token() {
-        let toks: Vec<_> = lex(".a ?~ .b")
-            .unwrap()
-            .into_iter()
-            .map(|t| t.tok)
-            .collect();
-        assert!(toks.contains(&Tok::QuestionTilde), "{toks:?}");
     }
 
     #[test]
