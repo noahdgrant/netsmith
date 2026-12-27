@@ -81,11 +81,11 @@ pub fn run(args: Args) -> ExitCode {
     // A check of the project's catalogs looks at its release too (issue #1657).
     crate::release_warning::open(project.as_ref());
     // The standard library's definitions and catalogs, read once.
-    let sources = match netsmith_fabricate::refresh::reset_sources(project.as_ref()) {
+    let sources = match netsmith_fabricate::refresh::row_sources(project.as_ref()) {
         Ok(s) => s,
         Err(e) => return fail(e),
     };
-    let context = match Context::of_reset(project.as_ref(), &sources) {
+    let context = match Context::of_sources(project.as_ref(), &sources) {
         Ok(c) => c,
         Err(e) => return fail(e),
     };
@@ -103,7 +103,7 @@ pub fn run(args: Args) -> ExitCode {
                 }
             }
         }
-        files.extend(netsmith_fabricate::refresh::reset_std_files(&sources));
+        files.extend(netsmith_fabricate::refresh::std_files(&sources));
     } else {
         for path in &args.paths {
             match files_at(&cwd.join(path), &cwd) {

@@ -304,7 +304,7 @@ export function Bom() {
   const lit = selectedRefdes.value;
   const ask = revealRequest.value;
   const d = detail.value;
-  // The parts the reset road offers a swap for: a row near their pick (issue 1864).
+  // The parts the swap is offered for: a row near their pick (issue 1864).
   const swaps = useMemo(() => new Set(bom?.swaps ?? []), [bom]);
   const moduleByRef = useMemo(() => new Map((d?.parts ?? []).map((p) => [p.refdes, moduleOfPath(p.path)])), [d]);
 
@@ -664,7 +664,7 @@ export function Bom() {
           <b>Each</b> and <b>Stock</b> are the catalog's own figures, entered by hand. <b>Checked</b> is the day Check parts last found the row's manufacturer number and package equal to LCSC's record.
         </p>
         <p>
-          <b>Swap</b>, on a generic part that no catalog row stands for, lists its nearest rows with what the board's checks say with each in its place, and <b>Use this</b> writes the row's value into the source (and picks the part again in the pick lock, if the source has one). In the reset language it is on each part whose catalog has rows near the one picked: <b>Use this</b> holds the row in the pick lock, and the source is not changed.
+          <b>Swap</b>, on a generic part that no catalog row stands for, lists its nearest rows with what the board's checks say with each in its place, and <b>Use this</b> writes the row's value into the source (and picks the part again in the pick lock, if the source has one). Since the language moved to the spec it is on each part whose catalog has rows near the one picked: <b>Use this</b> holds the row in the pick lock, and the source is not changed.
         </p>
         <p>Click a row to pick its parts in every other view.</p>
       </ViewHelp>

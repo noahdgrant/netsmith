@@ -1,5 +1,5 @@
 //! The impedance a design states for tracks (issue #1007): a design that states none has no
-//! target. (std has no `TrackImpedance` or `PairImpedance` on the reset road: the track and pair
+//! target. (std has no `TrackImpedance` or `PairImpedance`: the track and pair
 //! interfaces wait for the layout spec.)
 
 use netsmith_pipeline::Loader;

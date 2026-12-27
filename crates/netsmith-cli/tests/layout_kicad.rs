@@ -3,7 +3,7 @@
 //! back to the layout file. The board is the regulator example.
 //!
 //! The board is the
-//! example's port. Its source is in the project's `src/`, as the reset road asks of a project's
+//! example's port. Its source is in the project's `src/`, as the build asks of a project's
 //! source (13 4.1.1), so its layout file is `src/main.pcb.toml`.
 
 use std::fs;

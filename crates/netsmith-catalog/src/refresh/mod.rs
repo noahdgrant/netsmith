@@ -1,6 +1,6 @@
 //! `netsmith catalog refresh`, `catalog add` and `catalog age` (ADR 0039): the network, the
 //! records and the report types the catalog commands share. What each command does over catalogs
-//! of page 08's format, which carry their supplier codes in the row, is in [`crate::reset`].
+//! of page 08's format, which carry their supplier codes in the row, is in [`crate::rows`].
 //!
 //! A refresh is a check, not a data update: it looks each row's LCSC code up at LCSC and compares
 //! the manufacturer's number and the package with the row's; it writes nothing. JLCPCB is not

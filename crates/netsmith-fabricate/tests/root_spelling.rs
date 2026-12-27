@@ -1,8 +1,7 @@
 //! The pick between providers does not depend on how a tool is given the name of the file to
 //! build (ADR 0068 sections 4 and 11): `src/main.nsm`, `./src/main.nsm` and the absolute path
 //! are one file, one module, and its providers sort under the module path `src::main`.
-//! Every part and name is invented. On the reset road (switch plan, track H), which the test
-//! names for each build (`Language::Reset`).
+//! Every part and name is invented.
 
 use std::fs;
 

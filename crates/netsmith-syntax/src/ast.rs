@@ -1,4 +1,4 @@
-//! The syntax tree of the reset language (`docs/spec`). Every node has a byte span.
+//! The syntax tree of the language (`docs/spec`). Every node has a byte span.
 //!
 //! The tree holds what is written, not what it means: a relation's left side is any
 //! expression, a type argument any type, and the checker refuses what the spec refuses. Where

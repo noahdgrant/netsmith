@@ -5,16 +5,16 @@
 //! told from the rest and what the tolerance is); a failure lists where the two differ, as
 //! `--region` boxes to draw. Run with KiCad switched off: none is needed.
 //!
-//! On the reset road (switch plan, track H): each run has `NETSMITH_RESET=1`, and each board is the
+//! Each board is the
 //! example's port with its lock, beside the example's physical and layout files, in the old form
-//! the reset road's bridge reads (switch plan C1).
+//! the bridge reads (switch plan C1).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use netsmith_fabricate::gerber_compare::{self, Limits};
 
-/// The ports of the examples to the reset language.
+/// The ports of the examples to the language.
 const PORTS: &str = "examples";
 
 fn repo() -> PathBuf {
@@ -43,7 +43,7 @@ fn ok(run: &Output) {
 fn copy_example(stem: &str) -> netsmith_testkit::TempDir {
     let dir = netsmith_testkit::TempDir::new(&format!("gerber-against-pcb-{stem}"));
     // The port's files first, then the example's files the port has none of (its physical and
-    // layout files, in the old form the reset road's bridge reads, switch plan C1).
+    // layout files, in the old form the bridge reads, switch plan C1).
     for folder in [PORTS, "examples"] {
         for entry in std::fs::read_dir(repo().join(folder)).unwrap() {
             let path = entry.unwrap().path();

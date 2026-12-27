@@ -1,8 +1,7 @@
 //! `netsmith layout parts --format json` gives a `round_rect` pad's corner radius and the ratio
 //! it came from, and says the shape of the others (issue #1626). The footprints with an explicit
 //! `roundrect_rratio` and with none are read in `netsmith-pcb`'s `part_geometry` tests; here the
-//! command prints the document. On the reset road (switch plan, track H), with
-//! `NETSMITH_RESET=1` on the run: the board is the `led` port, with its lock.
+//! command prints the document. The board is the `led` port, with its lock.
 
 use std::fs;
 use std::path::Path;

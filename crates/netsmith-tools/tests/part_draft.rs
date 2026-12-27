@@ -26,12 +26,12 @@ const BENCH: &str = "schematic_bench/libs/bench.kicad_sym";
 
 /// `text` as `part.nsm` in a folder of its own, checked.
 fn check(text: &str) -> netsmith_semantics::Checked {
-    let dir = TempDir::new("part-draft-reset");
+    let dir = TempDir::new("part-draft");
     let folder = dir.join("parts");
     fs::create_dir_all(&folder).unwrap();
     let path = folder.join("part.nsm");
     fs::write(&path, text).unwrap();
-    common::reset::checked(&path)
+    common::build::checked(&path)
 }
 
 #[test]

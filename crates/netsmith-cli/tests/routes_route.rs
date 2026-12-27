@@ -11,7 +11,7 @@ use std::process::{Command, Output};
 
 use netsmith_testkit::TempDir;
 
-/// The ports of the examples to the reset language.
+/// The ports of the examples to the language.
 const PORTS: &str = "examples";
 
 fn repo() -> PathBuf {
@@ -146,7 +146,7 @@ fn routes_route_through_a_via_writes_it_and_refuses_one_in_the_way() {
 fn four_layer(tag: &str, signal: bool) -> TempDir {
     let dir = TempDir::new(tag);
     let source = fs::read_to_string(repo().join(PORTS).join("four_layer.nsm")).unwrap();
-    // On the reset road an inner layer is a plane when an area is on it (P9 4.8), so the second
+    // An inner layer is a plane when an area is on it (P9 4.8), so the second
     // is a signal layer once the 3.3 V plane and its join are gone.
     let plane = "    .supply: Plane { .layer &= Layer::Inner2 }\n";
     let join = "    .supply.copper ~ .output.pos\n";

@@ -32,7 +32,7 @@
 //! cutouts, mounting holes, fiducials, labels and case models (ADR 0109) of a board are
 //! declared in it. A part's `.height` is stated on the part definition and a board may narrow
 //! it. The `row` statement is read by `netsmith-pipeline`'s
-//! `reset/physical.rs`.
+//! `physical.rs`.
 //!
 //! **What is built.** A board's `Outline`, `Cutout`, `MountingHole`, `Fiducial`, `Label`, a
 //! `Keepout` it draws and any `.place` in its circuit source are errors that name the unit and
@@ -61,7 +61,7 @@
 //!   reason; so is a unit in a file that is not a physical file, and a definition in a physical
 //!   file." Since the module layer (issue #813), a unit for a module that names its physical
 //!   file was that module's in the old language; the language's road refuses a module's physical
-//!   file (`netsmith-pipeline`'s `reset/physical.rs`).
+//!   file (`netsmith-pipeline`'s `physical.rs`).
 //! - "A file with several units: one unit for each board, and a repeated unit is an error."
 //!
 //! **Costs the owner accepted.** A module's physical file (the module layer, later) must travel

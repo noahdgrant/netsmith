@@ -1,4 +1,4 @@
-//! The solver and the judge of the reset language (`docs/spec`): one elaborated board or
+//! The solver and the judge of the language (`docs/spec`): one elaborated board or
 //! system, with its providers, line pins, group counts and rows picked so that every relation
 //! holds over every value of the ranges it reads, its operating points worked out, and its
 //! checks judged. Its design is `docs/research/resolve-design.md` and its method ADR 0150.

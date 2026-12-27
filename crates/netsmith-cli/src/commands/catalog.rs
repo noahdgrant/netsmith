@@ -195,8 +195,8 @@ fn run_catalog_add(request: &AddArgs) -> ExitCode {
         }
     };
     let shown = shown.as_deref().unwrap_or_default();
-    let added = match reset_check(to) {
-        Ok(check) => refresh::reset::add(lcsc, to.map(|p| (p, shown)), network, &mut vet, &check),
+    let added = match row_check(to) {
+        Ok(check) => refresh::rows::add(lcsc, to.map(|p| (p, shown)), network, &mut vet, &check),
         Err(e) => Err(AddError::Stopped(e)),
     };
     match added {
@@ -261,8 +261,8 @@ fn run_catalog_add_from(request: &AddArgs, (supplier, number): (&str, &str)) -> 
         Ok(vet) => vet,
         Err(e) => return fail(e),
     };
-    let added = match reset_check(to) {
-        Ok(check) => netsmith_fabricate::refresh::reset::add_from(
+    let added = match row_check(to) {
+        Ok(check) => netsmith_fabricate::refresh::rows::add_from(
             provider.as_mut(),
             (supplier, number),
             request.details,
@@ -311,9 +311,9 @@ fn package_vet(request: &AddArgs) -> Result<PackageVet, String> {
         Some(to) => {
             let cwd = env::current_dir().map_err(|e| e.to_string())?;
             let project = Project::find(&cwd)?;
-            let sources = netsmith_fabricate::refresh::reset_sources(project.as_ref())?;
+            let sources = netsmith_fabricate::refresh::row_sources(project.as_ref())?;
             let context =
-                netsmith_fabricate::package_check::Context::of_reset(project.as_ref(), &sources)?;
+                netsmith_fabricate::package_check::Context::of_sources(project.as_ref(), &sources)?;
             let catalog = to
                 .file_stem()
                 .and_then(|s| s.to_str())
@@ -359,9 +359,9 @@ fn package_vet(request: &AddArgs) -> Result<PackageVet, String> {
 }
 
 /// What `catalog add` checks its row with, for the file `--to` names.
-fn reset_check(to: Option<&Path>) -> Result<netsmith_fabricate::refresh::reset::RowCheck, String> {
+fn row_check(to: Option<&Path>) -> Result<netsmith_fabricate::refresh::rows::RowCheck, String> {
     let cwd = env::current_dir().map_err(|e| e.to_string())?;
-    netsmith_fabricate::refresh::reset_row_check(&cwd, to)
+    netsmith_fabricate::refresh::row_check(&cwd, to)
 }
 
 fn run_catalog_refresh(request: &RefreshArgs) -> ExitCode {
@@ -374,7 +374,7 @@ fn run_catalog_refresh(request: &RefreshArgs) -> ExitCode {
         Ok(d) => d,
         Err(e) => return fail(e.to_string()),
     };
-    let targets = match refresh::resolve_reset_targets(&cwd, &request.paths) {
+    let targets = match refresh::resolve_catalog_targets(&cwd, &request.paths) {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
@@ -399,17 +399,17 @@ fn run_catalog_refresh(request: &RefreshArgs) -> ExitCode {
     };
     // One line on stderr for each row that is looked up.
     let say = |m: &str| eprintln!("{m}");
-    let report = match refresh::reset::refresh(&targets, &options, &say) {
+    let report = match refresh::rows::refresh(&targets, &options, &say) {
         Ok(r) => r,
         Err(e) => {
-            eprint!("{}", refresh::reset::NOTICE);
+            eprint!("{}", refresh::rows::NOTICE);
             return fail(e);
         }
     };
     if request.format == Format::Json {
         print_json(&refresh::json_report(&report));
     } else {
-        print!("{}", refresh::reset::render_summary(&report));
+        print!("{}", refresh::rows::render_summary(&report));
     }
     if report.has_findings() {
         ExitCode::FAILURE
@@ -436,8 +436,8 @@ fn run_catalog_age(request: &AgeArgs) -> ExitCode {
             Ok(supply) => supply,
             Err(e) => return fail(e),
         };
-    let report = refresh::resolve_reset_targets(&cwd, paths)
-        .and_then(|t| refresh::reset::age(&t, only, days, &today, &supply));
+    let report = refresh::resolve_catalog_targets(&cwd, paths)
+        .and_then(|t| refresh::rows::age(&t, only, days, &today, &supply));
     match report {
         Ok(report) => {
             if request.format == Format::Json {

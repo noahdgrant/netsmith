@@ -23,9 +23,9 @@ pub struct Context {
     kinds: BTreeMap<String, BTreeSet<String>>,
     mapping: Mapping,
     footprints: FootprintLibrary,
-    /// The reset road's: a catalog whose kinds no `kicad.toml` row maps is checked against every
+    /// A catalog whose kinds no `kicad.toml` row maps is checked against every
     /// footprint the mapping gives its package, as its build finds the footprint by the package
-    /// (`reset::add_packages`).
+    /// (`stages::add_packages`).
     by_package_when_unmapped: bool,
 }
 
@@ -68,19 +68,18 @@ impl Found {
 
 impl Context {
     /// The project's (its sources, `kicad.toml` and libraries), or the standard library's with
-    /// no project: [`Context::of_reset`] with the sources the language's road checks
-    /// ([`crate::refresh::reset_sources`]). The old road read the old std's kinds here; it is
-    /// gone, so this is the language's road, with or without `--reset`.
+    /// no project: [`Context::of_sources`] with the sources a build checks
+    /// ([`crate::refresh::row_sources`]). (`--reset` is hidden and changes nothing.)
     pub fn of(project: Option<&Project>) -> Result<Context, String> {
-        let sources = crate::refresh::reset_sources(project)?;
-        Context::of_reset(project, &sources)
+        let sources = crate::refresh::row_sources(project)?;
+        Context::of_sources(project, &sources)
     }
 
-    /// The reset road's context (`--reset`): the kinds of each catalog are the part that reads
+    /// The context of `sources`: the kinds of each catalog are the part that reads
     /// it (`order (...) from "resistor"`) and the generics it provides (`CatalogResistor`,
-    /// `Resistor`), in `sources` (std and the project, checked as the reset road checks them),
+    /// `Resistor`), in `sources` (std and the project, checked as the build checks them),
     /// with the project's libraries, or the standard ones with no project.
-    pub fn of_reset(
+    pub fn of_sources(
         project: Option<&Project>,
         sources: &netsmith_semantics::SourceSet,
     ) -> Result<Context, String> {
@@ -88,7 +87,7 @@ impl Context {
             Some(p) => p.libraries()?,
             None => netsmith_pipeline::Libraries::for_project(None)?,
         };
-        let checked = netsmith_semantics::check(sources, &netsmith_pipeline::reset::options());
+        let checked = netsmith_semantics::check(sources, &netsmith_pipeline::std_lib::options());
         let program = &checked.program;
         let kinds = program
             .catalogs

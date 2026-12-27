@@ -65,7 +65,7 @@ fn the_binary_with_locked_stops_on_a_pin_assignment_that_would_change_before_it_
     let out = build(&dir, true);
     assert!(!out.status.success());
     let err = String::from_utf8_lossy(&out.stderr);
-    // The reset road's words: the lock holds the pins, so its message names the lock's pin.
+    // The build's words: the lock holds the pins, so its message names the lock's pin.
     assert!(
         err.contains("the lock's pin `.u.p00` for `.status` is no longer allowed; put it on `.u.p02`"),
         "{err}"

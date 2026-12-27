@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 pub use netsmith_catalog::refresh::*;
 /// The catalog tools, over catalogs of page 08's format.
-pub use netsmith_catalog::reset;
+pub use netsmith_catalog::rows;
 
 use crate::project::{MANIFEST, Project};
 
@@ -13,8 +13,8 @@ use crate::project::{MANIFEST, Project};
 /// which carry their supplier codes, so there is no offers file. With `paths`, each is a catalog
 /// file or a folder of them. With none: the project's catalog files (its `catalog_dirs` folders
 /// and its `catalogs` list) and, in the netsmith repository, std's in
-/// [`netsmith_catalog::reset::STD_DIR`] (inside the binary too, but its copy cannot be written).
-pub fn resolve_reset_targets(cwd: &Path, paths: &[PathBuf]) -> Result<Vec<Target>, String> {
+/// [`netsmith_catalog::rows::STD_DIR`] (inside the binary too, but its copy cannot be written).
+pub fn resolve_catalog_targets(cwd: &Path, paths: &[PathBuf]) -> Result<Vec<Target>, String> {
     let mut targets = Vec::new();
     if paths.is_empty() {
         if let Some(project) = Project::find(cwd)? {
@@ -22,14 +22,14 @@ pub fn resolve_reset_targets(cwd: &Path, paths: &[PathBuf]) -> Result<Vec<Target
                 targets.push(Target::of(file.path, cwd)?);
             }
         }
-        let std = cwd.join(netsmith_catalog::reset::STD_DIR);
+        let std = cwd.join(netsmith_catalog::rows::STD_DIR);
         if std.is_dir() {
             targets.extend(directory(&std, cwd)?);
         }
         if targets.is_empty() {
             return Err(format!(
                 "there are no catalog files to act on: {MANIFEST} (here or above) has no catalog files (`catalog_dirs`, `catalogs`), and there is no {}/ here; name a catalog file or a directory of them",
-                netsmith_catalog::reset::STD_DIR
+                netsmith_catalog::rows::STD_DIR
             ));
         }
         return Ok(targets);
@@ -48,16 +48,15 @@ pub fn resolve_reset_targets(cwd: &Path, paths: &[PathBuf]) -> Result<Vec<Target
 }
 
 /// std as the build reads it: its definitions and its catalogs.
-pub fn reset_std() -> Result<netsmith_semantics::SourceSet, String> {
-    use netsmith_pipeline::reset;
-    reset::std_sources()
+pub fn std_sources() -> Result<netsmith_semantics::SourceSet, String> {
+    netsmith_pipeline::std_lib::std_sources()
 }
 
 /// What a catalog tool checks a row with: std, and the project's sources (its `src/` as the
 /// module root `src`) and catalog files, as the build reads them.
-pub fn reset_sources(project: Option<&Project>) -> Result<netsmith_semantics::SourceSet, String> {
+pub fn row_sources(project: Option<&Project>) -> Result<netsmith_semantics::SourceSet, String> {
     use netsmith_semantics::{CatalogFile, CatalogOrigin};
-    let mut set = reset_std()?;
+    let mut set = std_sources()?;
     let Some(project) = project else {
         return Ok(set);
     };
@@ -79,32 +78,32 @@ pub fn reset_sources(project: Option<&Project>) -> Result<netsmith_semantics::So
     Ok(set)
 }
 
-/// std's catalogs in `sources` ([`reset_sources`]), as `catalog check` lists files: each its
-/// family, the file as messages name it (in [`netsmith_catalog::reset::STD_DIR`]) and its text.
-pub fn reset_std_files(sources: &netsmith_semantics::SourceSet) -> Vec<(String, String, String)> {
+/// std's catalogs in `sources` ([`row_sources`]), as `catalog check` lists files: each its
+/// family, the file as messages name it (in [`netsmith_catalog::rows::STD_DIR`]) and its text.
+pub fn std_files(sources: &netsmith_semantics::SourceSet) -> Vec<(String, String, String)> {
     sources
         .catalogs
         .iter()
         .filter(|c| c.origin == netsmith_semantics::CatalogOrigin::Std)
         .map(|c| {
-            let shown = format!("{}/{}.csv", netsmith_catalog::reset::STD_DIR, c.family);
+            let shown = format!("{}/{}.csv", netsmith_catalog::rows::STD_DIR, c.family);
             (c.family.clone(), shown, c.text.clone())
         })
         .collect()
 }
 
-/// What `catalog add` checks the row it adds to `to` with ([`reset_sources`] of the
+/// What `catalog add` checks the row it adds to `to` with ([`row_sources`] of the
 /// project that contains `cwd`): `to` is one of std's catalogs when its folder is
-/// [`netsmith_catalog::reset::STD_DIR`] (in the repository), else the project's. With no `to`
+/// [`netsmith_catalog::rows::STD_DIR`] (in the repository), else the project's. With no `to`
 /// no row is written, and the check is empty.
-pub fn reset_row_check(
+pub fn row_check(
     cwd: &Path,
     to: Option<&Path>,
-) -> Result<netsmith_catalog::reset::RowCheck, String> {
+) -> Result<netsmith_catalog::rows::RowCheck, String> {
     let Some(to) = to else {
-        return Ok(netsmith_catalog::reset::RowCheck {
+        return Ok(netsmith_catalog::rows::RowCheck {
             sources: netsmith_semantics::SourceSet::default(),
-            options: netsmith_pipeline::reset::options(),
+            options: netsmith_pipeline::std_lib::options(),
             origin: netsmith_semantics::CatalogOrigin::Project,
         });
     };
@@ -113,10 +112,10 @@ pub fn reset_row_check(
     let folder = folder.parent().unwrap_or(Path::new("."));
     let in_std = folder
         .canonicalize()
-        .is_ok_and(|f| f.ends_with(netsmith_catalog::reset::STD_DIR));
-    Ok(netsmith_catalog::reset::RowCheck {
-        sources: reset_sources(project.as_ref())?,
-        options: netsmith_pipeline::reset::options(),
+        .is_ok_and(|f| f.ends_with(netsmith_catalog::rows::STD_DIR));
+    Ok(netsmith_catalog::rows::RowCheck {
+        sources: row_sources(project.as_ref())?,
+        options: netsmith_pipeline::std_lib::options(),
         origin: if in_std {
             netsmith_semantics::CatalogOrigin::Std
         } else {

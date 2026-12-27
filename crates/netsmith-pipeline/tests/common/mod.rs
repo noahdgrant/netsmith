@@ -271,8 +271,8 @@ pub fn chip_libraries(dir: &Path, symbol: &str, footprint: &str) -> Libraries {
 
 pub mod erc;
 
-/// `each_port!(mod name = check)` is the module `name` with one test per port of the reset road
-/// (`reset.rs`'s `PORTS`, the examples ported to `netsmith-realize`'s fixtures), named after it
+/// `each_port!(mod name = check)` is the module `name` with one test per port
+/// (`ports.rs`'s `PORTS`, the examples ported to `netsmith-realize`'s fixtures), named after it
 /// (`name::orbit`), that calls `check` of the file with the port's stem: nextest runs each test
 /// in a process of its own, so a test of every port in one is as long as all of them together
 /// (AGENTS.md: under about two minutes a test). Its `every_port_has_its_test` calls the file's

@@ -442,7 +442,7 @@ fn run_fab(
         // `--locked` (13 4.6.3): a locked choice that no longer works is an error of the
         // resolve, named as `build --locked` names it, before anything is placed or written.
         if locked {
-            let settings = netsmith_pipeline::reset::Settings {
+            let settings = netsmith_pipeline::stages::Settings {
                 locked: true,
                 ..Default::default()
             };
@@ -473,7 +473,7 @@ fn run_fab(
         if let Ok(outcome) =
             netsmith_pipeline::outcome_with(&source.name, &text, &loader, &policy, None)
         {
-            match netsmith_pipeline::reset::add_packages(
+            match netsmith_pipeline::stages::add_packages(
                 &libraries.mapping,
                 outcome.boards.iter().map(|b| &b.design),
             ) {

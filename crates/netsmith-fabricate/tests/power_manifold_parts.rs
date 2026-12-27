@@ -140,7 +140,7 @@ board PartsFixture {
 "#;
 
 /// A generic of each standard kind the project adds rows for, narrowed to one of the project's
-/// rows. The old road read the project's catalog files alone; the reset road reads std's rows
+/// rows. The old road read the project's catalog files alone; the build reads std's rows
 /// with the project's, so the three that a std row fits as well (4.7 uF and 1 uF in 0603, X5R in
 /// std; 2.2 uF in 1206, 100 V in std) state what only the project's row is.
 const GENERICS: &str = r#"
@@ -184,8 +184,8 @@ fn target() -> Target {
     Target::resolve_from(&project(), None).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// The project's loader, with the fixture `name` as a file of the project's `src/`: the reset
-/// road reads the rows of the project's `catalogs/` beside the folder of the file.
+/// The project's loader, with the fixture `name` as a file of the project's `src/`: the build
+/// reads the rows of the project's `catalogs/` beside the folder of the file.
 fn loader(name: &str) -> netsmith_pipeline::Loader {
     let mut loader = target().loader().unwrap();
     loader.attach_path(name, &project().join("src").join(name));
@@ -417,7 +417,7 @@ fn the_fixture_builds_with_no_kicad() {
         "Antc1608Ntc",
         "ProgrammingPads6",
         "TestPoint",
-        // The reset road's kind of a `Tvs` is std's provider.
+        // The build's kind of a `Tvs` is std's provider.
         "CatalogTvs",
     ] {
         part_of(&built, kind);
@@ -434,7 +434,7 @@ fn every_catalog_row_of_the_parts_is_offered_and_sourced() {
         ("Usblc62sc6", "C2687116"),
         ("Tlv7022", "C2862588"),
         ("Antc1608Ntc", "C52155402"),
-        // The reset road's kind of a `Tvs` is std's provider.
+        // The build's kind of a `Tvs` is std's provider.
         ("CatalogTvs", "C1974707"),
     ] {
         let sourced = built

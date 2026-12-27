@@ -1,6 +1,6 @@
 //! The new std's diodes and transistors (`std/parts/diode.nsm` and `transistor.nsm`,
 //! porting step 4): a test board for each definition, checked, resolved and realized through
-//! the reset stages, as `std_library.rs` does for steps 1 to 3. The catalogs are held to today's
+//! the stages, as `std_library.rs` does for steps 1 to 3. The catalogs are held to today's
 //! files by `std_library::the_catalogs_keep_todays_rows_and_sources_word_for_word`.
 
 use netsmith_realize::Held;

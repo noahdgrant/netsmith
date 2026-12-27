@@ -3,7 +3,7 @@ name = "netsmith-syntax"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The parser of the reset language (docs/spec): source text to a syntax tree, with every error of a file."
+description = "The parser of the language (docs/spec): source text to a syntax tree, with every error of a file."
 # The tests are one executable, tests/main.rs, with the other files of the folder as its modules
 # (#190): without this, cargo builds and links every file of the folder as well.
 autotests = false

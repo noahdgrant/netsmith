@@ -72,11 +72,11 @@ fn the_command_writes_the_source_and_the_parts_file_and_overwrites_neither() {
     );
 }
 
-/// `--reset` writes the skeleton in the reset language: a join has two sides, so the net of
+/// The skeleton's joins have two sides (`--reset` is hidden and changes nothing), so the net of
 /// three pins is two joins.
 #[test]
-fn the_reset_skeleton_writes_joins_of_two_sides() {
-    let dir = TempDir::new("port-skeleton-cli-reset");
+fn the_skeleton_writes_joins_of_two_sides() {
+    let dir = TempDir::new("port-skeleton-cli");
     fs::write(dir.join("small.kicad_pcb"), SMALL).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(["import", "port", "skeleton", "small.kicad_pcb"])

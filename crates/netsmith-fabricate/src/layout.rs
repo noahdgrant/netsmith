@@ -345,8 +345,7 @@ pub fn defined_in(
     built: &netsmith_pipeline::Built,
     loader: &netsmith_pipeline::Loader,
 ) -> Option<PathBuf> {
-    // A board the old road built has no file the language's road can name.
-    let trace = built.trace.reset()?;
+    let trace = &built.trace;
     let def = trace.resolved.elaborated.board.inst(trace.root).def;
     let at = trace.checked.program.def(def).at;
     let name = trace.checked.sources.name(at.file).to_string();

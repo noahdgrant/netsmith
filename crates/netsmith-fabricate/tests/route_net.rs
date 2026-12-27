@@ -16,7 +16,7 @@ use netsmith_pipeline::Libraries;
 fn board() -> netsmith_pcb::stage::Routed {
     let libraries = Libraries::sample();
     let design = crate::router_quality::placer_common::example_design("led");
-    let mapping = netsmith_pipeline::reset::add_packages(&libraries.mapping, [&design])
+    let mapping = netsmith_pipeline::stages::add_packages(&libraries.mapping, [&design])
         .unwrap_or_else(|e| panic!("{e}"));
     netsmith_pcb::stage::Routed::unrouted(
         netsmith_placer::board_from_design(&design, &mapping, &libraries.footprints).unwrap(),

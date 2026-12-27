@@ -25,7 +25,7 @@ Then run the fab gate. It runs netsmith's own design rules check (no KiCad neede
 cargo run -p netsmith-cli -- board fab examples/linear_regulator.nsm --out /tmp/fab-<branch>
 ```
 
-The examples in `examples/*.nsm` must still build, except `examples/carrier_and_cards.nsm`, whose invented parts have no KiCad symbol: it is checked and solved, with no design file (`no_design` in `scripts/check-example-designs.sh`), and its tests are in `crates/netsmith-realize/tests/parity.rs` and `crates/netsmith-pipeline/tests/reset.rs`.
+The examples in `examples/*.nsm` must still build, except `examples/carrier_and_cards.nsm`, whose invented parts have no KiCad symbol: it is checked and solved, with no design file (`no_design` in `scripts/check-example-designs.sh`), and its tests are in `crates/netsmith-realize/tests/parity.rs` and `crates/netsmith-pipeline/tests/ports.rs`.
 
 ## The examples' committed files
 

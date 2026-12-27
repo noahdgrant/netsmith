@@ -827,7 +827,8 @@ mod tests {
         .unwrap();
         // The road maps a catalog provider by its package, as `board build` does.
         let mapping =
-            netsmith_pipeline::reset::add_packages(&libraries.mapping, [&built[0].design]).unwrap();
+            netsmith_pipeline::stages::add_packages(&libraries.mapping, [&built[0].design])
+                .unwrap();
         netsmith_placer::board_from_design(&built[0].design, &mapping, &libraries.footprints)
             .unwrap()
     }

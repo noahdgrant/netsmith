@@ -114,7 +114,7 @@ pub fn run(args: Args) -> ExitCode {
         let inputs = Inputs::of(&source.path, target.project.as_ref());
         // The parts the mapping has no row for are drawn from the package table, as `fab`
         // draws them, so the two drawings are the same.
-        let mapping = match netsmith_pipeline::reset::add_packages(
+        let mapping = match netsmith_pipeline::stages::add_packages(
             &libraries.mapping,
             outcome.boards.iter().map(|b| &b.design),
         ) {

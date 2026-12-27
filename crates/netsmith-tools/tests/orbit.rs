@@ -2501,7 +2501,7 @@ board ChargerFixture {
         // `fab` maps them.
         let libraries = libraries();
         let mapping =
-            netsmith_pipeline::reset::add_packages(&libraries.mapping, [&built.design])
+            netsmith_pipeline::stages::add_packages(&libraries.mapping, [&built.design])
                 .unwrap_or_else(|e| panic!("{e}"));
         let libraries = Libraries {
             mapping,

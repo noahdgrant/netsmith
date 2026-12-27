@@ -1,7 +1,7 @@
-//! Embeds std in the binary (`reset::std`, switch plan A1): every `.nsm` file
+//! Embeds std in the binary (`std_lib::embedded_std`, switch plan A1): every `.nsm` file
 //! under the workspace's `std/` folder, as its path below the folder
 //! (`parts/passive.nsm`) and its text. Adding a file touches no list. Its catalogs
-//! (`std/catalogs/*.csv`) are embedded by `netsmith-catalog` (`reset::STD_CATALOGS`). A released or installed
+//! (`std/catalogs/*.csv`) are embedded by `netsmith-catalog` (`rows::STD_CATALOGS`). A released or installed
 //! binary then needs no checkout.
 
 use std::fmt::Write as _;

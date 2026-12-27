@@ -1,5 +1,5 @@
 //! A catalog file a catalog command acts on. Which ones a command acts on (it reads the project's
-//! manifest) is `resolve_reset_targets` in `netsmith-fabricate`.
+//! manifest) is `resolve_catalog_targets` in `netsmith-fabricate`.
 
 use std::path::{Path, PathBuf};
 

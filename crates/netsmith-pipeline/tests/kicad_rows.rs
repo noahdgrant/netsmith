@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 
 use netsmith_kicad::{PartPin, PinKind, Pinout};
 use netsmith_pcb::{Subject, validate_pinout};
-use netsmith_pipeline::{Libraries, reset};
+use netsmith_pipeline::{Libraries, std_lib};
 use netsmith_semantics::ids::DefId;
 use netsmith_semantics::ir::{PinTable, Step};
 use netsmith_semantics::{Checked, check};
@@ -17,7 +17,7 @@ use netsmith_semantics::{Checked, check};
 fn std_checked() -> &'static Checked {
     static CHECKED: OnceLock<Checked> = OnceLock::new();
     CHECKED.get_or_init(|| {
-        let checked = check(reset::embedded_std(), &reset::options());
+        let checked = check(std_lib::embedded_std(), &std_lib::options());
         assert!(checked.is_ok(), "{}", checked.render());
         checked
     })

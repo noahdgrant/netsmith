@@ -2,8 +2,8 @@
 //! ([`Loader`]) and what the project's manifest and the command line say a build does with what
 //! it finds ([`BuildPolicy`]).
 //!
-//! The road reads std and the project's catalogs itself ([`crate::reset::std_sources`],
-//! [`crate::reset::sources_with`]), so neither is here.
+//! The road reads std and the project's catalogs itself ([`crate::std_lib::std_sources`],
+//! [`crate::sources::sources_with`]), so neither is here.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

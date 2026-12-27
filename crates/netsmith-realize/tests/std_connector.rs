@@ -1,6 +1,6 @@
 //! The new std's connectors and mechanical parts (`std/parts/connector.nsm` and
 //! `mechanical.nsm`, porting step 8): a test board for each definition, checked, resolved and
-//! realized through the reset stages, as `std_library.rs` does for steps 1 to 3. A system of two
+//! realized through the stages, as `std_library.rs` does for steps 1 to 3. A system of two
 //! boards whose headers mate holds `Mating`'s and `MatingConnector`'s rules.
 
 use netsmith_realize::{Assembly, Held, Realized, realize};

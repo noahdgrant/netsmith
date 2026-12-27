@@ -13,7 +13,7 @@ use netsmith_pipeline::outcome_with;
 use netsmith_testkit::TempDir;
 
 // The generic declares its pins as members and the provider's table gives them, and the
-// provider's order table gives its `.mpn` (pages 07 and 08), as the reset language has them.
+// provider's order table gives its `.mpn` (pages 07 and 08), as the language has them.
 const RF: &str = "\
 generic CoaxReceptacle {
     .designator &= \"J\"

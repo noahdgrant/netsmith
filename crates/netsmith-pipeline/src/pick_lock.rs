@@ -7,14 +7,20 @@
 //! rewritten behind a person's back. `netsmith project lock --update` rewrites it on purpose and
 //! `project lock --check` says whether it is current ([`refresh_with`]).
 //!
-//! The lock is the language's (`netsmith_resolve::read_lock`), and the road reads it itself
-//! (`crate::reset::chosen`): [`open`] holds nothing and refuses a lock of 0.12, [`settle_built`]
-//! settles the lock a build made, and [`refresh_with`] refreshes it and converts a lock of 0.12
-//! (`crate::reset::lock`).
+//! The lock is the language's (`netsmith_resolve::read_lock`), and the build reads it itself
+//! ([`read_lock_beside`]): [`open`] holds nothing and refuses a lock of 0.12, [`settle_built`]
+//! settles the lock a build made ([`settle_lock`]), and [`refresh_with`] refreshes it and
+//! converts a lock of 0.12 ([`refresh`], reading the files of 0.12 with [`old_files`]).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use netsmith_resolve::model::SourceLock;
+
 use crate::Libraries;
+
+pub mod old_files;
+pub mod refresh;
 
 /// The lock of a source file: `led.nsm` has `led.lock.toml`.
 pub fn lock_path(source: &Path) -> PathBuf {
@@ -43,7 +49,7 @@ pub fn open(source: &Path, locked: bool, applies: bool) -> Result<Use, String> {
     crate::picks::refuse(source)?;
     let file = lock_path(source);
     if applies {
-        crate::reset::read_lock_beside(source).map_err(|e| format!("error: {e}"))?;
+        read_lock_beside(source).map_err(|e| format!("error: {e}"))?;
     }
     Ok(Use {
         file,
@@ -235,7 +241,7 @@ pub enum Numbering {
 /// `libraries` the footprint of each part read and its hash recorded as it is now (issue #1683),
 /// as `build` reads them; with none, the footprints the lock records are kept as they are.
 ///
-/// A lock of 0.12 is converted (`crate::reset::lock::refresh`).
+/// A lock of 0.12 is converted ([`refresh::refresh`]).
 #[allow(clippy::too_many_arguments)]
 pub fn refresh_with(
     source: &Path,
@@ -247,8 +253,8 @@ pub fn refresh_with(
     numbering: Numbering,
     libraries: Option<&Libraries>,
 ) -> Result<Refresh, String> {
-    crate::reset::lock::refresh(
-        &crate::reset::lock::Source {
+    refresh::refresh(
+        &refresh::Source {
             path: source,
             name,
             text,
@@ -258,7 +264,7 @@ pub fn refresh_with(
         parts,
         numbering,
         libraries,
-        &crate::reset::Settings::default(),
+        &crate::stages::Settings::default(),
     )
 }
 
@@ -272,22 +278,174 @@ pub struct Settled {
 }
 
 /// What the picks of a build do to the lock they were made under: the lock is settled
-/// (`crate::reset::settle_lock_file`), written when there is none and refused with `--locked`
+/// ([`settle_lock_file`]), written when there is none and refused with `--locked`
 /// when it is missing or would change. The file that exists is never rewritten.
 pub fn settle_built(using: &Use, outcome: &crate::Outcome) -> Result<Settled, String> {
-    match &outcome.reset_lock {
-        Some(lock) if !using.off => crate::reset::settle_lock_file(&using.file, lock, using.locked)
-            .map(|s| Settled {
-                wrote: s.wrote,
-                notes: s.notes,
-            }),
+    match &outcome.lock {
+        Some(lock) if !using.off => settle_lock_file(&using.file, lock, using.locked),
         _ => Ok(Settled::default()),
     }
 }
 
 /// Whether the lock beside `source` can be read: one of 0.12 is refused with how to convert it.
 pub fn readable(source: &Path) -> Result<(), String> {
-    crate::reset::read_lock_beside(source)
+    read_lock_beside(source)
         .map(drop)
         .map_err(|e| format!("error: {e}"))
+}
+
+/// The lock beside `path`, if there is one. A lock of the old format is refused with the
+/// command that converts it ([`refresh::old_format`]).
+pub fn read_lock_beside(path: &Path) -> Result<Option<SourceLock>, String> {
+    let file = lock_path(path);
+    match std::fs::read_to_string(&file) {
+        Ok(text) => refresh::parse(&file, &text).map(Some),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", file.display())),
+    }
+}
+
+/// Writes `lock` beside `path` when there is no lock there; says when the one there differs, and
+/// with `locked` refuses both a missing lock and one that differs.
+///
+/// The footprints (ADR 0145) are written with a new lock and never rewritten: a lock with no
+/// footprints of a board is not refused for them, a part built with another footprint follows
+/// its row or the mapping, which say so themselves, and a part whose footprint's geometry is not
+/// the one the lock records is a note each, with `locked` an error.
+pub fn settle_lock(path: &Path, lock: &SourceLock, locked: bool) -> Result<Settled, String> {
+    settle_lock_file(&lock_path(path), lock, locked)
+}
+
+/// [`settle_lock`] with the lock file itself named.
+pub fn settle_lock_file(file: &Path, lock: &SourceLock, locked: bool) -> Result<Settled, String> {
+    let file = file.to_path_buf();
+    let text = netsmith_resolve::write_lock(lock);
+    let old = match std::fs::read_to_string(&file) {
+        Ok(old) => old,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            if locked {
+                return Err(format!(
+                    "error: {} is not there, and --locked needs it",
+                    file.display()
+                ));
+            }
+            std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+            return Ok(Settled {
+                wrote: Some(file),
+                notes: Vec::new(),
+            });
+        }
+        Err(e) => return Err(format!("{}: {e}", file.display())),
+    };
+    if old == text {
+        return Ok(Settled::default());
+    }
+    let before = refresh::parse(&file, &old).map_err(|e| format!("error: {e}"))?;
+    let mut notes = Vec::new();
+    for (unit, board) in &lock.boards {
+        let Some(theirs) = before.boards.get(unit) else {
+            continue;
+        };
+        for (part, now) in &board.footprints {
+            if let Some(was) = theirs.footprints.get(part)
+                && was.footprint == now.footprint
+                && was.hash != now.hash
+            {
+                notes.push(format!(
+                    "{unit}: `{part}`: footprint changed: `{}` is not the one the lock records (hash {} in the lock, {} now)",
+                    now.footprint, was.hash, now.hash
+                ));
+            }
+        }
+    }
+    let without_footprints = |lock: &SourceLock| {
+        let mut lock = lock.clone();
+        for board in lock.boards.values_mut() {
+            board.footprints.clear();
+        }
+        netsmith_resolve::write_lock(&lock)
+    };
+    let differs = without_footprints(lock) != without_footprints(&before);
+    let parts = differing_parts(&before, lock);
+    if locked && differs {
+        // The resolve's `13-lock-moved` is a warning a caller may not print before this error,
+        // so the picks that moved are named here too.
+        let moved = moved_picks(&before, lock);
+        return Err(format!(
+            "error: the build would change {}, and --locked keeps it{}",
+            file.display(),
+            moved
+                .iter()
+                .chain(&parts)
+                .map(|l| format!("\n  {l}"))
+                .collect::<String>()
+        ));
+    }
+    if locked && !notes.is_empty() {
+        return Err(format!(
+            "error: {}, and --locked keeps {}",
+            notes.join("; "),
+            file.display()
+        ));
+    }
+    if differs {
+        let mut said = vec![format!(
+            "the choices made differ from {}; `netsmith project lock --update` records them",
+            file.display()
+        )];
+        said.extend(parts);
+        notes.splice(0..0, said);
+    }
+    Ok(Settled { wrote: None, notes })
+}
+
+/// A line for each part whose pick in `before` is another row in `now`.
+fn moved_picks(before: &SourceLock, now: &SourceLock) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (unit, is) in &now.boards {
+        let Some(was) = before.boards.get(unit) else {
+            continue;
+        };
+        for (key, pick) in &is.picks {
+            if let Some(old) = was.picks.get(key)
+                && (old.mpn != pick.mpn || old.manufacturer != pick.manufacturer)
+            {
+                lines.push(format!(
+                    "{unit}: `{key}` is in the lock as `{}`; the build picks `{}`",
+                    old.mpn, pick.mpn
+                ));
+            }
+        }
+    }
+    lines
+}
+
+/// What a build's lock `now` changes of the file's `before`, a line for each part: a part the
+/// lock has no pick for, a part the lock picks that the board no longer has, and a part the
+/// lock has no designator for. A pick that moved is the resolve's own `13-lock-moved`.
+fn differing_parts(before: &SourceLock, now: &SourceLock) -> Vec<String> {
+    let empty = netsmith_resolve::model::BoardLock::default();
+    let mut lines = Vec::new();
+    let units: BTreeSet<&String> = before.boards.keys().chain(now.boards.keys()).collect();
+    for unit in units {
+        let was = before.boards.get(unit).unwrap_or(&empty);
+        let is = now.boards.get(unit).unwrap_or(&empty);
+        for key in is.picks.keys().filter(|k| !was.picks.contains_key(*k)) {
+            lines.push(format!("{unit}: `{key}` is not in the lock"));
+        }
+        for (key, pick) in was.picks.iter().filter(|(k, _)| !is.picks.contains_key(*k)) {
+            lines.push(format!(
+                "{unit}: `{key}` is in the lock as `{}`, and is no longer a part of the board",
+                pick.mpn
+            ));
+        }
+        for (key, designator) in &is.designators {
+            if !was.designators.contains_key(key) && !is.picks.contains_key(key) {
+                lines.push(format!(
+                    "{unit}: `{key}` has no designator in the lock (it is numbered {designator})"
+                ));
+            }
+        }
+    }
+    lines
 }

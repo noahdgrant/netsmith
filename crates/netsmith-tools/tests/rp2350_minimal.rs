@@ -472,7 +472,7 @@ board Fixture {
         // A part the project's mapping has no row for is mapped by the package table, as
         // `fab` maps it.
         let mapping =
-            netsmith_pipeline::reset::add_packages(&libraries.mapping, [&built.design])
+            netsmith_pipeline::stages::add_packages(&libraries.mapping, [&built.design])
                 .unwrap_or_else(|e| panic!("{e}"));
         let mapped = mapping
             .map(&part.kind, part.package.as_deref())

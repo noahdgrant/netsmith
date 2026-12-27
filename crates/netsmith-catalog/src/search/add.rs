@@ -1,5 +1,5 @@
 //! What `catalog add --from <supplier> <sku or mpn>` (ADR 0143, issue #1460) shares with the
-//! command, [`crate::reset::add_from`]: the pick of the one part a provider's record names, and
+//! command, [`crate::rows::add_from`]: the pick of the one part a provider's record names, and
 //! the report of what was written.
 //!
 //! The provider is asked again for the part ([`super::SearchProvider::record`]): a found part printed by

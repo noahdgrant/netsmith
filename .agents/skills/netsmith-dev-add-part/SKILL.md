@@ -63,7 +63,7 @@ While you choose a footprint's pad sizes (a library file, a generator row, a lan
 
 ## Tests
 
-`netsmith catalog check` first, then the tests that hold std's rows: `cargo test -p netsmith-realize --test main std` (every std definition with a test board, and every catalog loading against its part) and `cargo test -p netsmith-catalog --test main reset::`. Then the gates in `netsmith-dev-verify`.
+`netsmith catalog check` first, then the tests that hold std's rows: `cargo test -p netsmith-realize --test main std` (every std definition with a test board, and every catalog loading against its part) and `cargo test -p netsmith-catalog --test main rows::`. Then the gates in `netsmith-dev-verify`.
 
 Then `cargo test -p netsmith-tools --test main guide::`. A new row can change the guide's messages (the nearest rows named in a failure): run it with `GUIDE_BLESS=1` and read the diff. A guide example that is meant to fail must fail for a reason no row can remove (a rating or a value far beyond any real part, or a requirement that contradicts itself), never because the catalog happens to lack a row; if a new row makes one build, change the example, not the row. The examples' pick locks may move too: `scripts/check-example-locks.sh` says which, and `netsmith project lock --update` in the example, with the diff reviewed, records it.
 

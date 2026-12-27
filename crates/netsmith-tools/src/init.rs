@@ -20,7 +20,7 @@ use netsmith_fabricate::project::{MANIFEST, Manifest, SOURCE_DIR, is_project_nam
 
 /// The starter board: the LED example (`examples/led.nsm`) less its file comment, so the example
 /// and the scaffold cannot drift apart; only the board's name is the project's.
-const TEMPLATE: &str = include_str!("../templates/main.reset.nsm");
+const TEMPLATE: &str = include_str!("../templates/main.nsm");
 const TEMPLATE_BOARD: &str = "LedExample";
 
 /// Names a starter board could clash with: what the template imports.

@@ -155,7 +155,7 @@ fn init_makes_the_project_files_and_says_what_to_run() {
 /// and builds, under the project's name.
 #[test]
 fn init_writes_a_board_that_checks_and_builds() {
-    let root = TempFile::new("project-test-reset", "my-sensor");
+    let root = TempFile::new("project-test", "my-sensor");
     fs::create_dir_all(&root).unwrap();
     init(&root, None).unwrap_or_else(|e| panic!("{e}"));
     let main = read(&root, "src/main.nsm");
@@ -167,13 +167,13 @@ fn init_writes_a_board_that_checks_and_builds() {
     assert_ne!(main, LED.replace("LedExample", "MySensor"));
 
     let path = root.join("src/main.nsm");
-    let checked = common::reset::checked(&path);
+    let checked = common::build::checked(&path);
     assert!(checked.diagnostics.is_empty(), "{}", checked.render());
-    let outcome = common::reset::built(&path).unwrap_or_else(|e| panic!("{e}\n{main}"));
+    let outcome = common::build::built(&path).unwrap_or_else(|e| panic!("{e}\n{main}"));
     let names: Vec<String> = outcome.boards.iter().map(|b| b.label()).collect();
     assert_eq!(names, ["MySensor"]);
     // The resistor and the LED are picked from std's catalogs.
-    let lock = outcome.reset_lock.expect("the reset road gives its lock");
+    let lock = outcome.lock.expect("the build gives its lock");
     for part in ["r1", "led"] {
         assert!(lock.boards["MySensor"].picks.contains_key(part), "{part}: {lock:?}");
     }
@@ -669,12 +669,12 @@ fn the_scaffolded_project_passes_fab() {
     let target = Target::resolve_from(&root, None).unwrap();
     let text = fs::read_to_string(&target.files[0].path).unwrap();
     let loader = target.loader().unwrap();
-    // The parts are mapped as `board fab` maps them (`reset::add_packages`).
+    // The parts are mapped as `board fab` maps them (`stages::add_packages`).
     let mut libraries = netsmith_pipeline::Libraries::standard();
     let outcome =
         netsmith_pipeline::outcome_with(&target.files[0].name, &text, &loader, &BuildPolicy::new(), None)
             .unwrap_or_else(|p| panic!("{}", netsmith_pipeline::render_problems(&p)));
-    libraries.mapping = netsmith_pipeline::reset::add_packages(
+    libraries.mapping = netsmith_pipeline::stages::add_packages(
         &libraries.mapping,
         outcome.boards.iter().map(|b| &b.design),
     )
@@ -1041,8 +1041,8 @@ fn catalog_project(name: &str, manifest_lines: &str, csv: &str) -> TempDir {
 
 /// The board's picks, as the build's lock records them: each part's path and part number.
 fn picks(root: &Path) -> Vec<(String, String)> {
-    let outcome = common::reset::built(&root.join("src/main.nsm")).unwrap_or_else(|e| panic!("{e}"));
-    let lock = outcome.reset_lock.expect("the build gives its lock");
+    let outcome = common::build::built(&root.join("src/main.nsm")).unwrap_or_else(|e| panic!("{e}"));
+    let lock = outcome.lock.expect("the build gives its lock");
     lock.boards["Zz9Board"]
         .picks
         .iter()
@@ -1067,7 +1067,7 @@ fn a_board_uses_an_ic_that_only_the_projects_catalog_file_has() {
 fn with_no_folder_and_no_listing_the_catalog_does_not_exist() {
     let root = catalog_project("unlisted", "catalog_dirs = []", ZZ9_CSV);
     // No folder is read, so the part's family has no file and the build says so (08 4.2.3).
-    let e = common::reset::built(&root.join("src/main.nsm")).err().expect("the build should fail");
+    let e = common::build::built(&root.join("src/main.nsm")).err().expect("the build should fail");
     assert!(e.contains("zz9"), "{e}");
 }
 

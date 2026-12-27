@@ -8,7 +8,7 @@
 //! one, issue 1316. An edge joins the input rail's net of a part (or a module) to its output
 //! rail's net, labelled with the part, and a join in a system joins two ports' nets. A node has
 //! an issue when the demand's top is above the capacity, and says the numbers. The tree is read
-//! from the resolve ([`reset`]) and not from text (ADR 0019); the page lays the cards out (a rail
+//! from the resolve ([`tree`]) and not from text (ADR 0019); the page lays the cards out (a rail
 //! one column right of the rails that feed it, a column of many cards cut into lanes, loads
 //! heaviest first). This file holds what the tree's numbers and issues are made of.
 
@@ -19,7 +19,7 @@ use netsmith_editor::api::{
 use quantity::{Dimension, Quantity};
 
 mod quantity;
-pub mod reset;
+pub mod tree;
 
 /// A location of the build as the editor's API has it.
 pub fn api_location(l: crate::Location) -> Location {

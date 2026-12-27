@@ -2,7 +2,7 @@
 //! sizes each net's tracks with (the old design stage's `guidelines`, whose header had the decisions)
 //! and the design rules check holds the copper of a branch to (issue #1113). It is here, below
 //! both, so the two size copper with one formula. [`sizing_of`] reads a process's copper, rise,
-//! tolerance and via for it, which the old design stage and the reset language's
+//! tolerance and via for it, which the old design stage and the language's
 //! (`netsmith-realize`) both call.
 
 use netsmith_core::{InnerUse, OUNCE_OF_COPPER, Process};

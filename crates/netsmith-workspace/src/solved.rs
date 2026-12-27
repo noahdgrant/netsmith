@@ -6,7 +6,7 @@ use netsmith_core::Sourced;
 use netsmith_editor::api::{Range, Rating, Solved, SolvedRow, Tolerance};
 use netsmith_semantics::units::Dim;
 
-/// The `part`th part of the design the reset road built (by the design's order), which is
+/// The `part`th part of the design the build built (by the design's order), which is
 /// sourced as `source`, or `None` if there is nothing to say, read from the resolve of `trace`.
 ///
 /// The part's value members are slots of the elaborated board, and each slot's range is the
@@ -14,11 +14,7 @@ use netsmith_semantics::units::Dim;
 /// relation such as `.effective_capacitance >= 1uF`
 /// bounds it without stating it. The row's catalog is the family catalog of the order the
 /// resolve picked a row of for the part.
-pub fn of_reset(
-    trace: &netsmith_pipeline::ResetTrace,
-    part: usize,
-    source: &Sourced,
-) -> Option<Solved> {
+pub fn of_trace(trace: &netsmith_pipeline::Trace, part: usize, source: &Sourced) -> Option<Solved> {
     use netsmith_elaborate::model::{OrderRowsRef, Slotted};
 
     let inst_id = *trace.origins.get(part)?;
@@ -42,7 +38,7 @@ pub fn of_reset(
             }
             let dim = dimension_of(&slot_info.ty)?;
             let bounds = *resolved.values.get(slot.index())?;
-            let range = netsmith_pipeline::power::reset::settled_range(dim, bounds)?;
+            let range = netsmith_pipeline::power::tree::settled_range(dim, bounds)?;
             Some((member.name.as_str(), dim, range))
         })
         .collect();

@@ -12,7 +12,7 @@ use netsmith_editor::{
 };
 use netsmith_pipeline::Loader;
 
-use super::{Workspace, reset_source};
+use super::{Workspace, source_names};
 use netsmith_fabricate::project::MANIFEST;
 
 /// Modification time and length of each file, `None` for one that cannot be read.
@@ -138,7 +138,7 @@ impl Workspace {
             .collect();
         entries.extend(drawn);
         // The standard library the source is read with, which the binary embeds.
-        let std: Vec<(String, String)> = netsmith_pipeline::reset::std_sources()
+        let std: Vec<(String, String)> = netsmith_pipeline::std_lib::std_sources()
             .map(|set| {
                 set.modules
                     .into_values()
@@ -158,16 +158,16 @@ impl Workspace {
         entries
     }
 
-    /// On the reset road, the check of the source set the editor's files are read in, for go
+    /// The check of the source set the editor's files are read in, for go
     /// to definition and the outline: around `asked`, a file of the tree with the text the
     /// editor holds, or around the first source on disk. `None` when there is no source on
     /// disk or the set cannot be read (a file of a project outside its `src/`), and then only
     /// what a file itself says is known.
-    pub(super) fn reset_program(
+    pub(super) fn program(
         &self,
         loader: &Loader,
         asked: Option<(&Entry, &str)>,
-    ) -> Option<reset_source::Program> {
+    ) -> Option<source_names::Program> {
         let entries = self.entries();
         let (path, text) = match asked {
             Some((Entry { fs: Some(path), .. }, text)) => (path.clone(), text.to_string()),
@@ -180,15 +180,15 @@ impl Workspace {
                 (source, text)
             }
         };
-        let std = netsmith_pipeline::reset::std_sources().ok()?;
-        let held = netsmith_pipeline::reset::held_of(loader);
-        let (set, _) = netsmith_pipeline::reset::sources_with(&path, &text, std, &held).ok()?;
+        let std = netsmith_pipeline::std_lib::std_sources().ok()?;
+        let held = netsmith_pipeline::sources::held_of(loader);
+        let (set, _) = netsmith_pipeline::sources::sources_with(&path, &text, std, &held).ok()?;
         let root = self.target().project.as_ref().map(|p| canonical(&p.root));
         let on_disk: Vec<(PathBuf, &str)> = entries
             .iter()
             .filter_map(|e| Some((canonical(e.fs.as_ref()?), e.path.as_str())))
             .collect();
-        Some(reset_source::Program::check(&set, |name| {
+        Some(source_names::Program::check(&set, |name| {
             if entries.iter().any(|e| e.path == name) {
                 return Some(name.to_string());
             }
@@ -222,7 +222,7 @@ impl Workspace {
         let loader = self.target().loader().ok();
         let program = loader
             .as_ref()
-            .and_then(|loader| self.reset_program(loader, None));
+            .and_then(|loader| self.program(loader, None));
         let files = self
             .entries()
             .into_iter()
@@ -230,7 +230,7 @@ impl Workspace {
                 let text = self.text_of(&e).ok();
                 let defs = match (&e.role, &text) {
                     (FileRole::Manifest | FileRole::SchematicLayout, _) | (_, None) => Vec::new(),
-                    (_, Some(text)) => reset_source::definitions(
+                    (_, Some(text)) => source_names::definitions(
                         text,
                         program
                             .as_ref()

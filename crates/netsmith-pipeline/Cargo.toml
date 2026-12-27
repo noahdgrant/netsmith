@@ -15,7 +15,7 @@ path = "tests/main.rs"
 netsmith-3d = { path = "../netsmith-3d" }
 netsmith-catalog = { path = "../netsmith-catalog" }
 netsmith-core = { path = "../netsmith-core" }
-# The reset road (#1781, src/reset.rs): the stages of the reset language, to the same Design.
+# The stages of the language (#1781, src/stages.rs), to the Design.
 netsmith-elaborate = { path = "../netsmith-elaborate" }
 netsmith-realize = { path = "../netsmith-realize" }
 netsmith-resolve = { path = "../netsmith-resolve" }

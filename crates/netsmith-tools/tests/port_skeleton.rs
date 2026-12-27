@@ -150,7 +150,7 @@ fn the_skeleton_of_each_ports_original_has_its_nets_in_joins_of_two_sides() {
     for board in BOARDS {
         let text = fs::read_to_string(examples().join(board)).unwrap();
         let original = Netlist::from_kicad_pcb(&text).unwrap();
-        let src = TempDir::new("port-skeleton-reset");
+        let src = TempDir::new("port-skeleton");
         let new = skeleton(&text, board, "Port", &src).unwrap();
         // The header says the board states no process, and the source is formatted.
         assert!(new.source.contains(NO_PROCESS), "{board}");
@@ -244,7 +244,7 @@ part Abc1 {
 
 #[test]
 fn a_part_file_in_the_project_names_the_pins_and_a_footprint_without_one_is_a_gap() {
-    let src = TempDir::new("port-skeleton-reset-own");
+    let src = TempDir::new("port-skeleton-own");
     fs::write(src.join("abc1.nsm"), ABC1).unwrap();
     let s = skeleton(SMALL, "small.kicad_pcb", "Small", &src).unwrap();
     let text = &s.source;
@@ -300,8 +300,8 @@ part Sup5 {
 "#;
 
 #[test]
-fn a_reset_skeleton_with_no_gap_checks_clean_and_resolves() {
-    let project = TempDir::new("port-skeleton-reset-whole");
+fn a_skeleton_with_no_gap_checks_clean_and_resolves() {
+    let project = TempDir::new("port-skeleton-whole");
     let src = project.join("src");
     fs::create_dir_all(&src).unwrap();
     fs::write(src.join("sup5.nsm"), SUP5).unwrap();
@@ -318,7 +318,7 @@ fn a_reset_skeleton_with_no_gap_checks_clean_and_resolves() {
     }
     let main = src.join("main.nsm");
     fs::write(&main, &s.source).unwrap();
-    let (done, errors) = common::reset::resolved(&main, "Whole");
+    let (done, errors) = common::build::resolved(&main, "Whole");
     assert_eq!(errors, Vec::<String>::new(), "{}", s.source);
     // Each part is picked: the supply by its order code, the others from std's catalogs.
     assert_eq!(done.picks.len(), 3, "{:?}", done.picks);

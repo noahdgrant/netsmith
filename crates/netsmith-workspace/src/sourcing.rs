@@ -179,16 +179,13 @@ pub fn bom(
     })
 }
 
-/// The designators whose part has rows near its pick, which the swap offers, on the reset road
-/// (#1864).
+/// The designators whose part has rows near its pick, which the swap offers (#1864).
 fn swaps(data: &BoardData, policy: &BuildPolicy) -> Vec<String> {
-    let Some(trace) = data.built.trace.reset() else {
-        return Vec::new();
-    };
+    let trace = &data.built.trace;
     let resolved = &trace.resolved;
     let project = netsmith_resolve::Project {
         checked: &trace.checked,
-        prefs: netsmith_pipeline::reset::preferences(policy),
+        prefs: netsmith_pipeline::stages::preferences(policy),
         lock: Some(&resolved.lock),
         locked: false,
     };

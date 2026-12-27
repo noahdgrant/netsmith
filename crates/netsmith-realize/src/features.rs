@@ -4,7 +4,7 @@
 //!
 //! A value that is not settled to one (`Settled::Either`) says neither: the part is fitted and
 //! the board house assembles it, as the built-in defaults say (12 2.1). A tune range has no
-//! source in the reset language, so `NotFitted::tune` is `None`.
+//! source in the language, so `NotFitted::tune` is `None`.
 
 use netsmith_core::{Assembly, Features, NotFitted};
 use netsmith_resolve::Settled;

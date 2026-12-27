@@ -47,7 +47,7 @@ board Widget {
 }
 ";
 
-/// The heights the board states, in its physical file: on the reset road a part's `.height` in
+/// The heights the board states, in its physical file: a part's `.height` in
 /// the circuit narrows its row's `height` column (page 08), and a stated height is the physical
 /// file's.
 const PHYSICAL: &str = "\

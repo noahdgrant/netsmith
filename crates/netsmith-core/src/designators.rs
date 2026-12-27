@@ -1,6 +1,6 @@
 //! Reference designators: the order parts are numbered in, and the numbering (owner decisions
-//! of issues #634 and #1653). Both design stages, the old one and the reset
-//! language's (`netsmith-realize`), call this code, so they number a board the same way.
+//! of issues #634 and #1653). The design stage (`netsmith-realize`) calls this
+//! code, so they number a board the same way.
 //!
 //! The rule:
 //! - parts are numbered by path in natural order ([`natural_path_order`]) within their letters,

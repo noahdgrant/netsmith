@@ -1,6 +1,6 @@
-// The system view (on the reset road, the port of two_boards): the boards of the system and the
+// The system view (on the build, the port of two_boards): the boards of the system and the
 // joins of their ports; a board's own members and nets.
-export const fixture = 'two_boards_reset';
+export const fixture = 'two_boards_source';
 
 export async function run({ page, shot, step, expect, section }) {
   step('open the System tab');

@@ -152,7 +152,7 @@ impl Snapshot {
                     nets: b.built.design.nets.len() as u32,
                 })
                 .collect(),
-            systems: self.reset_systems(),
+            systems: self.system_summaries(),
             panels: self
                 .panels
                 .iter()
@@ -176,9 +176,7 @@ impl Snapshot {
         let mut uses: Vec<ModuleUse> = Vec::new();
         for (board, _) in &self.boards {
             let label = board.built.label();
-            if let Some(trace) = board.built.trace.reset() {
-                reset_module_uses(trace, &label, &mut uses);
-            }
+            module_uses_of(&board.built.trace, &label, &mut uses);
         }
         uses.sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
         (!uses.is_empty()).then_some(uses)
@@ -211,22 +209,22 @@ impl Snapshot {
             .ok_or_else(|| ApiError::not_found(format!("there is no board `{name}`")))
     }
 
-    /// The boards of the system `name` the reset road built, by their member names in the
+    /// The boards of the system `name`, by their member names in the
     /// system's order, with their traces (one resolve, the system's).
-    pub fn reset_system(&self, name: &str) -> Vec<(String, &netsmith_pipeline::ResetTrace)> {
+    pub fn system_traces(&self, name: &str) -> Vec<(String, &netsmith_pipeline::Trace)> {
         self.boards
             .iter()
             .filter(|(b, _)| b.built.system.as_deref() == Some(name))
-            .filter_map(|(b, _)| Some((b.built.board.clone(), b.built.trace.reset()?)))
+            .map(|(b, _)| (b.built.board.clone(), &b.built.trace))
             .collect()
     }
 
-    /// The names of the systems the reset road built, in the order of their first board, each
+    /// The names of the systems built, in the order of their first board, each
     /// with the file of that board and its boards' labels.
-    fn reset_systems(&self) -> Vec<SystemSummary> {
+    fn system_summaries(&self) -> Vec<SystemSummary> {
         let mut out: Vec<SystemSummary> = Vec::new();
         for (b, _) in &self.boards {
-            let (Some(system), Some(_)) = (&b.built.system, b.built.trace.reset()) else {
+            let Some(system) = &b.built.system else {
                 continue;
             };
             match out.iter_mut().find(|s| &s.name == system) {
@@ -243,7 +241,7 @@ impl Snapshot {
 }
 
 /// `libraries` with a row of the package table for each part of `boards` its mapping cannot map
-/// (`netsmith_pipeline::reset::add_packages`): the same libraries when it maps them all, else
+/// (`netsmith_pipeline::stages::add_packages`): the same libraries when it maps them all, else
 /// the target's read again with the rows added, since the symbols a reading holds are its own.
 /// Libraries that do not read, or rows that do not add, are left as they are: placing the board
 /// says which part has no footprint.
@@ -265,7 +263,7 @@ fn with_packages(
     let Ok(mut own) = target.libraries() else {
         return libraries.clone();
     };
-    match netsmith_pipeline::reset::add_packages(&own.mapping, boards.iter().map(|b| &b.design)) {
+    match netsmith_pipeline::stages::add_packages(&own.mapping, boards.iter().map(|b| &b.design)) {
         Ok(mapping) => {
             own.mapping = mapping;
             Arc::new(Ok(own))
@@ -583,8 +581,8 @@ impl Workspace {
             };
             match outcome {
                 Ok(outcome) => {
-                    // The reset road's parts are drawn from the package table, as `fab` draws
-                    // them (`reset::add_packages`).
+                    // The build's parts are drawn from the package table, as `fab` draws
+                    // them (`stages::add_packages`).
                     let libraries = with_packages(&target, &libraries, &outcome.boards);
                     // The schematic layout file beside the source file: read once, for all of
                     // its boards. A file that is not there is not wrong; one that does not read
@@ -793,7 +791,7 @@ impl Workspace {
                 }
             }
         }
-        self.check_reset_modules(&target, unsaved, &loader, &mut snapshot);
+        self.check_modules(&target, unsaved, &loader, &mut snapshot);
         // A mistake in a module shows once, however many files import it.
         let mut seen = Vec::new();
         snapshot.problems.retain(|p| {
@@ -805,10 +803,10 @@ impl Workspace {
         snapshot
     }
 
-    /// The modules of a project on the reset road. Its check reads the whole of `src/` with
+    /// The modules of a project. Its check reads the whole of `src/` with
     /// each top-level file, so a mistake in any module is a problem of that file's build
     /// already. A project with no top-level file is checked once, with its first module.
-    fn check_reset_modules(
+    fn check_modules(
         &self,
         target: &netsmith_fabricate::project::Target,
         unsaved: &HashMap<PathBuf, String>,
@@ -831,9 +829,9 @@ impl Workspace {
         else {
             return;
         };
-        let held = netsmith_pipeline::reset::held_of(loader);
-        let set = netsmith_pipeline::reset::std_sources().and_then(|std| {
-            netsmith_pipeline::reset::sources_with(&module.path, &text, std, &held)
+        let held = netsmith_pipeline::sources::held_of(loader);
+        let set = netsmith_pipeline::std_lib::std_sources().and_then(|std| {
+            netsmith_pipeline::sources::sources_with(&module.path, &text, std, &held)
         });
         let set = match set {
             Ok((set, _)) => set,
@@ -842,7 +840,7 @@ impl Workspace {
                 return;
             }
         };
-        let checked = netsmith_semantics::check(&set, &netsmith_pipeline::reset::options());
+        let checked = netsmith_semantics::check(&set, &netsmith_pipeline::std_lib::options());
         for d in &checked.diagnostics {
             let severity = match d.severity {
                 netsmith_semantics::Severity::Error => Severity::Error,
@@ -913,16 +911,13 @@ impl Workspace {
 
     fn detail_of(data: &BoardData) -> BoardDetail {
         let built = &data.built;
-        let parts = match built.trace.reset() {
-            Some(trace) => Self::reset_parts_of(built, trace),
-            None => Vec::new(),
-        };
+        let parts = Self::parts_of_trace(built, &built.trace);
         Self::detail_with(data, parts)
     }
 
-    /// The parts of a board the reset road built (#1781): where each is declared and what the
-    /// resolve worked out for it (#1863), and nothing of the old road's pin requests.
-    fn reset_parts_of(built: &Built, trace: &netsmith_pipeline::ResetTrace) -> Vec<PartInfo> {
+    /// The parts of a built board (#1781): where each is declared and what the resolve worked
+    /// out for it (#1863).
+    fn parts_of_trace(built: &Built, trace: &netsmith_pipeline::Trace) -> Vec<PartInfo> {
         built
             .design
             .parts
@@ -939,12 +934,12 @@ impl Workspace {
                 assembled: source.assembled(),
                 decl: trace.declared(i).map(api_location),
                 scopes: Vec::new(),
-                solved: super::solved::of_reset(trace, i, source),
+                solved: super::solved::of_trace(trace, i, source),
                 pin_requests: None,
                 package_from: trace
                     .origins
                     .get(i)
-                    .and_then(|&inst| reset_value_from(trace, inst, "package")),
+                    .and_then(|&inst| value_from(trace, inst, "package")),
             })
             .collect()
     }
@@ -1050,10 +1045,10 @@ fn note_problem(built: &Built, note: &str, cause: Cause, from_design: bool) -> P
     }
 }
 
-/// Which statement gave the member `name` of the reset road's instance `inst` its value (issue
+/// Which statement gave the member `name` of the build's instance `inst` its value (issue
 /// #625): the last `&=` of its value class, else the `?=` in force. `None` when nothing states it.
-fn reset_value_from(
-    trace: &netsmith_pipeline::ResetTrace,
+fn value_from(
+    trace: &netsmith_pipeline::Trace,
     inst: netsmith_elaborate::model::InstId,
     name: &str,
 ) -> Option<netsmith_editor::api::ValueFrom> {
@@ -1144,13 +1139,9 @@ fn power_problem(built: &Built, issue: &netsmith_pipeline::PowerIssue) -> Proble
     }
 }
 
-/// [`Snapshot::module_uses`] for a board the reset road built: each module instance under the
+/// [`Snapshot::module_uses`] for a board the build built: each module instance under the
 /// board's root, by the file and line of its definition.
-fn reset_module_uses(
-    trace: &netsmith_pipeline::ResetTrace,
-    label: &str,
-    uses: &mut Vec<ModuleUse>,
-) {
+fn module_uses_of(trace: &netsmith_pipeline::Trace, label: &str, uses: &mut Vec<ModuleUse>) {
     use netsmith_elaborate::model::InstKind;
     let board = &trace.resolved.elaborated.board;
     let program = &trace.checked.program;

@@ -513,7 +513,7 @@ pub(super) fn with_placed_board<T>(
         if let Ok(outcome) =
             netsmith_pipeline::outcome_with(&source.name, &text, &loader, &policy, None)
         {
-            libraries.mapping = netsmith_pipeline::reset::add_packages(
+            libraries.mapping = netsmith_pipeline::stages::add_packages(
                 &libraries.mapping,
                 outcome.boards.iter().map(|b| &b.design),
             )

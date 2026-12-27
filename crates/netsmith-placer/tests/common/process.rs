@@ -1,4 +1,4 @@
-//! The process of a board of the new language, as the reset road builds it (switch plan,
+//! The process of a board, as a build builds it (switch plan,
 //! H-proc): std's process, checked, resolved and read at the process seam. The tests of the
 //! placer, the router, netsmith-3d and netsmith-fabricate have it through `common`, and the unit
 //! tests of the placer, the router and netsmith-pcb as a `#[path]` module of their own.
@@ -17,9 +17,9 @@ pub fn board_of<'a>(
     format!("{import}\n\nboard T {{\n    .process: {process} {{\n{body}    }}\n}}\n")
 }
 
-/// The process of the board `T` of `source`, a file of the new language beside std, as the
-/// reset road builds it: checked, resolved, and read at the process seam
-/// (`netsmith_pipeline::reset::process::process_of`, switch plan H-proc). Each inner layer is a
+/// The process of the board `T` of `source`, a file of the language beside std, as a
+/// build builds it: checked, resolved, and read at the process seam
+/// (`netsmith_pipeline::process::process_of`, switch plan H-proc). Each inner layer is a
 /// signal layer there: a plane is an area of the board (P9 4.8 rule 2), which [`with_planes`]
 /// stands for.
 ///
@@ -35,8 +35,7 @@ pub fn process_of(source: &str) -> netsmith_core::Process {
 }
 
 fn resolved_process(source: &str) -> netsmith_core::Process {
-    use netsmith_pipeline::reset;
-    let mut sources = reset::embedded_std().clone();
+    let mut sources = netsmith_pipeline::std_lib::embedded_std().clone();
     let module = netsmith_semantics::ModulePath(vec!["t".into(), "t".into()]);
     sources.modules.insert(
         module.clone(),
@@ -45,7 +44,7 @@ fn resolved_process(source: &str) -> netsmith_core::Process {
             text: source.into(),
         },
     );
-    let checked = netsmith_semantics::check(&sources, &reset::options());
+    let checked = netsmith_semantics::check(&sources, &netsmith_pipeline::std_lib::options());
     assert!(checked.is_ok(), "{}", checked.render());
     let unit = checked
         .program
@@ -65,9 +64,13 @@ fn resolved_process(source: &str) -> netsmith_core::Process {
         .map(|d| d.message.as_str())
         .collect();
     assert!(errors.is_empty(), "{errors:#?}");
-    reset::process::process_of(&checked, &done, netsmith_elaborate::model::InstId::BOARD)
-        .unwrap_or_else(|e| panic!("{e:#?}"))
-        .expect("the board has a process")
+    netsmith_pipeline::process::process_of(
+        &checked,
+        &done,
+        netsmith_elaborate::model::InstId::BOARD,
+    )
+    .unwrap_or_else(|e| panic!("{e:#?}"))
+    .expect("the board has a process")
 }
 
 /// `process` with each inner layer of `planes` (1 is `In1.Cu`) a plane on its net, as the

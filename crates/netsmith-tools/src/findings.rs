@@ -415,10 +415,7 @@ pub fn warnings(built: &Built) -> Vec<Finding> {
         .guidelines
         .iter()
         .map(|g| Finding {
-            path: built
-                .trace
-                .reset()
-                .and_then(|trace| reset_path(trace, &g.message)),
+            path: judged_path(&built.trace, &g.message),
             ..Finding::plain(
                 Severity::Warning,
                 stage_code(Stage::Guideline),
@@ -429,9 +426,9 @@ pub fn warnings(built: &Built) -> Vec<Finding> {
         .collect()
 }
 
-/// The path from the board of the instance the new road's warning `message` judged: the judge's
-/// finding of that message (a guideline of the new road is one, `reset::guidelines`).
-fn reset_path(trace: &netsmith_pipeline::ResetTrace, message: &str) -> Option<String> {
+/// The path from the board of the instance the warning `message` judged: the judge's finding of
+/// that message (a guideline is one, `stages::guidelines`).
+fn judged_path(trace: &netsmith_pipeline::Trace, message: &str) -> Option<String> {
     let finding = trace
         .resolved
         .judged

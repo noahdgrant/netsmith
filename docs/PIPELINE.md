@@ -10,7 +10,7 @@ offer to the pin it names, and each part to its designator.
 `NETSMITH_TIMINGS=1` prints how long each stage took.
 
 The language is the one in `docs/spec/`. The code is the authority:
-`crates/netsmith-pipeline/src/reset.rs` (`outcome_with`) drives stages 1 to 5,
+`crates/netsmith-pipeline/src/stages.rs` (`outcome_with`) drives stages 1 to 5,
 `crates/netsmith-fabricate/src/fab.rs` (`fab_board`) stage 7, and each stage is its own crate,
 named in the diagram. The editor's backend, which runs the stages again on each edit and
 answers the page with what they make, is `crates/netsmith-workspace` (`Workspace`). The supply
@@ -56,7 +56,7 @@ flowchart TD
     prov -- "resolved" --> real
     subgraph S5["5. Realize (netsmith-realize)"]
         real["The Design: designators, pins on pads, net names,<br/>currents and widths, areas on nets, part facts"]
-        bridge["The physical file read into it<br/>(netsmith-pipeline, reset/physical.rs)"]
+        bridge["The physical file read into it<br/>(netsmith-pipeline, physical.rs)"]
         real --> bridge
     end
     side --> bridge
