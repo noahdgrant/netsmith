@@ -759,3 +759,246 @@ Switch PR 4. `netsmith-lang` keeps the physical file's grammar alone (imports, `
 - **Kept as taken:** a search that stops at its budget is an error (`08-search-stopped`); a value the DC analysis reads back is an error (`07-dc-cycle`); the 0.12 note is dropped.
 - **One flag for a strict run.** `--strict` makes every warning an error, `height_unchecked` and `case_unchecked` among them. `--constraints` goes, with no hidden alias and no help text that points to `--strict` (the owner wants no two flags for one thing): a breaking change, with its `docs/MIGRATING.md` entry. Relaxing requirements to warnings stays in the manifest (`constraints = "warn"`).
 - **Not to be argued:** "nothing needs it yet" is no reason to leave a known gap open.
+
+## Open for the owner: how a provider names its catch diode (2026-12-27)
+
+The 2026-12-27 answer says a switching regulator's catch path is stated: `BuckIc` gains `.catch: Diode optional`, `dc switching_regulator` gains an operand `catch: .catch`, and an asynchronous IC's `support` section fills the member (the LMR16006Y's `.catch: Schottky`). Page 07 rule 10, the guess from the output's nets, goes.
+
+The operand is fine. The way a provider fills the member is not something today's language can say. Both designs below give the same page 07 change; they differ in how a provider's diode reaches the operand.
+
+### Why the answer's form fails today
+
+A minimal `generic BuckIc { .catch: Diode optional }` with a provider whose `support` section declares `.catch: Schottky` gives four faults in the checker:
+
+1. **`06-generic-holds-part`, page 06 4.3.1.** A generic holds "a member of a generic of values only ... and no member of a generic with pins". `Diode` has pins: `` a generic holds pins, values, interfaces and relations, and `.catch` is a Diode (generic); each provider holds its own circuit ``.
+2. **`04-optional-not-value`, page 04 4.5.2.** `optional` is for values, and for a pin of a generic or an interface. A part member may not be optional, and "not given" means nothing for one: `only a value may be optional; a pin that may float says so in its pin table`.
+3. **`06-provider-redeclares`, page 06 4.4.1.** A provider narrows and joins its generic's members, and does not declare them again: `` `.catch` is declared by BuckIc, which this part provides; do not declare it again ``. No rule lets a `support` part stand for a generic's member.
+4. **The types, page 06 4.4.2.** std's `Schottky` is a generic of its own, not a provider of `Diode`, so `.catch: Schottky` is not a `Diode`. Writing `generic Schottky provides Diode` would fix the type, but a generic that provides a generic "stands for it with all its own providers": every `.d: Diode` on every board would then be offered the Schottky catalog's rows too.
+
+### What both designs share: page 07
+
+The elements' operands table gains an optional operand:
+
+| Element | Operands |
+|---|---|
+| `switching_regulator` | `input`, `output`, `efficiency`, `catch?` |
+
+Rule 4.2.3 says how `catch:` differs from the other operands: it names a part, not a pin, a rail or a value.
+
+> `catch:` names a member of the part that is itself a part with a `dc diode` statement: a part of the `support` section, the catch diode of an asynchronous buck. A synchronous regulator gives no `catch:`.
+
+Rule 4.2.10 is rewritten:
+
+> **10. A switching regulator's catch diode carries its share of the period.** The diode its `catch:` operand names is the catch path of an asynchronous buck (the LMR16006Y's Schottky from ground to SW). The analysis holds the output at its average, where such a diode blocks, but it conducts the inductor's current while the switch is off. So the analysis gives it `(1 - D) x I`, with `I` what the output gives and `D = Vout / Vin`, the output's voltage over the input's, held to `0..1`. The share enters the anode, leaves the cathode and is the diode's `current:`, on top of what the network's solve gives it. It is in no balance: the output still gives the inductor's whole current, which the switch pin carries while the switch is on, and the input draws what the output gives. So a net the diode is on carries the switch's current and the diode's together. Where the diode sits is the board's: behind a sense resistor, or on a switch node that is not the regulator's output, it carries the same share. A diode that no `catch:` names gets no share, wherever it is.
+
+The errors table gains three rows:
+
+| Error | Example | Message |
+|---|---|---|
+| A `catch:` that names no diode | `catch: .boost`, a capacitor | `` `catch:` names `.boost`, a Capacitor; a catch diode is a part with a `dc diode` statement `` |
+| A catch diode that is a tail | `.catch: 1..2 x Schottky` | `` `catch:` names `.catch`, a tail of 1..2 parts; a regulator has one catch diode `` |
+| One diode named by two regulators | two `dc switching_regulator` (one per rail) with `catch: .catch` | `` `.catch` is the catch diode of two switching regulators (lines 12 and 15); give each its own `` |
+
+The codes are `07-dc-catch-not-diode`, `07-dc-catch-tail` and `07-dc-catch-twice`. The third can happen only inside one part, since every operand is a member of its own part: a dual buck IC with two DC statements, one per rail. In the resolve, `catch_islands` and `catch_params` read the operand, and the search through the nets goes. A 0.13.0 board whose diode the guess found, and that does not name it, still builds, with no share on that diode.
+
+### Option A: the generic declares the member, and a provider's support part fills it
+
+This is the answer as given. It changes three rules on pages 04 and 06, and settles the type with a fourth.
+
+**Page 06 4.3.1** gains a sentence:
+
+> It may hold a member whose type is a generic that parts provide (`.catch: Schottky optional`), when the generic's own providers are parts. Each provider fills it in its `support` section (4.4.1). A path through the generic reaches that member's generic members, as for any picked member (4.3.2).
+
+**Page 04 4.5.2** gains a bullet:
+
+> **A generic's part member may be `optional`** (`.catch: Schottky optional`): a provider may have no such part, and then the member is not given. A rule reads it inside `if given(.catch) { ... }`, or bare into an optional operand of a DC statement (`catch: .catch`). `optional` on a part member anywhere else is an error.
+
+**Page 06 4.4.1** gains a sentence:
+
+> A part fills a generic's part member by declaring it in its `support` section, with the generic's type or a type that provides it: `.catch: Schottky`. That declaration is the one place a provider declares a generic's member. A member that is not `optional` must be filled by every provider.
+
+**The type (page 06 4.4.2),** one of two:
+
+- **A1:** `BuckIc` says `.catch: Diode optional`, and std writes `generic Schottky provides Diode`. Every `Diode` member in every board is then offered Schottky rows (the spread of 4.4.2). The picks of boards with a `Diode` may move, and a design that says `Diode` for a part where leakage matters could get a Schottky.
+- **A2:** `BuckIc` says `.catch: Schottky optional`. Every asynchronous buck datasheet in std asks for a Schottky (the LMR16006Y, SNVSA24 p.13), and no pick moves. An IC that asks for an ultrafast diode would need `BuckIc`'s type widened later.
+
+The new errors:
+
+| Error | Example | Message | Code |
+|---|---|---|---|
+| A provider that leaves a required part member empty | `.catch: Schottky` in `BuckIc`, and a provider with no `.catch` | `` BuckIc's `.catch` is a part every provider carries; declare it in the support section `` | `06-member-not-filled` |
+| A provider that fills it outside `support` | `.catch: Schottky` beside the pin table | the existing `06-part-holds-part` | |
+| A filling type that does not provide the member's | `.catch: Zener` for `.catch: Schottky` | `` BuckIc's `.catch` is a Schottky, and Zener does not provide it `` | `06-fill-not-provider` |
+| `optional` on a part member outside a generic | `.d: Diode optional` in a module | `` only a value, or a generic's part member, may be optional `` (new words for `04-optional-not-value`) | |
+
+The example, with A2:
+
+```
+generic BuckIc {
+    .kind ?= PartKind::BuckIc
+    .vin: Rail
+    .sw: Rail
+    .fb: Pin input
+    .sw.neg ~ .vin.neg
+    .efficiency: Number
+    .max_output_current: Current
+    /// The catch diode of an asynchronous IC, from its support section; none in a
+    /// synchronous one.
+    .catch: Schottky optional
+
+    dc switching_regulator(input: .vin, output: .sw, efficiency: .efficiency,
+                           catch: .catch)
+    -.sw.current <= .max_output_current
+
+    // What every asynchronous buck's datasheet asks of its catch diode, stated once.
+    if given(.catch) {
+        .catch.max_reverse_voltage >= max(.vin.voltage)
+        .catch.max_forward_current >= -.sw.current
+    }
+}
+
+part Lmr16006y provides BuckIc {
+    .max_output_current &= 0.6A
+    pins {
+        .cb      passive "CB"   "1" must_join
+        .vin.neg power   "GND"  "2"
+        .fb      input   "FB"   "3"
+        .vin.pos power   "VIN"  "5"
+        .sw.pos  power   "SW"   "6"
+    }
+    support {
+        .boost: Capacitor { .capacitance &= 100nF +/- 20% }
+        .cb ~> .boost ~> .sw.pos
+        .catch: Schottky                    // fills BuckIc's `.catch`
+        .catch.anode ~ .vin.neg
+        .catch.cathode ~ .sw.pos
+        .catch.max_reverse_voltage >= max(.vin.voltage) * 1.25   // SNVSA24 p.13
+    }
+    order (.mpn, .manufacturer, .package, .efficiency) {
+        "LMR16006YDDCR" "Texas Instruments" "SOT-23-6" 0.75..0.90 source "..."
+    }
+}
+
+part Tps54202 provides BuckIc {             // synchronous: no `.catch`
+    .max_output_current &= 2A
+    pins {
+        .vin.neg power   "GND"  "1"
+        .sw.pos  power   "SW"   "2"
+        .vin.pos power   "VIN"  "3"
+        .fb      input   "FB"   "4"
+        .boot    passive "BOOT" "6" must_join
+    }
+    support {
+        .boost: Capacitor { .capacitance &= 100nF +/- 20% }
+        .boot ~> .boost ~> .sw.pos
+    }
+    order (.mpn, .manufacturer, .package, .efficiency) from "tps54202"
+}
+
+board BuckBench {
+    .v12: Rail { .voltage &= 12V +/- 5%; .pos.net &= "12V" }
+    .v3v3: Rail { .pos.net &= "3V3" }
+    .reg: Buck<Lmr16006y> { .vout.voltage &= 3.3V +/- 5% }
+    .v12 ~ .reg.vin
+    .reg.vout ~ .v3v3
+    .reg.ic.catch.max_forward_current >= 1A    // reaches the support part
+}
+```
+
+**What it costs.** Pages 04 and 06 (three rules, two error rows and one changed message), page 07 as above. In the crates: `netsmith-semantics` (`kinds.rs`, `optional.rs`, `provides.rs`, `dc.rs`), `netsmith-elaborate` (a generic's part member that a provider fills is the support part; one it leaves empty is no instance), `netsmith-resolve` (the operand). In std: `regulator.nsm` only. The LMR16006Y's support section keeps its lines, and the ratings every catch diode needs can move up into `BuckIc`. With A1, `diode.nsm` too, and the locks of every example with a `Diode` are checked again.
+
+**What it makes possible beyond the catch diode.** A generic can name any part of its providers' application circuits that some have and others lack, and state once what every such part must meet: an LDO's output capacitor where its datasheet requires one, a crystal oscillator IC's load capacitors, a PHY's magnetics. A board or a module that leaves the IC open (`Buck<Ic>`, `BuckConverter`) reaches those parts through the generic (`.reg.ic.catch`), which it cannot do today, where a path through a picked member reaches the generic's members only (06 4.3.2).
+
+**Its risks.** A1 spreads Schottky rows into every `Diode` pick. Both A1 and A2 add a second way for a member to come into being in a part (declared in its body, or filled from its generic). That is the exception to 4.4.1's "does not declare `G`'s members again", and every stage that walks a provider's members must know it.
+
+### Option B: each provider states its own DC statement
+
+The language changes on page 07 only. `BuckIc` states no DC statement. Each provider writes its own, which page 07 4.2.1 already allows ("A generic may state it for its providers, who then do not"). An asynchronous one adds `catch: .catch`, naming its own support part, which is already a member of the part (06 4.1.2).
+
+```
+generic BuckIc {
+    .kind ?= PartKind::BuckIc
+    .vin: Rail
+    .sw: Rail
+    .fb: Pin input
+    .sw.neg ~ .vin.neg
+    .efficiency: Number
+    .max_output_current: Current
+    // No DC statement: each provider states its own power balance.
+    -.sw.current <= .max_output_current
+}
+
+part Lmr16006y provides BuckIc {
+    .max_output_current &= 0.6A
+    pins {
+        .cb      passive "CB"   "1" must_join
+        .vin.neg power   "GND"  "2"
+        .fb      input   "FB"   "3"
+        .vin.pos power   "VIN"  "5"
+        .sw.pos  power   "SW"   "6"
+    }
+    support {
+        .boost: Capacitor { .capacitance &= 100nF +/- 20% }
+        .cb ~> .boost ~> .sw.pos
+        .catch: Schottky
+        .catch.anode ~ .vin.neg
+        .catch.cathode ~ .sw.pos
+        .catch.max_reverse_voltage >= max(.vin.voltage) * 1.25   // SNVSA24 p.13
+        .catch.max_forward_current >= -.sw.current
+    }
+    dc switching_regulator(input: .vin, output: .sw, efficiency: .efficiency,
+                           catch: .catch)
+    order (.mpn, .manufacturer, .package, .efficiency) {
+        "LMR16006YDDCR" "Texas Instruments" "SOT-23-6" 0.75..0.90 source "..."
+    }
+}
+
+part Tps54202 provides BuckIc {             // synchronous: no `catch:`
+    .max_output_current &= 2A
+    pins {
+        .vin.neg power   "GND"  "1"
+        .sw.pos  power   "SW"   "2"
+        .vin.pos power   "VIN"  "3"
+        .fb      input   "FB"   "4"
+        .boot    passive "BOOT" "6" must_join
+    }
+    support {
+        .boost: Capacitor { .capacitance &= 100nF +/- 20% }
+        .boot ~> .boost ~> .sw.pos
+    }
+    dc switching_regulator(input: .vin, output: .sw, efficiency: .efficiency)
+    order (.mpn, .manufacturer, .package, .efficiency) from "tps54202"
+}
+
+board BuckBench {
+    .v12: Rail { .voltage &= 12V +/- 5%; .pos.net &= "12V" }
+    .v3v3: Rail { .pos.net &= "3V3" }
+    .reg: Buck<Lmr16006y> { .vout.voltage &= 3.3V +/- 5% }
+    .v12 ~ .reg.vin
+    .reg.vout ~ .v3v3
+    .reg.ic.catch.max_forward_current >= 1A    // reaches it: the board names the IC
+}
+```
+
+std's real statement also carries page 14's operands (`enable:`, `enable_threshold:`, `enable_delay:`, `soft_start:`, `reverse_drop:`), so each provider repeats four lines, not two.
+
+**What it costs.** Page 07 as above, nothing on 04 or 06. In the crates: `netsmith-semantics` (`dc.rs`, the operand and its three errors) and `netsmith-resolve`. In std: `regulator.nsm`, where the statement moves from `BuckIc` into the LMR16006Y, the LT8641, the RT8059 and the TPS54202. Outside std: `examples/two_buck`'s `BenchBuck`, the buck parts of the test fixtures (elaborate's `Zbuck` and `Zbuck2`, resolve's `Tps54202`), and every place in the guide and the skills that shows a project's own `BuckIc` provider.
+
+**Breaking.** A project's own `part X provides BuckIc` written for 0.13.0 has no DC statement of its own, since `BuckIc` gave it one. After B it is a boundary (07 4.2.4): it builds, but holds no output and draws nothing, and the relations that read its currents are listed as not evaluated. Nothing in Rust may name `BuckIc` to turn that into an error (spec page 12), so it needs `!`, a `docs/MIGRATING.md` entry, and, so that the silence is caught, a question on page 10 that a std `check` could ask of a provider (whether it states a DC statement), which the language does not have today.
+
+**What it makes possible beyond the catch diode.** Nothing new. It uses rules the language already has.
+
+**Its risks.** The power balance, which is true of every buck IC, is written once per IC instead of once in the generic, so two providers can drift (one leaves out `reverse_drop:`, one names the wrong rail). The ratings every catch diode needs stay in each provider. A board that leaves the IC open (`BuckConverter`) cannot reach the catch diode.
+
+### Recommendation
+
+**A, with A2 (`.catch: Schottky optional`).** I first leaned to B as the smaller change, and on the design rules it loses:
+
+- **"Libraries state only what is always true."** The power balance is always true of a buck IC, and that is why `BuckIc` states it. B moves an always-true statement down into every provider. A keeps it in the generic, and lets the generic state once what every catch diode must meet.
+- **"One correct way."** B leaves two places a buck's DC physics can live, the generic or the part, and std would use the part while a reader of 07 4.2.1 expects the generic. A's new form, filling a generic's part member, is a single rule with no second spelling. A2 adds no second way to pick a diode, where A1 would quietly widen every `Diode`.
+- **"The user chooses the level of abstraction, and each level is complete."** Under B, a board that asks for `BuckConverter` can say nothing about the catch diode its pick carries. Under A it reaches `.reg.ic.catch` through the generic, as it reaches `.reg.ic.fb`.
+- **"A part states its own requirements."** Both keep the datasheet's ratings in the part. A also lets the shared ones live in the generic, with the part's citation kept where it tightens them.
+
+What A costs is three rules on two pages and changes in three crates, against one page and two crates for B. B also breaks every project's own `BuckIc` provider without a word. The same need will come back for the next generic with an optional application part, so the language change is worth making now.
+
+Not settled by either: whether a required (not `optional`) part member of a generic is allowed. A allows it as worded above. A narrower A would allow only `optional` ones.
