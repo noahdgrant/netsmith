@@ -98,9 +98,9 @@ fn a_part_that_gives_no_height_is_named_and_the_rows_heights_are_checked() {
 }
 
 #[test]
-fn strict_constraints_make_a_height_not_given_an_error() {
+fn strict_makes_a_height_not_given_an_error() {
     let root = project("heights-strict", "", "10mm");
-    let run = fab(&root, &["--constraints", "error"]);
+    let run = fab(&root, &["--strict"]);
     assert!(!run.status.success(), "{}", text(&run));
     assert!(
         text(&run).contains(&format!(
@@ -111,9 +111,45 @@ fn strict_constraints_make_a_height_not_given_an_error() {
     );
     // A height the circuit states for it is checked, and the strict run passes.
     let root = project("heights-stated", "    .spare.height &= 0.5mm\n", "10mm");
-    let run = fab(&root, &["--constraints", "error"]);
+    let run = fab(&root, &["--strict"]);
     assert!(run.status.success(), "{}", text(&run));
     assert!(!text(&run).contains("is unchecked"), "{}", text(&run));
+}
+
+/// `netsmith` with `args`, as [`fab`] runs it.
+fn netsmith(cwd: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_netsmith"))
+        .args(args)
+        .current_dir(cwd)
+        .env("NETSMITH_NO_KICAD", "1")
+        .env_remove("NETSMITH_STD")
+        .env_remove("NETSMITH_RESET_STD")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn layout_check_warns_of_a_height_not_given_and_strict_makes_it_an_error() {
+    let root = project("heights-layout-check", "", "10mm");
+    let set = netsmith(
+        &root,
+        &["layout", "set", "spare", "--file", "src/main.nsm", "--at", "15,10", "--lock"],
+    );
+    assert!(set.status.success(), "{}", text(&set));
+    let check = |strict: bool| {
+        let mut args = vec!["layout", "check", "--file", "src/main.nsm"];
+        if strict {
+            args.push("--strict");
+        }
+        netsmith(&root, &args)
+    };
+    let run = check(false);
+    assert!(run.status.success(), "{}", text(&run));
+    assert!(text(&run).contains("is unchecked"), "{}", text(&run));
+    // `--strict` makes every warning an error (the owner, 2026-12-27).
+    let run = check(true);
+    assert_eq!(run.status.code(), Some(1), "{}", text(&run));
+    assert!(text(&run).contains("is unchecked"), "{}", text(&run));
 }
 
 #[test]

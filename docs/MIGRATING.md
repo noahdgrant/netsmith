@@ -268,6 +268,14 @@ The physical file keeps its form in this release; its new form (`docs/spec/physi
 
 ### Errors in the source, the files beside it and the command line
 
+- **`--constraints` is gone; `--strict` is the one flag of a strict run (the owner's decision of 2026-12-27, `docs/research/checker-open-questions.md`).** `board fab` and `project order` took `--constraints warn|error`, a second strict flag beside `--strict`: `error` made a part of unknown height under a limit (`height_unchecked`) and a case model's fit not checked (`case_unchecked`) errors, and `warn` listed unmet requirements on where parts go as warnings for one run. The flag is now refused with clap's own error, `error: unexpected argument '--constraints' found`. `--strict` makes every warning an error on every command that has it (`board check`, `board build`, `board fab`, `project order`, `layout check`, `project lint`): the guideline findings as before, and now `height_unchecked`, `case_unchecked` and an unmet requirement even where netsmith.toml says `constraints = "warn"`. A requirement is made a warning only in netsmith.toml. `constraints = "warn"` and `constraints = "error"` in netsmith.toml keep working as they did (`"error"`, written out, still makes what `fab` could not check an error).
+
+  | Old | New |
+  |---|---|
+  | `netsmith board fab --constraints error` | `netsmith board fab --strict` (which also makes the guideline findings errors), or `constraints = "error"` in `[project]` of netsmith.toml |
+  | `netsmith board fab --constraints warn` | `constraints = "warn"` in `[project]` of netsmith.toml, or `netsmith board fab --for-review` to look at the board without an order |
+  | `netsmith project order NAME --constraints warn` | `constraints = "warn"` in `[project]` of netsmith.toml |
+
 - **The `kelvin` guideline statement is cut (question 13 of `docs/spec/physical/questions.md`).** A part's `layout` block took `kelvin NAME SELECTOR to .pin` (issue #1148), a sense pin the router routed alone from the pad it senses, with the pours of its net carved round its copper (issue #1174). No part, example or catalog stated it, so it was cut with the router's code for it. The statement is now an error of the parser: `` expected `source "..."`, a guideline statement (`near`, `away`, `loop`, `keepout`, `edge`, `vias`, `route`) or `}` in a `layout` block, found `kelvin` ``. Delete the line. The sense pin is then routed as any other line of its net; where the datasheet's Kelvin connection matters, draw the sense track in the routes file (`netsmith routes`), lock its net, and keep a pour of the net off it with a keepout. The board file no longer holds the rule areas named `kelvin U1.1`.
 
   | Old | New |

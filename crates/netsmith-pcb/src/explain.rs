@@ -31,7 +31,7 @@
 //! protrusion wherever its window puts it, is one more proved kind when the rule refuses it
 //! wherever it is put (`protrusion.rs`). `fab` writes the
 //! block to `placement-failure.txt` and stops before routing when the placer, with no layout
-//! file, ended with a requirement not met (`--constraints warn` and a layout file leave that to
+//! file, ended with a requirement not met (`constraints = "warn"` and a layout file leave that to
 //! the check after routing). A hole to hole or hole to copper fault names the pad of each hole.
 //!
 //! **Before the placer starts** (ADR 0045 section 14, issue #99). [`before_placing`] runs on the parts as loaded, after `constraints::plan`
@@ -57,7 +57,7 @@
 //! - *Locks are not proved against*: the editor lets a person drag a part to change its lock,
 //!   so a board that a lock leaves with findings is placed and shown with them. A lock that
 //!   breaks a requirement is refused before placing by `constraints::plan`.
-//! - With `--constraints warn` (or `constraints = "warn"`) the conflicting lines are warnings
+//! - With `constraints = "warn"` (and no `--strict`) the conflicting lines are warnings
 //!   and the placer runs as before; the two faults about a part are errors, since they are not
 //!   requirements. A suspicion that is not proved is left to the check after placing.
 //! - The editor shows the same as `constraint` findings at the sheet's origin, since there is no
@@ -65,7 +65,7 @@
 //!
 //! A part that states a face against its module's face is refused by the checker when the board
 //! is built (`enclosure_sensor.rs`), also before any placing. The report of where the placer
-//! ended stays for what the pre-check cannot prove, and for `--constraints warn`. What is proved
+//! ended stays for what the pre-check cannot prove, and for `constraints = "warn"`. What is proved
 //! and what is left to the check after placing are as listed above, accepted as built by the owner.
 
 use std::collections::BTreeSet;

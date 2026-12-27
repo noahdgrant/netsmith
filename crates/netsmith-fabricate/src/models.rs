@@ -41,8 +41,8 @@ pub struct Located {
     /// A path outside the project, an absolute path, or two statements that name two files.
     pub errors: Vec<String>,
     /// A case model's file that is not there (ADR 0109): the board's fit in its case is not
-    /// checked. A warning, and an error when constraints are strict (`fab --constraints
-    /// error` or `constraints = "error"`), as a part of unknown height under a limit is.
+    /// checked. A warning, and an error when constraints are strict (`--strict` or
+    /// `constraints = "error"`), as a part of unknown height under a limit is.
     pub unchecked: Vec<String>,
     /// What the project's model table did, for a project that has one (issue #763): how many
     /// parts it gave a model, and which parts are drawn with no model at all. Printed as a

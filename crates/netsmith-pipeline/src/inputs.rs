@@ -86,7 +86,7 @@ impl Loader {
 /// What the project's manifest and the command line say a build does with what it finds: the
 /// supply channels in their order, whether a guideline finding stops it (`guidelines = "error"`
 /// or `--strict`, ADR 0036), and whether a placement requirement it does not meet is only a
-/// warning (`constraints = "warn"` or `--constraints warn`, ADR 0045).
+/// warning (`constraints = "warn"` and no `--strict`, ADR 0045).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BuildPolicy {
     /// The project's channels (`[supply] channels`), empty for [`Channel::DEFAULT`].

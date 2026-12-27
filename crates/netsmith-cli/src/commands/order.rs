@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use clap::Args as ClapArgs;
 
 use super::common;
-use super::fab::{self, Constraints, OrderRequest};
+use super::fab::{self, OrderRequest};
 
 #[derive(Debug, PartialEq, ClapArgs)]
 #[command(args_override_self = true)]
@@ -39,7 +39,11 @@ pub struct Args {
     /// installed.
     #[arg(long)]
     pub cross_check: bool,
-    /// Make guideline findings, and a part with no room among locked parts, errors for this run.
+    /// Make every warning an error for this run, as `board fab --strict`.
+    ///
+    /// The guideline findings, a part with no room among locked parts, a part of unknown height
+    /// under a limit, a case model's fit not checked, and an unmet requirement on where a part
+    /// goes even when netsmith.toml says `constraints = "warn"`.
     #[arg(long)]
     pub strict: bool,
     /// Stop when the pick lock or the pin file of a source file of the order would change.
@@ -59,9 +63,6 @@ pub struct Args {
     /// Exits 1 when there is one.
     #[arg(long, conflicts_with = "allow_drc_violations")]
     pub all_refusals: bool,
-    /// Whether an unmet requirement on where a part goes stops the order, over netsmith.toml.
-    #[arg(long, value_enum)]
-    pub constraints: Option<Constraints>,
     /// Leave the boards' 3D scenes (`<board>.glb`) out of the packages.
     #[arg(long)]
     pub no_glb: bool,
@@ -121,7 +122,6 @@ pub fn run(args: Args) -> ExitCode {
             args.locked,
             args.accept_via_in_pad,
             args.all_refusals,
-            args.constraints.map(|c| c == Constraints::Warn),
             args.no_glb,
             args.no_step,
             args.no_pdf,

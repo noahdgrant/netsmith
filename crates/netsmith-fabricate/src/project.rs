@@ -122,9 +122,11 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guidelines: Option<String>,
     /// What a requirement on where a part goes that the placed board does not meet is
-    /// (ADR 0045): `"error"`, the default, stops `fab`; `"warn"` lists it. A run can ask
-    /// for the second with `--constraints warn`. It is not a guideline: `guidelines` and
-    /// `--strict` do not govern it.
+    /// (ADR 0045): `"error"`, the default, stops `fab`; `"warn"` lists it, unless the run is
+    /// `--strict`, which makes every warning an error. `"error"` written out also makes what
+    /// `fab` could not check (a part of unknown height under a limit, a case model's fit) an
+    /// error, as `--strict` does ([`crate::fab::constraints_strict`]). `guidelines` does not
+    /// govern it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub constraints: Option<String>,
     /// What `fab` may do with the pins that pin requests got when a board does not route

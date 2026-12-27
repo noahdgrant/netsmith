@@ -554,8 +554,8 @@ pub struct FitFinding {
 /// How a finding stops `fab` (ADR 0109).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Weight {
-    /// An error that stops `fab`: `--allow-drc-violations` and `--constraints warn` never waive
-    /// it.
+    /// An error that stops `fab`: `--allow-drc-violations` and `constraints = "warn"` never
+    /// waive it.
     Error,
     /// A warning, and an error when constraints are strict.
     Unchecked,

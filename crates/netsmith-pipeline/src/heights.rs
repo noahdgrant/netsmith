@@ -45,9 +45,9 @@
 //!   height whose body (`F.Fab`, else the courtyard) overlaps a limit on its face and is over
 //!   it by more than half a micrometre; it stops `fab`. `netsmith_pcb::stage::Placed::heights_unchecked` lists the
 //!   parts with no height under a limit: a warning in `fab`, `fab-notes.txt` and the editor
-//!   (`height_unchecked`), an error when constraints are strict (`board fab --constraints error` or
-//!   `constraints = "error"` written in the manifest; `--constraints warn` wins; the owner's
-//!   reading, 2026-11-03). A label has no body and is left out.
+//!   (`height_unchecked`), an error when constraints are strict (`--strict`, or
+//!   `constraints = "error"` written in the manifest; the owner's readings, 2026-11-03 and
+//!   2026-12-27). A label has no body and is left out.
 //! - *The placer.* The annealer keeps a part of known height out of a zone it is over, on its
 //!   face, with the hard cost of a keepout for parts, measured on the body grown by
 //!   `HEIGHT_ZONE_MARGIN` (0.25 mm, the placer's keepout gap; owner, 2026-11-04: the body plus a

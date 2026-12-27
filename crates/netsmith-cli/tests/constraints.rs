@@ -93,7 +93,7 @@ fn run_fab(name: &str, manifest: &str, args: &[&str]) -> std::process::Output {
 }
 
 #[test]
-fn the_command_line_over_rules_the_manifest_both_ways() {
+fn the_manifest_relaxes_a_requirement_and_strict_makes_it_an_error_again() {
     if !have_libraries() {
         return;
     }
@@ -102,24 +102,20 @@ fn the_command_line_over_rules_the_manifest_both_ways() {
     let run = run_fab("cli-default", "", &[]);
     assert!(!run.status.success(), "{}", said(&run));
     assert!(said(&run).contains("error [constraint] constraint power_in.place.left"));
-    // `--constraints warn` is a warning for one run.
-    let run = run_fab("cli-warn", "", &["--constraints", "warn"]);
-    assert!(run.status.success(), "{}", said(&run));
-    assert!(said(&run).contains("warning [constraint] constraint power_in.place.left"));
-    // The manifest says warn: a warning; `--constraints error` makes it an error again.
+    // The manifest says warn: a warning.
     let warn = "constraints = \"warn\"";
     let run = run_fab("manifest-warn", warn, &[]);
     assert!(run.status.success(), "{}", said(&run));
-    let run = run_fab("manifest-warn-forced", warn, &["--constraints", "error"]);
+    assert!(said(&run).contains("warning [constraint] constraint power_in.place.left"));
+    // `--strict` makes every warning an error, over the manifest's warn (the owner,
+    // 2026-12-27).
+    let run = run_fab("manifest-warn-strict", warn, &["--strict"]);
     assert!(!run.status.success(), "{}", said(&run));
     assert!(said(&run).contains("error [constraint] constraint power_in.place.left"));
-    // The manifest says error: `--constraints warn` wins.
-    let run = run_fab(
-        "manifest-error",
-        "constraints = \"error\"",
-        &["--constraints", "warn"],
-    );
-    assert!(run.status.success(), "{}", said(&run));
+    // The manifest says error, as the default is: an error.
+    let run = run_fab("manifest-error", "constraints = \"error\"", &[]);
+    assert!(!run.status.success(), "{}", said(&run));
+    assert!(said(&run).contains("error [constraint] constraint power_in.place.left"));
     // `--allow-drc-violations` does not help.
     let run = run_fab("cli-allow", "", &["--allow-drc-violations"]);
     assert!(!run.status.success(), "{}", said(&run));
@@ -167,7 +163,7 @@ fn the_json_report_has_each_requirement_not_met_with_its_numbers() {
         "{left}"
     );
     // A warning: each is a finding of its own, with its numbers.
-    let run = run_fab("json-warn", "", &["--format", "json", "--constraints", "warn"]);
+    let run = run_fab("json-warn", "constraints = \"warn\"", &["--format", "json"]);
     assert!(run.status.success());
     let doc: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap();
     let warning = doc["findings"]

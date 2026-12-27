@@ -148,26 +148,22 @@ fn board3d_lists_the_case_models_and_every_finding_with_its_numbers() {
 #[test]
 fn fab_refuses_a_collision_with_the_case_whatever_the_flags_say() {
     let dir = project("case-fit-fab-collision", |p| p);
-    for flags in [
-        &["--allow-drc-violations"][..],
-        &["--constraints", "warn", "--allow-drc-violations"][..],
-    ] {
-        let mut args = vec!["board", "fab", "case_fit.nsm", "--out", "fab"];
-        args.extend_from_slice(flags);
-        let run = netsmith(&dir, &args);
-        let err = String::from_utf8_lossy(&run.stderr);
-        assert_eq!(run.status.code(), Some(1), "{flags:?}: {err}");
-        assert!(
-            err.contains("error: Cased: case_collision: J3 (`tall`), 9.00 mm tall (stated), is inside the solid `lid`")
-                && err.contains("neither `--allow-drc-violations` nor `--constraints warn` waives it"),
-            "{err}"
-        );
-        assert!(!dir.join("fab/Cased/fab-notes.txt").exists());
-    }
+    let run = netsmith(
+        &dir,
+        &["board", "fab", "case_fit.nsm", "--out", "fab", "--allow-drc-violations"],
+    );
+    let err = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(run.status.code(), Some(1), "{err}");
+    assert!(
+        err.contains("error: Cased: case_collision: J3 (`tall`), 9.00 mm tall (stated), is inside the solid `lid`")
+            && err.contains("neither `--allow-drc-violations` nor `constraints = \"warn\"` waives it"),
+        "{err}"
+    );
+    assert!(!dir.join("fab/Cased/fab-notes.txt").exists());
 }
 
 #[test]
-fn fab_writes_the_case_findings_in_the_notes_and_strict_constraints_refuse_an_unchecked_fit() {
+fn fab_writes_the_case_findings_in_the_notes_and_strict_refuses_an_unchecked_fit() {
     let lower = |p: String| p.replace(".tall.height &= 9mm", ".tall.height &= 5mm");
     let dir = project("case-fit-fab-notes", lower);
     let run = netsmith(&dir, &["board", "fab", "case_fit.nsm", "--out", "fab"]);
@@ -201,8 +197,7 @@ fn fab_writes_the_case_findings_in_the_notes_and_strict_constraints_refuse_an_un
             "case_fit.nsm",
             "--out",
             "fab",
-            "--constraints",
-            "error",
+            "--strict",
         ],
     );
     let err = String::from_utf8_lossy(&run.stderr);
@@ -414,8 +409,6 @@ fn stated_pins_below_the_far_face_are_measured_against_the_case() {
             "case_fit.nsm",
             "--out",
             "fab",
-            "--constraints",
-            "warn",
             "--allow-drc-violations",
         ],
     );

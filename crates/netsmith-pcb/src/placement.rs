@@ -106,7 +106,7 @@ pub struct PlaceOptions {
     /// with its part, so the annealer keeps the other parts out of it where the part is, as
     /// the check does (`Placed::check_placement`).
     pub carried: Vec<CarriedZone>,
-    /// Constraints are warnings for this run (`--constraints warn`, ADR 0045): lines that the
+    /// Constraints are warnings for this run (`constraints = "warn"`, ADR 0045): lines that the
     /// check before placing proves cannot all hold are listed as warnings and the placer runs
     /// as ever, instead of stopping the board. A courtyard past an edge nobody stated, or a
     /// part bigger than the outline, stays an error: it is not a requirement.

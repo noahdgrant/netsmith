@@ -3,12 +3,12 @@
 //!
 //! **What was built and decided for the requirements** (ADR 0045 sections 8 and 9; the owner
 //! decided on 2026-11-02). A violated requirement is an error that blocks `fab`, with its own
-//! key `constraints = "error" | "warn"` under `[project]` in `netsmith.toml` and `fab
-//! --constraints warn|error` for one run (both exist, the flag wins over the key, `build`
-//! measures nothing). It is not a guideline: `guidelines` and `--strict` do not govern it,
-//! because the user wrote it (ADR 0030 decision 3). There is no waiver: `--allow-drc-violations`
+//! key `constraints = "error" | "warn"` under `[project]` in `netsmith.toml` (`build` measures
+//! nothing). It is not a guideline: `guidelines` does not govern it, because the user wrote it
+//! (ADR 0030 decision 3); `--strict`, which makes every warning an error, makes it an error over
+//! `warn` (the owner, 2026-12-27). There is no waiver: `--allow-drc-violations`
 //! never lets one through, `package` refuses with `Error::Constraints`, which says that only
-//! `constraints = "warn"` or `--constraints warn` relaxes it, and to relax a requirement a
+//! `constraints = "warn"` relaxes it, and to relax a requirement a
 //! person edits the range, which is in the diff. The notes of a package say how many of the
 //! requirements are satisfied and, with `warn`, how many are not and that they are warnings. An
 //! unchecked height is always a warning unless constraints are strict (`heights.rs`).

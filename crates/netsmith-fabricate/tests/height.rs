@@ -449,16 +449,16 @@ fn a_height_nobody_stated_is_a_warning_by_default_and_an_error_when_constraints_
 }
 
 #[test]
-fn constraints_are_strict_only_when_the_run_or_the_manifest_says_error() {
+fn constraints_are_strict_only_when_the_run_is_strict_or_the_manifest_says_error() {
     use netsmith_fabricate::fab::constraints_strict as strict;
     // Unset: a violated requirement is an error, but an unknown height stays a warning.
-    assert!(!strict(None, None));
-    assert!(strict(Some("error"), None));
-    assert!(!strict(Some("warn"), None));
-    // `--constraints error|warn` (`Some(warn)`) wins over the manifest, both ways.
-    assert!(strict(Some("warn"), Some(false)));
-    assert!(strict(None, Some(false)));
-    assert!(!strict(Some("error"), Some(true)));
+    assert!(!strict(None, false));
+    assert!(strict(Some("error"), false));
+    assert!(!strict(Some("warn"), false));
+    // `--strict` makes every warning an error, and wins over `constraints = "warn"`.
+    assert!(strict(None, true));
+    assert!(strict(Some("warn"), true));
+    assert!(strict(Some("error"), true));
 }
 
 #[test]
