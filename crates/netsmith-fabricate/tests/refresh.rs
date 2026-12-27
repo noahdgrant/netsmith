@@ -14,7 +14,7 @@ use std::time::Duration;
 use common::endpoints::{Fake, Reply, Seen, fixture_reply};
 use netsmith_core::csv::parse_csv;
 use netsmith_fabricate::refresh::{
-    self, Options, Report, Status, Target, render_age, reset, resolve_reset_targets,
+    self, Options, Report, Status, Target, render_age, resolve_catalog_targets, rows,
 };
 use netsmith_pipeline::supply::Supply;
 
@@ -75,11 +75,11 @@ fn project(root: &Path, name: &str, text: &str) -> PathBuf {
 
 /// The catalogs of `root`.
 fn target(root: &Path) -> Vec<Target> {
-    resolve_reset_targets(root, &[PathBuf::from("catalogs")]).unwrap()
+    resolve_catalog_targets(root, &[PathBuf::from("catalogs")]).unwrap()
 }
 
 fn run(targets: &[Target], options: &Options, say: &dyn Fn(&str)) -> Result<Report, String> {
-    reset::refresh(targets, options, say)
+    rows::refresh(targets, options, say)
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn a_refresh_verifies_each_code_and_writes_no_byte() {
         assert!(row.changes.is_empty());
     }
     assert_eq!(fs::read_to_string(&path).unwrap(), small_catalog());
-    assert!(reset::render_summary(&report).starts_with(reset::NOTICE));
+    assert!(rows::render_summary(&report).starts_with(rows::NOTICE));
 }
 
 /// LCSC's answer for C25104 with `stockNumber` set to `stock` (none if `None`).
@@ -301,7 +301,7 @@ fn an_lcsc_code_that_is_not_one_is_refused_and_never_sent() {
 fn only_get_lcsc_product_code_is_ever_requested_never_a_jlcpcb_host_or_an_api_path() {
     // The fake server stands for every host: it records the method, path and query it is asked.
     // A refresh of every row of std's catalogs asks it nothing else.
-    let targets = resolve_reset_targets(Path::new(STD), &[PathBuf::from(".")]).unwrap();
+    let targets = resolve_catalog_targets(Path::new(STD), &[PathBuf::from(".")]).unwrap();
     let fake = echo_of(&targets);
     let report = run(&targets, &options(&fake, None), &quiet).unwrap();
     let asked: usize = report.files.iter().map(|f| f.rows.len()).sum();
@@ -311,7 +311,7 @@ fn only_get_lcsc_product_code_is_ever_requested_never_a_jlcpcb_host_or_an_api_pa
         "{asked} rows, {} requests",
         seen.len()
     );
-    assert!(!report.has_findings(), "{}", reset::render_summary(&report));
+    assert!(!report.has_findings(), "{}", rows::render_summary(&report));
     for s in &seen {
         assert_eq!(s.method, "GET", "{s:?}");
         assert_eq!(s.path(), "/lcsc", "{s:?}");
@@ -384,12 +384,12 @@ fn echo_of(targets: &[Target]) -> Fake {
 #[test]
 fn with_no_argument_outside_a_project_and_the_repository_there_is_nothing_to_act_on() {
     let root = dir("nothing");
-    let e = resolve_reset_targets(&root, &[]).unwrap_err();
+    let e = resolve_catalog_targets(&root, &[]).unwrap_err();
     assert!(
         e.contains("has no catalog files") && e.contains("std/catalogs/"),
         "{e}"
     );
-    let e = resolve_reset_targets(&root, &[PathBuf::from("nope.csv")]).unwrap_err();
+    let e = resolve_catalog_targets(&root, &[PathBuf::from("nope.csv")]).unwrap_err();
     assert!(e.contains("no such file or directory"), "{e}");
 }
 
@@ -409,7 +409,7 @@ fn a_provider_answer_ages_a_row() {
     let supply = Supply::none().with_provider(Box::new(
         netsmith_pipeline::supply::FileProvider::parse("quotes.csv", quotes).unwrap(),
     ));
-    let report = reset::age(&target(&root), &[], 90, TODAY, &supply).unwrap();
+    let report = rows::age(&target(&root), &[], 90, TODAY, &supply).unwrap();
     let old: Vec<(&str, Option<i64>)> = report
         .old
         .iter()
@@ -426,8 +426,8 @@ fn a_provider_answer_ages_a_row() {
 
 #[test]
 fn the_standard_catalogs_ship_no_price_so_without_a_provider_every_row_is_unknown_not_old() {
-    let targets = resolve_reset_targets(Path::new(STD), &[PathBuf::from(".")]).unwrap();
-    let report = reset::age(&targets, &[], u32::MAX, TODAY, &Supply::none()).unwrap();
+    let targets = resolve_catalog_targets(Path::new(STD), &[PathBuf::from(".")]).unwrap();
+    let report = rows::age(&targets, &[], u32::MAX, TODAY, &Supply::none()).unwrap();
     assert!(report.rows > 300);
     assert!(report.old.is_empty(), "{:?}", report.old);
     assert_eq!(report.unknown.len(), report.rows);

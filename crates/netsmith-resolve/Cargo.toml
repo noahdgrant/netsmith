@@ -3,7 +3,7 @@ name = "netsmith-resolve"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The solver and the judge of the reset language (docs/spec): one elaborated board's providers, pins, counts and rows picked, its ranges and DC operating points worked out, and its checks judged."
+description = "The solver and the judge of the language (docs/spec): one elaborated board's providers, pins, counts and rows picked, its ranges and DC operating points worked out, and its checks judged."
 # The tests are one executable, tests/main.rs, with the other files of the folder as its modules
 # (#190): without this, cargo builds and links every file of the folder as well.
 autotests = false

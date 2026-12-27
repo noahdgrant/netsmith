@@ -17,7 +17,7 @@ use netsmith_fabricate::project::Target;
 pub(super) fn lock_info(
     target: &Target,
     name: &str,
-    settings: &netsmith_pipeline::reset::Settings,
+    settings: &netsmith_pipeline::stages::Settings,
 ) -> Option<PickLockInfo> {
     let shown = Path::new(name)
         .with_extension("lock.toml")
@@ -28,7 +28,7 @@ pub(super) fn lock_info(
     if !target.locks(source) {
         return None;
     }
-    let readable = netsmith_pipeline::reset::read_lock_beside(&source.path)
+    let readable = netsmith_pipeline::pick_lock::read_lock_beside(&source.path)
         .map(drop)
         .map_err(|e| format!("error: {e}"));
     if let Err(error) = readable {
@@ -51,8 +51,8 @@ pub(super) fn lock_info(
         &netsmith_pipeline::pick_lock::Parts::All,
         netsmith_pipeline::pick_lock::Numbering::Keep,
     );
-    let found = netsmith_pipeline::reset::lock::refresh(
-        &netsmith_pipeline::reset::lock::Source {
+    let found = netsmith_pipeline::pick_lock::refresh::refresh(
+        &netsmith_pipeline::pick_lock::refresh::Source {
             path: &source.path,
             name,
             text: &text,

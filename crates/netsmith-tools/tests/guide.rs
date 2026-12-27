@@ -5,9 +5,9 @@
 //! order (issue #615), with `docs/LANGUAGE.md` the index of both. A message that names a block
 //! names the chapter file and the line in it, `docs/language/02-tutorial.md:41`.
 //!
-//! Every example is built on the road of the spec's language
-//! (`netsmith_pipeline::reset`): its std is the checkout's ([`reset::std_set`]), and the block is
-//! `main.nsm` in a folder of its own ([`reset::sources_of`]) with the module blocks it imports and
+//! Every example is built as the pipeline builds a source
+//! (`netsmith_pipeline::stages`): its std is the checkout's ([`netsmith_pipeline::std_lib::std_set`]), and the block is
+//! `main.nsm` in a folder of its own ([`netsmith_pipeline::sources::sources_of`]) with the module blocks it imports and
 //! the catalog files of its set beside it. Fenced blocks are marked by what they promise:
 //!
 //! - ` ```nsm ` is a complete file and must check.
@@ -60,7 +60,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use netsmith_pipeline::reset::{self, Road, Settings};
+use netsmith_pipeline::stages::Road;
+use netsmith_pipeline::stages::Settings;
 use netsmith_pipeline::{Libraries, Outcome, render_problems};
 use netsmith_semantics::source::ModulePath;
 use netsmith_semantics::SourceSet;
@@ -181,7 +182,7 @@ fn every_chapter() -> bool {
 /// The std of the road, read once from the checkout's std folder.
 fn std_set() -> &'static SourceSet {
     static SET: OnceLock<SourceSet> = OnceLock::new();
-    SET.get_or_init(|| reset::std_set(&root()).expect("the std of the checkout reads"))
+    SET.get_or_init(|| netsmith_pipeline::std_lib::std_set(&root()).expect("the std of the checkout reads"))
 }
 
 /// The module blocks of the guide, by module path (`src::power`): the ` ```nsm ` ones, and the
@@ -266,7 +267,7 @@ impl Folder {
     fn sources(&self) -> Result<(SourceSet, ModulePath), String> {
         let path = self.main();
         let text = fs::read_to_string(&path).unwrap();
-        reset::sources_of(&path, &text, std_set().clone())
+        netsmith_pipeline::sources::sources_of(&path, &text, std_set().clone())
     }
 
     /// The block built as `board build` builds it: with the sample libraries when `libraries`,
@@ -275,7 +276,7 @@ impl Folder {
         let (sources, module) = self.sources()?;
         let physical = self.physical().map_err(|e| e.join("\n"))?;
         let sample = libraries.then(Libraries::sample);
-        reset::outcome_with(
+        netsmith_pipeline::stages::outcome_with(
             &Road {
                 name: "main.nsm",
                 sources: &sources,
@@ -292,20 +293,20 @@ impl Folder {
     }
 
     /// The physical file beside `main.nsm`, as the bridge reads it.
-    fn physical(&self) -> Result<Option<reset::physical::Physical>, Vec<String>> {
+    fn physical(&self) -> Result<Option<netsmith_pipeline::physical::Physical>, Vec<String>> {
         let path = self.dir.join("src/main.physical.nsm");
         let Ok(text) = fs::read_to_string(&path) else {
             return Ok(None);
         };
         let src = self.dir.join("src");
-        let find = |module: &str| -> Result<Option<reset::physical::File>, String> {
+        let find = |module: &str| -> Result<Option<netsmith_pipeline::physical::File>, String> {
             let Some(below) = module.strip_prefix("src::") else {
                 return Ok(None);
             };
             let relative = below.replace("::", "/");
             for ext in ["physical.nsm", "nsm"] {
                 if let Ok(text) = fs::read_to_string(src.join(format!("{relative}.{ext}"))) {
-                    return Ok(Some(reset::physical::File {
+                    return Ok(Some(netsmith_pipeline::physical::File {
                         name: format!("{relative}.{ext}"),
                         text,
                     }));
@@ -313,11 +314,11 @@ impl Folder {
             }
             Ok(None)
         };
-        let file = reset::physical::File {
+        let file = netsmith_pipeline::physical::File {
             name: "main.physical.nsm".to_string(),
             text,
         };
-        reset::physical::Physical::read(file, &find).map(Some)
+        netsmith_pipeline::physical::Physical::read(file, &find).map(Some)
     }
 }
 
@@ -325,7 +326,7 @@ impl Folder {
 /// prints them: the placer's refusal, or the findings of the placement check. The mapping is
 /// the libraries' with the packages of the design's rows, as the road exports it.
 fn placement_findings(design: &netsmith_core::Design, libraries: &Libraries) -> Vec<String> {
-    let mapping = match reset::add_packages(&libraries.mapping, [design]) {
+    let mapping = match netsmith_pipeline::stages::add_packages(&libraries.mapping, [design]) {
         Ok(mapping) => mapping,
         Err(e) => return vec![format!("error: {}: {e}", design.name)],
     };
@@ -402,7 +403,7 @@ fn the_preferred_parts_file_in_the_guide_is_one() {
     let blocks = guide_blocks();
     let shown: Vec<&Block> = blocks.iter().filter(|b| is_preferred(b)).collect();
     assert!(!shown.is_empty(), "the guide shows a preferred-parts file");
-    let standard: BTreeSet<String> = reset::std_sources()
+    let standard: BTreeSet<String> = netsmith_pipeline::std_lib::std_sources()
         .unwrap()
         .catalogs
         .iter()
@@ -599,7 +600,7 @@ fn every_complete_example_checks_solves_and_fails_as_the_guide_says() {
                 text: format!("{}\n", b.text),
                 origin: netsmith_semantics::CatalogOrigin::Project,
             });
-            let checked = netsmith_semantics::check(&set, &reset::options());
+            let checked = netsmith_semantics::check(&set, &netsmith_pipeline::std_lib::options());
             assert!(!checked.is_ok(), "{at}: this file should not load and it does");
             compare(text_after(&blocks, n + 1, b), "messages", &at, checked.render());
             continue;
@@ -697,7 +698,7 @@ fn every_complete_example_checks_solves_and_fails_as_the_guide_says() {
             match folder.sources() {
                 Err(e) => wrong.borrow_mut().push(format!("{at}: the sources do not read: {e}")),
                 Ok((sources, _)) => {
-                    let checked = netsmith_semantics::check(&sources, &reset::options());
+                    let checked = netsmith_semantics::check(&sources, &netsmith_pipeline::std_lib::options());
                     if !checked.is_ok() {
                         wrong.borrow_mut().push(format!("{at}: should check:\n{}", checked.render()));
                     }
@@ -745,8 +746,8 @@ fn every_complete_example_lints_as_the_guide_says() {
         let Ok((sources, module)) = folder.sources() else {
             continue;
         };
-        let options = reset::options();
-        let project = netsmith_lint::reset::Project {
+        let options = netsmith_pipeline::std_lib::options();
+        let project = netsmith_lint::Project {
             sources: &sources,
             options: &options,
             files: vec![module],
@@ -758,7 +759,7 @@ fn every_complete_example_lints_as_the_guide_says() {
                 [netsmith_lint::Rule::UnusedDefinition].into()
             },
         };
-        let found = match netsmith_lint::reset::lint(&project) {
+        let found = match netsmith_lint::lint(&project) {
             Ok(found) => found,
             // A block that does not check is the other test's to judge.
             Err(_) => continue,
@@ -964,7 +965,7 @@ fn std_definitions() -> Vec<String> {
             }
         }
     }
-    let std_dir = root().join(reset::STD_DIR);
+    let std_dir = root().join(netsmith_pipeline::std_lib::STD_DIR);
     let mut files = Vec::new();
     walk(&std_dir, &mut files);
     let mut names = Vec::new();

@@ -55,7 +55,7 @@ pub fn projects_dir() -> PathBuf {
     ports_dir()
 }
 
-/// The new std, `std/`, which the reset road loads as `std`.
+/// The new std, `std/`, which the build loads as `std`.
 pub fn std_dir() -> PathBuf {
     manifest_dir().join("../../std")
 }
@@ -105,8 +105,8 @@ pub fn sources() -> SourceSet {
     set
 }
 
-/// The new std as `std` with its catalogs (`std/catalogs`), as the reset road loads it
-/// (`netsmith_pipeline::reset::std_set`).
+/// The new std as `std` with its catalogs (`std/catalogs`), as the build loads it
+/// (`netsmith_pipeline::std_lib::std_set`).
 fn std_lib_sources() -> SourceSet {
     let mut set = from_dir(&std_dir(), "std");
     add_catalogs(&mut set, &std_dir().join("catalogs"), CatalogOrigin::Std);
@@ -118,7 +118,7 @@ fn std_lib_sources() -> SourceSet {
 pub fn std_sources() -> SourceSet {
     let mut set = std_lib_sources();
     // The files of `examples/` alone, not its project folders, as the road reads a file in no
-    // project (`netsmith_pipeline::reset::sources_of`).
+    // project (`netsmith_pipeline::sources::sources_of`).
     let mut ports = SourceSet::default();
     ports
         .add_files(&ports_dir(), "ports")
@@ -127,8 +127,8 @@ pub fn std_sources() -> SourceSet {
     set
 }
 
-/// The new std and the project folder `projects/<folder>` as the reset road loads a project's
-/// `src/main.nsm` (`netsmith_pipeline::reset::sources_of`): its `src/` as the module root
+/// The new std and the project folder `projects/<folder>` as the build loads a project's
+/// `src/main.nsm` (`netsmith_pipeline::sources::sources_of`): its `src/` as the module root
 /// `src`, and its `catalogs/` as the project's rows.
 pub fn project_sources(folder: &str) -> SourceSet {
     let mut set = std_lib_sources();

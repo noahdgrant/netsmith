@@ -6,12 +6,16 @@ pub mod constraints;
 pub mod heights;
 mod inputs;
 pub mod libraries;
+pub mod physical;
 pub mod pick_lock;
 pub mod portable;
 pub mod power;
+pub mod process;
 pub mod providers;
-pub mod reset;
 pub mod solved;
+pub mod sources;
+pub mod stages;
+pub mod std_lib;
 
 use std::path::{Path, PathBuf};
 
@@ -76,26 +80,11 @@ pub struct Built {
     pub trace: Trace,
 }
 
-/// What a board was built from, for a tool that points back into the source.
-#[derive(Debug, Clone)]
-pub enum Trace {
-    /// The resolve (#1781).
-    Reset(ResetTrace),
-}
-
-impl Trace {
-    /// The resolve's trace.
-    pub fn reset(&self) -> Option<&ResetTrace> {
-        let Trace::Reset(reset) = self;
-        Some(reset)
-    }
-}
-
-/// What the reset road built a board from: the check (its program and the sources its places
+/// What a board was built from, for a tool that points back into the source: the check (its program and the sources its places
 /// point into), the resolve of the board or system, and the elaborated instance each part of
 /// the design was made from.
 #[derive(Debug, Clone)]
-pub struct ResetTrace {
+pub struct Trace {
     pub checked: std::sync::Arc<netsmith_semantics::Checked>,
     /// The board's resolve; for a board of a system, the system's.
     pub resolved: std::sync::Arc<netsmith_resolve::Resolved>,
@@ -105,10 +94,10 @@ pub struct ResetTrace {
     pub origins: Vec<netsmith_elaborate::model::InstId>,
 }
 
-impl ResetTrace {
+impl Trace {
     /// Where `at` is, in lines and columns.
     pub fn locate(&self, at: netsmith_semantics::At) -> Location {
-        reset::location(&self.checked.sources, at)
+        stages::location(&self.checked.sources, at)
     }
 
     /// Where the member the `part`th part of the design is (by the design's order) is
@@ -125,7 +114,7 @@ pub struct Outcome {
     /// The panels (ADR 0040). Each repeats a stand-alone board of `boards`.
     pub panels: Vec<PanelSpec>,
     /// The lock (`netsmith_resolve::write_lock`), with the designators the design stage gave.
-    pub reset_lock: Option<netsmith_resolve::model::SourceLock>,
+    pub lock: Option<netsmith_resolve::model::SourceLock>,
 }
 
 /// Where a mistake is: 1-based lines and columns (in characters) of its first and last
@@ -323,24 +312,8 @@ pub struct Step<'a> {
     pub total: usize,
 }
 
-/// Which language a build reads its source as (#1781): the language of the spec, with its
-/// settings.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Language {
-    /// The language of the spec (`docs/spec`), through [`reset`], with its settings.
-    Reset(Box<reset::Settings>),
-}
-
-impl Default for Language {
-    /// The road of a call that names none: the language of the spec, with the default
-    /// settings.
-    fn default() -> Language {
-        Language::Reset(Box::default())
-    }
-}
-
 /// [`outcome_with`], telling `observe` before it solves and before it designs each board and
-/// system of the file, with the default [`reset::Settings`].
+/// system of the file, with the default [`stages::Settings`].
 pub fn outcome_observed(
     name: &str,
     text: &str,
@@ -350,7 +323,7 @@ pub fn outcome_observed(
     observe: &dyn Fn(Step<'_>),
 ) -> Result<Outcome, Vec<Problem>> {
     outcome_in(
-        &reset::Settings::default(),
+        &stages::Settings::default(),
         name,
         text,
         loader,
@@ -363,7 +336,7 @@ pub fn outcome_observed(
 /// [`outcome_observed`] with the road's `settings`: two calls of one process may build with
 /// different settings.
 pub fn outcome_in(
-    settings: &reset::Settings,
+    settings: &stages::Settings,
     name: &str,
     text: &str,
     loader: &Loader,
@@ -371,7 +344,7 @@ pub fn outcome_in(
     libraries: Option<&Libraries>,
     observe: &dyn Fn(Step<'_>),
 ) -> Result<Outcome, Vec<Problem>> {
-    reset::outcome_at(name, text, loader, policy, settings, libraries, observe)
+    stages::outcome_at(name, text, loader, policy, settings, libraries, observe)
 }
 
 /// A note and why it is there.

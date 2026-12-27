@@ -1,5 +1,5 @@
 //! The new std's `std::logic` and `std::bus` (`std/logic.nsm`, `std/bus.nsm`): a
-//! board for each definition, checked, resolved and realized through the reset stages, as
+//! board for each definition, checked, resolved and realized through the stages, as
 //! `std_library.rs` does for the files before them.
 
 use netsmith_core::PinKind;

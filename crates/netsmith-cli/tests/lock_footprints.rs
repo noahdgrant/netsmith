@@ -71,7 +71,7 @@ fn read_lock(root: &Path) -> String {
     fs::read_to_string(root.join("src/main.lock.toml")).unwrap()
 }
 
-/// The lock's line for `r1`'s footprint. The reset road's lock writes a member's key bare
+/// The lock's line for `r1`'s footprint. The build's lock writes a member's key bare
 /// (`r1 = `), where the old one quoted it.
 fn r1_line(lock: &str) -> String {
     lock.lines()
@@ -99,7 +99,7 @@ fn a_resized_pad_is_told_refused_with_locked_and_taken_by_update() {
     );
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert_eq!(check.status.code(), Some(1), "{}", text(&check));
-    // The reset road's `lock --check` words the change as `build` does.
+    // The build's `lock --check` words the change as `build` does.
     assert!(
         text(&check).contains(
             "LedExample: `r1`: footprint changed: `own:R_0402` is not the one the lock records (hash "
@@ -157,7 +157,7 @@ fn a_lock_with_no_footprints_is_not_current_once() {
     let first = netsmith(&root, &["board", "build"]);
     assert!(first.status.success(), "{}", text(&first));
     // The lock as 0.9.0 wrote it: no footprints table.
-    // The reset road's lock writes the footprints before the picks, so the table is cut out
+    // The build's lock writes the footprints before the picks, so the table is cut out
     // from its heading to the next one, not to the end of the file.
     let lock = read_lock(&root);
     let at = lock.find("\n[LedExample.footprints]").unwrap();
@@ -168,7 +168,7 @@ fn a_lock_with_no_footprints_is_not_current_once() {
     assert!(locked.status.success(), "{}", text(&locked));
     let check = netsmith(&root, &["project", "lock", "--check"]);
     assert_eq!(check.status.code(), Some(1), "{}", text(&check));
-    // The reset road names each of the 3 footprints to record, where the old road counted them.
+    // The build names each of the 3 footprints to record, where the old road counted them.
     for line in [
         "LedExample: footprint `led`: + LED_SMD:LED_0603_1608Metric",
         "LedExample: footprint `power_in`: + Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",

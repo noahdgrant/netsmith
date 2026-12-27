@@ -1,7 +1,7 @@
 //! The package table: what KiCad draws a part with, found from the part's definition name,
 //! its built-in `.kind` and its `.package` (design-stage seam, section 3; spec page 13, 4.6.1).
 //!
-//! The reset language has no `kicad.toml`. A part's footprint comes from its `.package`, and
+//! The language has no `kicad.toml`. A part's footprint comes from its `.package`, and
 //! KiCad's names appear only here, in the exporter. The lookup has three levels:
 //! - **the definition and the package**, where KiCad draws one kind in one package two ways: a
 //!   Schottky and a Zener are both diodes, and an N and a P channel MOSFET both transistors.
@@ -17,7 +17,7 @@
 //! Nothing calls the table yet: the pipeline switches to it when the old path goes, and
 //! `kicad.toml` goes then.
 //!
-//! There is no default row: a part of the reset language states its package (page 07, 4.1.2),
+//! There is no default row: a part of the language states its package (page 07, 4.1.2),
 //! and a part with none has no footprint.
 
 use netsmith_core::PartKind;

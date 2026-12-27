@@ -5,13 +5,13 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use netsmith_lint::Lint;
-use netsmith_lint::reset::{self, Project};
-use netsmith_pipeline::reset as road;
+use netsmith_lint::Project;
+use netsmith_pipeline::{sources, std_lib};
 use netsmith_semantics::SourceSet;
 use netsmith_semantics::source::ModulePath;
 
 fn std_set() -> SourceSet {
-    road::std_sources().unwrap_or_else(|e| panic!("{e}"))
+    std_lib::std_sources().unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// Every file of std lints with no finding.
@@ -21,11 +21,11 @@ fn every_std_file_lints_clean() {
     let files: Vec<ModulePath> = set
         .modules
         .keys()
-        .filter(|p| p.segments().first().map(String::as_str) == Some(road::STD))
+        .filter(|p| p.segments().first().map(String::as_str) == Some(std_lib::STD))
         .cloned()
         .collect();
     assert!(files.len() > 10, "only {} std files", files.len());
-    let options = road::options();
+    let options = std_lib::options();
     let project = Project {
         sources: &set,
         options: &options,
@@ -33,7 +33,7 @@ fn every_std_file_lints_clean() {
         whole: false,
         off: BTreeSet::new(),
     };
-    let found = reset::lint(&project).unwrap_or_else(|e| panic!("{e}"));
+    let found = netsmith_lint::lint(&project).unwrap_or_else(|e| panic!("{e}"));
     let found: Vec<String> = found.iter().map(Lint::render).collect();
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
@@ -46,7 +46,7 @@ fn examples() -> PathBuf {
 /// `first`.
 fn lint_folder(first: &Path, files: &[PathBuf]) -> Vec<String> {
     let text = std::fs::read_to_string(first).unwrap();
-    let (set, module) = road::sources_of(first, &text, std_set()).unwrap_or_else(|e| panic!("{e}"));
+    let (set, module) = sources::sources_of(first, &text, std_set()).unwrap_or_else(|e| panic!("{e}"));
     let prefix = &module.segments()[0];
     let modules: Vec<ModulePath> = files
         .iter()
@@ -57,7 +57,7 @@ fn lint_folder(first: &Path, files: &[PathBuf]) -> Vec<String> {
             ])
         })
         .collect();
-    let options = road::options();
+    let options = std_lib::options();
     let project = Project {
         sources: &set,
         options: &options,
@@ -65,7 +65,7 @@ fn lint_folder(first: &Path, files: &[PathBuf]) -> Vec<String> {
         whole: true,
         off: BTreeSet::new(),
     };
-    let found = reset::lint(&project).unwrap_or_else(|e| panic!("{}: {e}", first.display()));
+    let found = netsmith_lint::lint(&project).unwrap_or_else(|e| panic!("{}: {e}", first.display()));
     found.iter().map(Lint::render).collect()
 }
 

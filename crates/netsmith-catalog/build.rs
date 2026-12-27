@@ -1,6 +1,6 @@
 //! Embeds std's catalogs in the binary: every `.csv` file of the workspace's `std/catalogs/`, as
-//! its family (`resistor`) and its text ([`reset::STD_CATALOGS`]). Adding a file touches no list.
-//! The pipeline's std (`reset::embedded_std`) reads them from here, and so does the refusal of
+//! its family (`resistor`) and its text ([`rows::STD_CATALOGS`]). Adding a file touches no list.
+//! The pipeline's std (`std_lib::embedded_std`) reads them from here, and so does the refusal of
 //! an old picks file, which names the part an LCSC code is.
 
 use std::fmt::Write as _;

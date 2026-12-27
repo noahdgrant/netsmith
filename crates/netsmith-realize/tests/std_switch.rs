@@ -1,6 +1,6 @@
 //! The new std's `std::parts::switch` and `std::parts::logic` (`std/parts/switch.nsm`,
 //! `std/parts/logic.nsm`, step 7) and the passive `Switch` in a chain: a board for each
-//! definition, checked, resolved and realized through the reset stages, as `std_library.rs` does for
+//! definition, checked, resolved and realized through the stages, as `std_library.rs` does for
 //! the files before them. The order rows written inline keep today's source and LCSC code word
 //! for word.
 

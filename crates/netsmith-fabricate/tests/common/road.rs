@@ -1,7 +1,7 @@
 //! What a test of the fab driver needs to build on the language's road: a folder that holds the
 //! source and the project's catalog files (page 08 reads them from `catalogs/` beside a file in
 //! no project), and the libraries with a row for each part the package table maps, as the road's
-//! export maps them (`netsmith_pipeline::reset::add_packages`).
+//! export maps them (`netsmith_pipeline::stages::add_packages`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,7 +15,7 @@ pub fn mapped<'d>(
     designs: impl IntoIterator<Item = &'d netsmith_core::Design>,
 ) -> Libraries {
     Libraries {
-        mapping: netsmith_pipeline::reset::add_packages(&libraries.mapping, designs)
+        mapping: netsmith_pipeline::stages::add_packages(&libraries.mapping, designs)
             .unwrap_or_else(|e| panic!("{e}")),
         symbols: libraries.symbols.clone(),
         footprints: libraries.footprints.clone(),

@@ -3,7 +3,7 @@
 //!
 //! The boards are
 //! the examples' ports, with their locks. The physical and layout files are the example's, in the
-//! old form the reset road's bridge reads (switch plan C1).
+//! old form the bridge reads (switch plan C1).
 
 use std::{fs, path::Path, process::Command};
 

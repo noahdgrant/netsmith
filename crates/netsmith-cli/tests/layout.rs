@@ -5,7 +5,7 @@
 //! `constraints.rs`: a 40 by 24 mm board whose header must sit on the left edge, turned 90.
 //!
 //! The source is in the
-//! project's `src/`, as the reset road asks of a project's source (13 4.1.1), so the layout file is
+//! project's `src/`, as the language asks of a project's source (13 4.1.1), so the layout file is
 //! `src/main.pcb.toml`; the physical file is in the old form its bridge reads (switch plan C1).
 
 use std::fs;
@@ -710,7 +710,7 @@ fn compare_says_which_parts_moved_between_two_layout_files() {
     assert!(json["appeared"].as_array().is_some(), "{json}");
 
     // The same file on both sides: nothing moved.
-    // The source is in `src/`, as the reset road asks of a project's source (13 4.1.1).
+    // The source is in `src/`, as the language asks of a project's source (13 4.1.1).
     let run = netsmith(&dir, &["compare", "src/main.pcb.toml", "src/main.pcb.toml"]);
     assert_eq!(code(&run), 0, "{}", stderr(&run));
     assert!(stdout(&run).starts_with("Widget: 0 parts moved"), "{}", stdout(&run));

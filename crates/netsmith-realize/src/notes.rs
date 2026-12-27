@@ -14,7 +14,7 @@
 //!   slot's range as its result (`led.current = 7.05mA..10.57mA`). A relation that names no
 //!   part (one of rails only) is about the parts on its interfaces' nets other than ground, as
 //!   an interface's doc is. The DC elements' equations are written by no line, and no note is
-//!   `derived` (a chain writes no relation in the reset language).
+//!   `derived` (a chain writes no relation in the language).
 //! - What std writes is not the design's: a doc comment or a relation of a file of std's
 //!   package (the module root of the language's `Part`, open question 3), or of the built-ins
 //!   written in the language (a process's stackup, P9), is left out, as the old path left out

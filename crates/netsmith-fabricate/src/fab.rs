@@ -678,8 +678,8 @@ pub fn fab_detailed(
             }
         })?;
     // The parts the mapping has no row for are drawn from the package table, as the road's own
-    // export maps them (`reset::add_packages`), so the placer and the exporters find each one.
-    let mapped = netsmith_pipeline::reset::add_packages(
+    // export maps them (`stages::add_packages`), so the placer and the exporters find each one.
+    let mapped = netsmith_pipeline::stages::add_packages(
         &libraries.mapping,
         outcome.boards.iter().map(|b| &b.design),
     )
@@ -4147,7 +4147,7 @@ mod tests {
     /// The fields stated at the top level of `generic <name> provides ...` (or `interface <name>
     /// provides ...`) in `std/mfg/jlcpcb.nsm` or `std/mfg/acme.nsm`, with the value its `&=` or
     /// `?=` line gives, and those of `interface <provider> provides <name>` (ADR 0113), the
-    /// provider's value winning. The process's members are built in on the reset road, so a
+    /// provider's value winning. The process's members are built in, so a
     /// process states values and declares no field: a field is listed where a line of the
     /// process or its provider states it.
     fn process_fields(name: &str, provider: Option<&str>) -> Vec<(String, Option<String>)> {

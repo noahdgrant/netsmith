@@ -9,7 +9,7 @@
 # `to-ref` defaults to HEAD. One line for each part (its `mpn`, the part's identity, ADR 0143) that
 # is in the built-in catalogs at `to-ref` and was not at `from-ref`, with its LCSC number when it
 # has one: `- resistor: 0402WGF3300TCE (C25104)`, in catalog and part order. The built-in catalogs
-# at a ref are `std/catalogs/` once the switch to the reset language has made them std's (page
+# at a ref are `std/catalogs/` once the switch to the language has made them std's (page
 # 08's format, each row's LCSC number in its `lcsc` cell), else `data/jlcpcb/catalog/` (the
 # number in the offer of `data/offers/lcsc.csv`), so a release on either side of the switch reads
 # against one on the other. The columns are found by the header, so a ref from before the

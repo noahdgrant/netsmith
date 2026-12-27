@@ -119,11 +119,11 @@ fn a_symbol_the_file_does_not_have_is_exit_two_with_its_names() {
     );
 }
 
-/// `--reset` writes the draft in the reset language: its order codes are a comment to fill in.
-/// The library's tests check it on the reset road (`crates/netsmith-tools/tests/part_draft.rs`).
-/// The new language is the default now, and the flag is kept: the draft is the same without it.
+/// The draft's order codes are a comment to fill in. The library's tests check it
+/// (`crates/netsmith-tools/tests/part_draft.rs`). The hidden `--reset` is kept: the draft is the
+/// same without it.
 #[test]
-fn the_reset_draft_ends_with_its_order_codes_to_fill_in() {
+fn the_draft_ends_with_its_order_codes_to_fill_in() {
     let run = Command::new(env!("CARGO_BIN_EXE_netsmith"))
         .args(["import", "part", "from-symbol", &charger_schematic(), "TLV7022DDFR"])
         .output()

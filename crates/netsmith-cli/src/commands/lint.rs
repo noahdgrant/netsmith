@@ -48,30 +48,29 @@ pub fn run(args: Args) -> ExitCode {
         .as_ref()
         .and_then(|p| p.manifest.lint.clone())
         .unwrap_or_default();
-    match lint_reset(&args, &target, &config.off) {
+    match lint_project(&args, &target, &config.off) {
         Ok(found) => report(&args, &config, &found),
         Err(e) => fail(e),
     }
 }
 
-/// The findings of the reset linter (`netsmith_lint::reset`): the files as the reset road
-/// loads them, the folder of the first with std, and with no file, every module of that
+/// The findings of the linter (`netsmith_lint::lint`): the files as a build loads them, the folder of the first with std, and with no file, every module of that
 /// folder of the project.
-fn lint_reset(args: &Args, target: &Target, off_names: &[String]) -> Result<Vec<Lint>, String> {
-    use netsmith_pipeline::reset as road;
+fn lint_project(args: &Args, target: &Target, off_names: &[String]) -> Result<Vec<Lint>, String> {
+    use netsmith_pipeline::{sources, std_lib};
     let mut off = BTreeSet::new();
     for name in off_names {
         off.insert(
-            netsmith_lint::reset::rule_named(name)
+            netsmith_lint::rule_named(name)
                 .map_err(|why| format!("netsmith.toml: [lint] off: {why}"))?,
         );
     }
-    let std = road::std_sources()?;
+    let std = std_lib::std_sources()?;
     let mut loaded = Vec::new();
     for file in &target.files {
         let text =
             fs::read_to_string(&file.path).map_err(|e| format!("{}: {e}", file.path.display()))?;
-        loaded.push(road::sources_of(&file.path, &text, std.clone())?);
+        loaded.push(sources::sources_of(&file.path, &text, std.clone())?);
     }
     let mut loaded = loaded.into_iter();
     let Some((mut set, first)) = loaded.next() else {
@@ -93,8 +92,8 @@ fn lint_reset(args: &Args, target: &Target, off_names: &[String]) -> Result<Vec<
             .cloned()
             .collect();
     }
-    let options = road::options();
-    let project = netsmith_lint::reset::Project {
+    let options = std_lib::options();
+    let project = netsmith_lint::Project {
         sources: &set,
         options: &options,
         files,
@@ -102,7 +101,7 @@ fn lint_reset(args: &Args, target: &Target, off_names: &[String]) -> Result<Vec<
         whole: whole || target.project.is_none(),
         off,
     };
-    netsmith_lint::reset::lint(&project).map_err(|e| e.to_string())
+    netsmith_lint::lint(&project).map_err(|e| e.to_string())
 }
 
 /// Prints the findings and gives the exit code.

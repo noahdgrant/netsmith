@@ -1,4 +1,4 @@
-//! The checker of the reset language (`docs/spec`): the syntax trees of every file a project
+//! The checker of the language (`docs/spec`): the syntax trees of every file a project
 //! can see, to a checked, typed [`Program`](ir::Program), with every error that can be found
 //! without building a board. Its design is `docs/research/checker-design.md`.
 //!

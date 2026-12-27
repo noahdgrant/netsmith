@@ -1,6 +1,6 @@
 //! What `catalog add --lcsc C123 [--to catalogs/x.csv]` (#454) and `catalog add --from` share:
 //! the report of a row made from a record, its `source`, and the package check. The command is
-//! [`crate::reset::add`].
+//! [`crate::rows::add`].
 
 use super::records::Product;
 

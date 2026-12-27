@@ -4,7 +4,7 @@
 //! (issue #1019), `board fab --reuse-routes` starts from it and the proposal says what of it is kept.
 //!
 //! The regulator
-//! board is the example's port. The sources are in the project's `src/`, as the reset road asks of
+//! board is the example's port. The sources are in the project's `src/`, as the build asks of
 //! a project's source (13 4.1.1), so the layout file is `src/main.pcb.toml`.
 
 use std::fs;

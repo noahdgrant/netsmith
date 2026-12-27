@@ -264,7 +264,7 @@ fn listing(swap: &Swap) -> String {
     }
     if let Some(first) = swap.alternatives.iter().find(|a| a.edit.is_some()) {
         let pick = first.sku.clone().unwrap_or_else(|| "1".to_string());
-        // On the reset road the swap holds a row in the pick lock and writes no value.
+        // The swap holds a row in the pick lock and writes no value.
         let into = if swap.member.is_some() {
             "Write one into the source"
         } else {

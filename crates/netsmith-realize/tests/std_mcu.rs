@@ -1,6 +1,6 @@
 //! The new std's microcontrollers and radios (`std/parts/mcu.nsm` and `radio.nsm`, porting
 //! step 9): a test board for each definition, checked, resolved and realized through the
-//! reset stages, as `std_library.rs` does for steps 1 to 3. The ATtiny13A's order row is held to
+//! stages, as `std_library.rs` does for steps 1 to 3. The ATtiny13A's order row is held to
 //! today's catalog file and offer word for word.
 
 use std::collections::BTreeMap;

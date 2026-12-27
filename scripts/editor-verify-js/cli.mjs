@@ -34,8 +34,8 @@ const statePath = path.join(root, 'state.json');
 const evidenceDir = path.join(root, 'evidence');
 const FIXTURES = {
   two_boards: 'examples/two_boards.nsm',
-  // The same board, by the name of the recipes that checked the new language before it was the default: go to definition, the hover card, the outline and a part card's solved block.
-  two_boards_reset: 'examples/two_boards.nsm',
+  // The same board in a session of its own: go to definition, the hover card, the outline and a part card's solved block.
+  two_boards_source: 'examples/two_boards.nsm',
   led: 'examples/led.nsm',
   // An invented power architecture for the Power tree: 9 rails, 3 kinds of regulator, 22 zero-current pins.
   power_tree: 'scripts/editor-verify-js/fixtures/power_tree.nsm',
@@ -61,8 +61,8 @@ const FIXTURES = {
   buck_pours: 'scripts/editor-verify-js/fixtures/buck_pours.nsm',
   outline_and_pours: 'examples/outline_and_pours.nsm',
   carrier_and_cards: 'examples/carrier_and_cards.nsm',
-  // The same boards, by the name of the recipes that checked the new language before it was the default: the System view's mates and ground group.
-  carrier_and_cards_reset: 'examples/carrier_and_cards.nsm',
+  // The same boards in a session of its own: the System view's mates and ground group.
+  carrier_and_cards_mates: 'examples/carrier_and_cards.nsm',
   led_panel: 'examples/led_panel.nsm',
   // A header with a requirement on where it goes and a layout file that breaks it (ADR 0045).
   constrained: 'scripts/editor-verify-js/fixtures/constrained.nsm',
@@ -85,7 +85,7 @@ const FIXTURES = {
   // The LED example with a project catalog and a fake LCSC endpoint (ADR 0039).
   catalog_refresh: 'examples/led.nsm',
   // The LED example: the BOM's swap of a part to a row near its pick, held in the lock (issue 1864).
-  swap_reset: 'examples/led.nsm',
+  led_swap: 'examples/led.nsm',
   // Two capacitors that are not fitted until they are tuned (issue 1273): the BOM's DNP lines.
   not_fitted: 'scripts/editor-verify-js/fixtures/not_fitted.nsm',
 };
@@ -236,8 +236,8 @@ async function launch() {
       const file = fixture.replace(/\.nsm$/, `.${side}.toml`);
       // An example's own pick lock is left out: the editor holds parts to a lock, and a recipe that edits the source (a header
       // that becomes a socket) would then meet a lock that no longer fits. A fixture of this folder keeps the lock it is made with,
-      // and so does `swap_reset`, whose swap is held in the example's lock.
-      if (side === 'lock' && path.basename(path.dirname(fixture)) === 'examples' && flag('fixture') !== 'swap_reset') continue;
+      // and so does the fixture `led_swap`, whose swap is held in the example's lock.
+      if (side === 'lock' && path.basename(path.dirname(fixture)) === 'examples' && flag('fixture') !== 'led_swap') continue;
       if (file !== fixture && fs.existsSync(file)) fs.copyFileSync(file, path.join(project, `src/main.${side}.toml`));
     }
     const libs = fixture.replace(/\.nsm$/, '.libs');

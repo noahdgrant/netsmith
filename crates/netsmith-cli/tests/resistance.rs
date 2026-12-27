@@ -12,7 +12,7 @@ use std::process::{Command, Output};
 use netsmith_testkit::TempDir;
 use serde_json::Value;
 
-/// The ports of the examples to the reset language.
+/// The ports of the examples to the language.
 const PORTS: &str = "examples";
 
 fn repo() -> PathBuf {

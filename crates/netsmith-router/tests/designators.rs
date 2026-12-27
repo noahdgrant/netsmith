@@ -47,12 +47,11 @@ LETTERS
 }
 "#;
 
-/// The design of the board, with `letters` (statements of the board) in it, built on the new
-/// road (`netsmith_pipeline::reset::outcome`).
+/// The design of the board, with `letters` (statements of the board) in it, built
+/// (`netsmith_pipeline::stages::outcome`).
 fn design(letters: &str) -> Design {
-    use netsmith_pipeline::reset;
-    let source = SOURCE.replace("LETTERS", letters);
-    let mut sources = reset::embedded_std().clone();
+        let source = SOURCE.replace("LETTERS", letters);
+    let mut sources = netsmith_pipeline::std_lib::embedded_std().clone();
     let module = netsmith_semantics::ModulePath(vec!["t".into(), "t".into()]);
     sources.modules.insert(
         module.clone(),
@@ -61,15 +60,15 @@ fn design(letters: &str) -> Design {
             text: source,
         },
     );
-    let road = reset::Road {
+    let road = netsmith_pipeline::stages::Road {
         name: "t/t.nsm",
         sources: &sources,
         module: &module,
         prefs: netsmith_resolve::Preferences::default(),
         lock: None,
-        settings: &reset::Settings::default(),
+        settings: &netsmith_pipeline::stages::Settings::default(),
     };
-    let outcome = reset::outcome(&road, None, &|_| {}).unwrap_or_else(|problems| {
+    let outcome = netsmith_pipeline::stages::outcome(&road, None, &|_| {}).unwrap_or_else(|problems| {
         panic!(
             "{:#?}",
             problems.iter().map(|p| &p.message).collect::<Vec<_>>()
@@ -88,7 +87,7 @@ fn built(design: &Design) -> netsmith_pcb::stage::Routed {
     .unwrap_or_else(|e| panic!("{e}"));
     let mapping = netsmith_kicad::Mapping::standard().merged(mapping).unwrap();
     // And the new road's rows for std's parts (`common::mapping_for`).
-    let mapping = netsmith_pipeline::reset::add_packages(&mapping, [design]).unwrap();
+    let mapping = netsmith_pipeline::stages::add_packages(&mapping, [design]).unwrap();
     let mut board =
         netsmith_pcb::stage::Routed::unrouted(netsmith_placer::board_from_design(design, &mapping, &crate::common::fixtures())
             .unwrap_or_else(|e| panic!("{e}")));

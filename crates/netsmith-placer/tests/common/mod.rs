@@ -38,10 +38,10 @@ pub fn example_design(name: &str) -> Design {
 }
 
 /// The standard mapping with the rows the new road adds for `design`'s parts, as its own
-/// export maps them (`netsmith_pipeline::reset::add_packages`): a std catalog part, such as
+/// export maps them (`netsmith_pipeline::stages::add_packages`): a std catalog part, such as
 /// `CatalogCapacitor`, by the generic it provides, and a header by its package.
 pub fn mapping_for(design: &Design) -> netsmith_kicad::Mapping {
-    netsmith_pipeline::reset::add_packages(&netsmith_kicad::Mapping::standard(), [design])
+    netsmith_pipeline::stages::add_packages(&netsmith_kicad::Mapping::standard(), [design])
         .unwrap_or_else(|e| panic!("{}: {e}", design.name))
 }
 

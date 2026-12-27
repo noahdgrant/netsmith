@@ -3,14 +3,14 @@
 
 use std::collections::BTreeSet;
 
-use netsmith_lint::reset::{self, Project};
+use netsmith_lint::Project;
 use netsmith_lint::{Lint, Rule};
-use netsmith_pipeline::reset as road;
+use netsmith_pipeline::std_lib;
 use netsmith_semantics::source::ModulePath;
 use netsmith_semantics::{SourceFile, SourceSet};
 
 fn std_set() -> SourceSet {
-    road::std_sources().unwrap_or_else(|e| panic!("{e}"))
+    std_lib::std_sources().unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// The findings of a project of the files `files` (`(name, text)`, in the folder `proj`).
@@ -28,7 +28,7 @@ fn lint_files(files: &[(&str, &str)], whole: bool) -> Result<Vec<Lint>, String> 
         );
         paths.push(path);
     }
-    let options = road::options();
+    let options = std_lib::options();
     let project = Project {
         sources: &set,
         options: &options,
@@ -36,7 +36,7 @@ fn lint_files(files: &[(&str, &str)], whole: bool) -> Result<Vec<Lint>, String> 
         whole,
         off: BTreeSet::new(),
     };
-    reset::lint(&project).map_err(|e| e.to_string())
+    netsmith_lint::lint(&project).map_err(|e| e.to_string())
 }
 
 fn findings(text: &str) -> Vec<String> {
@@ -209,8 +209,8 @@ fn a_comment_that_names_a_cut_or_unknown_rule_is_refused() {
     let typo = CLEAN.replace("board Probe {", "board Probe {   // lint: off unused_imports");
     let e = lint_files(&[("main", &typo)], true).unwrap_err();
     assert!(e.contains("`unused_imports` names no rule"), "{e}");
-    assert_eq!(reset::rule_named("redundant").map_err(|_| ()), Err(()));
-    assert_eq!(reset::rule_named("unused_import"), Ok(Rule::UnusedImport));
+    assert_eq!(netsmith_lint::rule_named("redundant").map_err(|_| ()), Err(()));
+    assert_eq!(netsmith_lint::rule_named("unused_import"), Ok(Rule::UnusedImport));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 // The system view of a carrier with two plug-in cards: each mated pair of connectors with its
-// contacts, the ports the mates join, and the ground group (ADR 0040), on the reset road (the
+// contacts, the ports the mates join, and the ground group (ADR 0040), (the
 // port of carrier_and_cards).
-export const fixture = 'carrier_and_cards_reset';
+export const fixture = 'carrier_and_cards_mates';
 
 export async function run({ page, shot, step, expect, section }) {
   step('open the System tab');

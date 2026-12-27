@@ -1,4 +1,4 @@
-//! The elaboration stage of the reset language (`docs/spec`): one board of a checked program,
+//! The elaboration stage of the language (`docs/spec`): one board of a checked program,
 //! with its type arguments and chosen providers put in, to the tables the solver reads. Its
 //! design is `docs/research/elaborate-design.md`.
 //!

@@ -1,4 +1,4 @@
-//! An invented power architecture for checking the editor's Power tree, in the reset language: a
+//! An invented power architecture for checking the editor's Power tree: a
 //! 12 V input, a protection stage, three regulators of different kinds (a buck, a linear regulator
 //! and a boost), a filter, a load switch and a backup diode, nine rails, many loads and one rail
 //! whose microcontroller has 22 reference pins that draw nothing. Nothing here is a real board:

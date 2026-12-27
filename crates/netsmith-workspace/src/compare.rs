@@ -439,7 +439,7 @@ impl Workspace {
             Err(Failure::Broken(message)) => return Err(ApiError::internal(message)),
             Ok(target) => {
                 let workspace = match Workspace::open_for_job(target, cancel) {
-                    Ok(w) => w.with_language(self.language.clone()),
+                    Ok(w) => w.with_settings(self.settings.clone()),
                     Err(e) => {
                         let tree = scratch.path().join(&place.prefix);
                         let error = git::project_relative(
@@ -754,7 +754,7 @@ fn board_digest(
     let built = &data.built;
     let sourcing = &built.sourcing;
     // Where the `i`th part is declared.
-    let declared = |i: usize| built.trace.reset()?.declared(i).map(api_location);
+    let declared = |i: usize| built.trace.declared(i).map(api_location);
     let mut path_of: HashMap<&str, &str> = HashMap::new();
     let mut pins_of: HashMap<&str, Vec<(String, String)>> = HashMap::new();
     for net in &built.design.nets {
@@ -804,9 +804,7 @@ fn board_digest(
         .collect();
     let mut modules = Vec::new();
     let mut interfaces = Vec::new();
-    if let Some(trace) = built.trace.reset() {
-        reset_instances(trace, &mut modules, &mut interfaces);
-    }
+    instances_of(&built.trace, &mut modules, &mut interfaces);
     let rails: Vec<PowerNode> = tree.map(|t| t.nodes).unwrap_or_default();
     BoardDigest {
         file: data.file.clone(),
@@ -821,11 +819,11 @@ fn board_digest(
     }
 }
 
-/// The modules and the ports of a board the reset road built, as the old road's digest has
+/// The modules and the ports of a board the build built, as the old road's digest has
 /// them: each module instance, and each interface of the board or of a module, by its path from
 /// the board (a board of a system from its own instance, not the system's).
-fn reset_instances(
-    trace: &netsmith_pipeline::ResetTrace,
+fn instances_of(
+    trace: &netsmith_pipeline::Trace,
     modules: &mut Vec<InstanceDigest>,
     interfaces: &mut Vec<InstanceDigest>,
 ) {

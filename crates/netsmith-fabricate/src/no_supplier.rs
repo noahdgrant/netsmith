@@ -51,20 +51,11 @@ pub struct Module {
 /// `sourcing` (the sourcing after generic parts were resolved), in the design's order. A generic
 /// part that resolved to a row no channel has an offer of is one; a generic part that resolved
 /// to no row is not, as `fab` refuses it as unresolved, with the nearest rows.
+///
+/// The places are the board's sources', and the module that holds a part is the instance its
+/// board's member is (its definition by name).
 pub fn find(built: &Built, sourcing: &[Sourced]) -> Vec<Unnumbered> {
-    if let Some(trace) = built.trace.reset() {
-        return find_reset(built, sourcing, trace);
-    }
-    Vec::new()
-}
-
-/// [`find`] for a board the reset road built: the places are its sources', and the module
-/// that holds a part is the instance its board's member is (its definition by name).
-fn find_reset(
-    built: &Built,
-    sourcing: &[Sourced],
-    trace: &netsmith_pipeline::ResetTrace,
-) -> Vec<Unnumbered> {
+    let trace = &built.trace;
     let board = &trace.resolved.elaborated.board;
     let program = &trace.checked.program;
     let at = |a| {

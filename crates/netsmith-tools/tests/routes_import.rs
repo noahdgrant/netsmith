@@ -20,9 +20,9 @@ fn hdi_board() -> netsmith_pcb::stage::Placed {
     )
     .unwrap_or_else(|e| panic!("{e}"));
     let libraries = Libraries::sample();
-    // The parts are mapped as the build's export maps them (`reset::add_packages`).
+    // The parts are mapped as the build's export maps them (`stages::add_packages`).
     let mapping =
-        netsmith_pipeline::reset::add_packages(&libraries.mapping, [&built[0].design]).unwrap();
+        netsmith_pipeline::stages::add_packages(&libraries.mapping, [&built[0].design]).unwrap();
     netsmith_placer::board_from_design(&built[0].design, &mapping, &libraries.footprints)
         .unwrap()
 }

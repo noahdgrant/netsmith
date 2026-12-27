@@ -152,42 +152,42 @@ fn a_new_project_is_formatted() {
     assert_eq!(code, 0, "{out}{err}");
 }
 
-/// A file of the new language is laid out in `netsmith_syntax::format`'s layout (the spec's page
+/// A file of the language is laid out in `netsmith_syntax::format`'s layout (the spec's page
 /// 13, 4.7), and so is a physical file.
 #[test]
-fn reset_formats_the_new_language_and_leaves_the_physical_file_s_layout() {
-    let root = project("fmt-reset");
+fn fmt_lays_out_the_language_and_the_physical_file() {
+    let root = project("fmt-layout");
     let source = "import std::sources::Rail\npart Lamp {\n  .supply:Rail { .voltage &= 3.3V+/-5% }\n  pins {\n    .a passive \"A\" \"1\"\n    .bb passive \"B\" \"2\"\n  }\n}\n";
-    fs::write(root.join("src/reset.nsm"), source).unwrap();
+    fs::write(root.join("src/lamp.nsm"), source).unwrap();
     let (code, out, err) = netsmith(
         &root,
         &[
             "project",
             "fmt",
             "--check",
-            "src/reset.nsm",
+            "src/lamp.nsm",
             "src/main.physical.nsm",
         ],
     );
     assert_eq!(code, 1, "{out}{err}");
-    assert_eq!(out, "src/reset.nsm\nsrc/main.physical.nsm\n", "{err}");
+    assert_eq!(out, "src/lamp.nsm\nsrc/main.physical.nsm\n", "{err}");
     let args = [
         "project",
         "fmt",
-        "src/reset.nsm",
+        "src/lamp.nsm",
         "src/main.physical.nsm",
     ];
     let (code, _, err) = netsmith(&root, &args);
     assert_eq!(code, 0, "{err}");
     assert_eq!(
-        fs::read_to_string(root.join("src/reset.nsm")).unwrap(),
+        fs::read_to_string(root.join("src/lamp.nsm")).unwrap(),
         "import std::sources::Rail\n\npart Lamp {\n    .supply: Rail { .voltage &= 3.3V +/- 5% }\n    pins {\n        .a  passive \"A\" \"1\"\n        .bb passive \"B\" \"2\"\n    }\n}\n"
     );
     assert_eq!(
         fs::read_to_string(root.join("src/main.physical.nsm")).unwrap(),
         "physical for Lamp {\n    .r.place.x &= 5mm\n}\n"
     );
-    // A file of the reset language that does not parse is named with its place.
+    // A file of the language that does not parse is named with its place.
     fs::write(root.join("src/broken.nsm"), "board B {\n    .a ~\n").unwrap();
     let (code, _, err) = netsmith(&root, &["project", "fmt", "src/broken.nsm"]);
     assert_eq!(code, 2, "{err}");

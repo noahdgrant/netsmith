@@ -2,7 +2,7 @@
 //! section's own tests are in `netsmith-3d` and `netsmith-tools`; this starts the binary).
 //!
 //! The physical file it
-//! writes is in the old form the reset road's bridge reads (switch plan C1).
+//! writes is in the old form the bridge reads (switch plan C1).
 
 use std::fs;
 

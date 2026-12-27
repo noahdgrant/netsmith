@@ -139,7 +139,7 @@ fn the_linter_writes_nothing() {
 }
 
 /// A board of the new language (`docs/spec`) with one unused import.
-const RESET_SOURCE: &str = r#"import std::sources::Rail
+const LINTED_SOURCE: &str = r#"import std::sources::Rail
 import std::parts::passive::{Capacitor, Led, Resistor}
 import std::parts::connector::Header1x2
 
@@ -155,8 +155,8 @@ board Probe {
 "#;
 
 #[test]
-fn reset_lints_the_new_language_and_refuses_a_cut_rule() {
-    let root = project("lint-reset", "", RESET_SOURCE);
+fn lint_reads_the_language_and_refuses_a_cut_rule() {
+    let root = project("lint-language", "", LINTED_SOURCE);
     let (code, _, err) = lint(&root, &[]);
     assert_eq!(code, 0, "{err}");
     assert!(
@@ -167,7 +167,7 @@ fn reset_lints_the_new_language_and_refuses_a_cut_rule() {
     let (code, _, err) = lint(&root, &["--strict", "src/main.nsm"]);
     assert_eq!(code, 1, "{err}");
 
-    let cut = project("lint-reset-cut", "[lint]\noff = [\"naming\"]\n", RESET_SOURCE);
+    let cut = project("lint-cut", "[lint]\noff = [\"naming\"]\n", LINTED_SOURCE);
     let (code, _, err) = lint(&cut, &[]);
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("rule of the language (page 02)"), "{err}");

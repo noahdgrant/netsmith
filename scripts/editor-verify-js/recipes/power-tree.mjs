@@ -1,4 +1,4 @@
-// The power tree of an invented board (fixtures/power_tree.nsm, on the reset road): a left-to-right hierarchy of
+// The power tree of an invented board (fixtures/power_tree.nsm,): a left-to-right hierarchy of
 // rails and the stages between them, every edge in a free channel (none behind or through a card,
 // the one that closes a cycle round under the drawing), the loads at 0 A in one line that opens on
 // a click, a click on any card lighting what feeds it and what it feeds, a hover on a load with a

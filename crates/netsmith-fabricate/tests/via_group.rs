@@ -9,7 +9,7 @@ use netsmith_pcb::Routes;
 use netsmith_pipeline::BuildPolicy;
 
 /// The board of the HDI fixture (`netsmith-tools/tests/fixtures/hdi_dense.nsm`) on JLCPCB's
-/// six-layer process: no part of std provides an HDI process on the reset road, and a group of
+/// six-layer process: no part of std provides an HDI process, and a group of
 /// vias is checked as one on any process. Its second inner layer is GND and its third 5V, as
 /// the fixture's are.
 const DENSE: &str = "\

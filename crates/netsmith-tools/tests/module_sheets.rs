@@ -81,11 +81,11 @@ fn placed(sheet: &Sexp) -> Vec<(String, String, String)> {
 }
 
 /// The sample libraries with the board's parts that no row maps drawn from the package table,
-/// as `fab` maps them (`reset::add_packages`).
+/// as `fab` maps them (`stages::add_packages`).
 fn mapped(b: &netsmith_pipeline::Built) -> Libraries {
     let libraries = Libraries::sample();
     Libraries {
-        mapping: netsmith_pipeline::reset::add_packages(&libraries.mapping, [&b.design])
+        mapping: netsmith_pipeline::stages::add_packages(&libraries.mapping, [&b.design])
             .unwrap_or_else(|e| panic!("{e}")),
         symbols: libraries.symbols,
         footprints: libraries.footprints,

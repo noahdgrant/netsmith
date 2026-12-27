@@ -1,4 +1,4 @@
-//! The design stage of the reset language (`docs/spec`): a resolved board made real, with its
+//! The design stage of the language (`docs/spec`): a resolved board made real, with its
 //! parts numbered, their pins on pads, its nets named, and what the layout reads of it, as the
 //! [`netsmith_core::Design`] the old path makes. Its design is
 //! `docs/research/design-seam-design.md`.

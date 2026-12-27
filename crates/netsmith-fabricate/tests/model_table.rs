@@ -1,7 +1,7 @@
 //! The project's model table (`[models] folder` and `[[model]]` rows of `netsmith.toml`, issue
 //! #763): a part that states no `.model.file` is drawn from the model of its footprint, a row
 //! of the footprint's id first, else KiCad's layout of the models folder. (A part's own
-//! `.model.file` in the physical file is the old road's: the reset road's bridge refuses it.)
+//! `.model.file` in the physical file is the old road's: the bridge refuses it.)
 //! Nothing here reads a model: the files are found, not drawn.
 
 use std::{fs, path::Path};
@@ -44,9 +44,9 @@ fn footprint(design: &Design, path: &str) -> String {
 }
 
 /// The standard mapping, with a row for each part of `design` the package table maps, as the
-/// road's export maps them (`netsmith_pipeline::reset::add_packages`).
+/// road's export maps them (`netsmith_pipeline::stages::add_packages`).
 fn mapping(design: &Design) -> Mapping {
-    netsmith_pipeline::reset::add_packages(&Mapping::standard(), [design]).unwrap()
+    netsmith_pipeline::stages::add_packages(&Mapping::standard(), [design]).unwrap()
 }
 
 /// Write an empty STEP file at `root/rel`.

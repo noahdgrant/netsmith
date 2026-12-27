@@ -281,10 +281,10 @@ mod board {
                 .unwrap();
         let built = built();
         // The parts the mapping has no row for are mapped by the package table, as `fab` maps
-        // them (`reset::add_packages`).
+        // them (`stages::add_packages`).
         let libraries = libraries();
         let libraries = Libraries {
-            mapping: netsmith_pipeline::reset::add_packages(&libraries.mapping, [&built.design])
+            mapping: netsmith_pipeline::stages::add_packages(&libraries.mapping, [&built.design])
                 .unwrap_or_else(|e| panic!("{e}")),
             symbols: libraries.symbols.clone(),
             footprints: libraries.footprints.clone(),

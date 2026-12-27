@@ -152,7 +152,7 @@ const POURED: [&str; 7] = [
 fn every_example_with_planes_or_pours_is_one_kicad_opens_here() {
     // A board's source that states a plane or a pour: an area of the board (`Pour` or `Plane`,
     // P9 4.8), where the old language gave a layer of its process a net. A process of more than
-    // two layers has no plane of its own on the reset road (an inner layer with no area is a
+    // two layers has no plane of its own (an inner layer with no area is a
     // signal layer, P9 4.8 rule 2), so it no longer counts. A new example with one is added to
     // `POURED`.
     let states = |text: &str| {

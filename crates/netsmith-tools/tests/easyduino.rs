@@ -1201,9 +1201,9 @@ board IcsFixture {
         let part = part_of(built, kind);
         let libraries = libraries();
         // A picked row's part (`CatalogSchottky`) is mapped by the package table, as `fab`
-        // maps it (`reset::add_packages`).
+        // maps it (`stages::add_packages`).
         let mapping =
-            netsmith_pipeline::reset::add_packages(&libraries.mapping, [&built.design])
+            netsmith_pipeline::stages::add_packages(&libraries.mapping, [&built.design])
                 .unwrap_or_else(|e| panic!("{e}"));
         let mapped = mapping
             .map(&part.kind, part.package.as_deref())

@@ -1,4 +1,4 @@
-//! The formatter: one layout for source in the reset language, what `netsmith project fmt
+//! The formatter: one layout for source in the language, what `netsmith project fmt
 //! --reset` writes. The house style is the spec's (`docs/spec/13-imports-and-files.md`, 4.7).
 //!
 //! It lays out the tokens and the comments of a source that parses, and changes nothing else:

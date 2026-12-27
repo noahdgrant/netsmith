@@ -4,7 +4,7 @@
 //!
 //! The board is the
 //! example's port, with its lock. The physical and layout files are the example's, in the old form
-//! the reset road's bridge reads (switch plan C1).
+//! the bridge reads (switch plan C1).
 
 use std::{fs, path::Path, process::Command};
 

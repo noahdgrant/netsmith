@@ -8,7 +8,7 @@
 //! The boards
 //! are written in the new language. Not the `two_boards` port: each board here is in a file of
 //! its own. The regulator board's `LinearRegulator` is std's generic stage, whose IC is the part
-//! `regulator.ic`; its `.output.current &= 0mA..50mA` is kept, which the reset road once refused
+//! `regulator.ic`; its `.output.current &= 0mA..50mA` is kept, which the build once refused
 //! in the system only.
 
 use std::fs;

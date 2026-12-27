@@ -38,7 +38,7 @@ fn fab_example(
         "enclosure_sensor.physical.nsm",
         physical,
     );
-    // The source is the project's file, so the reset road reads the enclosure the physical file
+    // The source is the project's file, so the build reads the enclosure the physical file
     // names (ADR 0132) from the project's `src/case.physical.nsm`, and the rows of its
     // `catalogs/`; the old road was given the enclosure as a module.
     loader.attach_path(

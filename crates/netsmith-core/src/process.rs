@@ -15,7 +15,7 @@ pub struct Process {
     /// Where the numbers are published.
     pub source: String,
     /// The process says no real fabricator makes it (P9's `.fictional`, ADR 0112): what the
-    /// reset road reads instead of [`FICTIONAL_FABRICATORS`]. Not written to the design file
+    /// build reads instead of [`FICTIONAL_FABRICATORS`]. Not written to the design file
     /// when false.
     #[serde(default, skip_serializing_if = "is_false")]
     pub fictional: bool,
@@ -225,8 +225,8 @@ pub struct Hdi {
 }
 
 /// The fabricators the old std names that do not exist: `std::mfg::acme`'s ACME (ADR 0112). A
-/// board on one of their processes is made into a package but cannot be ordered. The reset
-/// road states it with `.fictional` (P9 5), and the list goes with the old road.
+/// board on one of their processes is made into a package but cannot be ordered. The language
+/// states it with `.fictional` (P9 5), and the list goes with the old road.
 pub const FICTIONAL_FABRICATORS: &[&str] = &["ACME"];
 
 fn is_false(b: &bool) -> bool {

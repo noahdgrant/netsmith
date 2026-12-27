@@ -4,7 +4,7 @@
 //! board with a resistor R1 at (20, 12) and an LED D1 at (30, 12).
 //!
 //! The source is in the
-//! project's `src/`, as the reset road asks of a project's source (13 4.1.1), and the physical file
+//! project's `src/`, as the language asks of a project's source (13 4.1.1), and the physical file
 //! is in the old form its bridge reads (switch plan C1).
 
 use std::fs;

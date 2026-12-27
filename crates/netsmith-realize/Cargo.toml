@@ -3,7 +3,7 @@ name = "netsmith-realize"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The design stage of the reset language (docs/spec): a resolved board made real, with parts, designators, pads and nets, as the netsmith_core::Design the old path makes."
+description = "The design stage of the language (docs/spec): a resolved board made real, with parts, designators, pads and nets, as a netsmith_core::Design."
 # The tests are one executable, tests/main.rs, with the other files of the folder as its modules
 # (#190): without this, cargo builds and links every file of the folder as well.
 autotests = false
@@ -24,7 +24,7 @@ netsmith-semantics = { path = "../netsmith-semantics" }
 [dev-dependencies]
 automod = "1.0.17"
 netsmith-testkit = { path = "../netsmith-testkit" }
-# The parity test reads each example's physical file with the reset road's bridge (switch plan
+# The parity test reads each example's physical file with the bridge (switch plan
 # C1). A dev-dependency only: the crate itself depends on no crate of the old language.
 netsmith-pipeline = { path = "../netsmith-pipeline" }
 # The parity test reads the examples' committed design files (design 6.1).

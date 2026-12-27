@@ -25,14 +25,14 @@ pub(crate) mod power;
 mod progress;
 mod release;
 mod required;
-mod reset_source;
-mod reset_system;
 mod sidecars;
 mod solved;
+mod source_names;
 mod sourcing;
 mod swap;
-mod swap_reset;
+mod swap_rows;
 mod system;
+mod system_view;
 
 use std::{
     collections::HashMap,
@@ -110,10 +110,9 @@ pub struct Workspace {
     /// The fab package the page sent to the Gerber view last (issue #1107), kept so that another
     /// view of it is drawn without sending it again.
     gerber: Mutex<Option<netsmith_fab::viewer::Package>>,
-    /// The road the workspace reads its source by (#1781): the default
-    /// ([`netsmith_pipeline::Language::default`]) when it is opened, or the
-    /// one [`Workspace::with_language`] gives.
-    language: netsmith_pipeline::Language,
+    /// The settings the workspace builds its source with (#1781): the default when it is
+    /// opened, or the ones [`Workspace::with_settings`] gives.
+    settings: netsmith_pipeline::stages::Settings,
 }
 
 /// Files the token of the analysis that is running where [`Backend::cancel_analysis`] finds it,
@@ -334,7 +333,7 @@ impl Workspace {
             analysis_cancel: Mutex::new(None),
             inherited: None,
             gerber: Mutex::new(None),
-            language: netsmith_pipeline::Language::default(),
+            settings: netsmith_pipeline::stages::Settings::default(),
         })
     }
 
@@ -358,18 +357,16 @@ impl Workspace {
         self
     }
 
-    /// Reads the source by `language`, whatever road the process chose: for a test, which
-    /// cannot set the road of the whole process. Given before the first analysis
-    /// ([`Workspace::open_deferred`]), so that every reading is made on it.
-    pub fn with_language(mut self, language: netsmith_pipeline::Language) -> Workspace {
-        self.language = language;
+    /// Builds the source with `settings`. Given before the first analysis
+    /// ([`Workspace::open_deferred`]), so that every reading is made with them.
+    pub fn with_settings(mut self, settings: netsmith_pipeline::stages::Settings) -> Workspace {
+        self.settings = settings;
         self
     }
 
     /// The settings the source is read with.
-    pub(crate) fn settings(&self) -> netsmith_pipeline::reset::Settings {
-        let netsmith_pipeline::Language::Reset(settings) = &self.language;
-        (**settings).clone()
+    pub(crate) fn settings(&self) -> netsmith_pipeline::stages::Settings {
+        self.settings.clone()
     }
 
     pub fn title(&self) -> String {
@@ -1896,9 +1893,9 @@ impl Backend for Workspace {
     ) -> Result<Option<Definition>, ApiError> {
         let entry = self.entry(path)?;
         let loader = self.target().loader().map_err(ApiError::internal)?;
-        let program = self.reset_program(&loader, Some((&entry, text)));
+        let program = self.program(&loader, Some((&entry, text)));
         Ok(program
-            .and_then(|p| reset_source::find(&p, &entry.path, text, offset))
+            .and_then(|p| source_names::find(&p, &entry.path, text, offset))
             .map(|found| Definition {
                 at: found.at,
                 signature: found.signature,

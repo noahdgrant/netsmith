@@ -1,5 +1,5 @@
 //! The new std's regulators (`std/parts/regulator.nsm`, step 6): each definition with a
-//! test board, checked, resolved and realized through the reset stages, as `std_library.rs` holds
+//! test board, checked, resolved and realized through the stages, as `std_library.rs` holds
 //! steps 1 to 3.
 
 use netsmith_core::Design;

@@ -25,7 +25,7 @@ enum Differs {
     PinNames,
 }
 
-/// The package of an old row in the reset language: a header or socket of the old std is in
+/// The package of an old row in the language: a header or socket of the old std is in
 /// `2.54mm`, and its package now names its arrangement as KiCad's footprint does
 /// (`Header1x4` is `PinHeader_1x04_P2.54mm`). Every other package is unchanged.
 fn new_package(old_type: &str, package: &str) -> String {

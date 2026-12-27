@@ -3,7 +3,7 @@ name = "netsmith-semantics"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The checker of the reset language (docs/spec): syntax trees to a typed program, with every error found without building a board."
+description = "The checker of the language (docs/spec): syntax trees to a typed program, with every error found without building a board."
 # The tests are one executable, tests/main.rs, with the other files of the folder as its modules
 # (#190): without this, cargo builds and links every file of the folder as well.
 autotests = false

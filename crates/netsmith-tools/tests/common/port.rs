@@ -455,7 +455,7 @@ impl OrderRow {
 pub fn order_rows(project: &std::path::Path, file: &str, part: &str) -> Vec<OrderRow> {
     use netsmith_semantics::ir::{OrderRows, Value};
     let path = project.join("src").join(file);
-    let (checked, module) = super::reset::checked_in(&path);
+    let (checked, module) = super::build::checked_in(&path);
     assert!(checked.diagnostics.is_empty(), "{}", checked.render());
     let def = checked
         .program

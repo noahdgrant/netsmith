@@ -1,4 +1,4 @@
-//! The parser of the reset language (`docs/spec`): source text to a syntax tree, with every
+//! The parser of the language (`docs/spec`): source text to a syntax tree, with every
 //! syntax error of a file.
 //!
 //! - [`parse_file`] reads a whole file; [`parse_fragment`] reads a piece of source that is not

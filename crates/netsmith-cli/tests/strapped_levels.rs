@@ -1,8 +1,7 @@
 //! `netsmith board check` on a board whose transceiver has its mode pins strapped to the supply
 //! and to ground (issue #1304): the pins are judged at the rail's voltage and at 0 V, and no note
 //! says their levels were not evaluated or names the passives on the ground. `Transceiver` and
-//! `Driver` are invented; neither is a real part. On the reset road (switch plan, track H), with
-//! `NETSMITH_RESET=1` on each run: a plain pin has no levels in the reset language, so each mode
+//! `Driver` are invented; neither is a real part. A plain pin has no levels in the language, so each mode
 //! pin is a `Logic` line with the levels of the part's table; and the parts state their package
 //! in their order table, so the package table gives their footprint and the project needs no
 //! `kicad.toml`.

@@ -2,7 +2,7 @@
 //! cutout and mounting holes that the fab pipeline accepts. The DXF is written here by hand.
 //!
 //! The physical file it
-//! writes is in the old form the reset road's bridge reads (switch plan C1).
+//! writes is in the old form the bridge reads (switch plan C1).
 
 use netsmith_testkit::TempDir;
 use std::fs;

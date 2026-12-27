@@ -11,7 +11,7 @@ use netsmith_pipeline::outcome_with;
 use netsmith_testkit::TempDir;
 
 // The generic declares its pins as members and the provider's table gives them, and the
-// provider's order table gives its `.mpn` (pages 07 and 08), as the reset language has them.
+// provider's order table gives its `.mpn` (pages 07 and 08), as the language has them.
 const RF: &str = "\
 generic CoaxReceptacle {
     .designator &= \"J\"
@@ -91,7 +91,7 @@ fn a_module_of_a_project_with_no_such_dependency_is_unknown() {
     let root = workspace("");
     let errors = picked(&root.join("app")).unwrap_err();
     assert!(
-        // The reset road's words for the old "unknown module `shared::rf`".
+        // The build's words for the old "unknown module `shared::rf`".
         errors.iter().any(|e| e == "there is no module `shared::rf`"),
         "{errors:?}"
     );

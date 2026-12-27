@@ -1,8 +1,7 @@
 //! `netsmith board check` on a board whose host drives a 1.8 V input through a two-resistor
 //! divider (issue #1270): the input is judged at the divided levels, with the tolerances of both
 //! resistors, and against its absolute maximum. `Host` and `Sensor` are invented; neither is a
-//! real part. On the reset road (switch plan, track H), with `NETSMITH_RESET=1` on each run: its
-//! parts state their package in their order table, so the package table gives their footprint
+//! real part. Its parts state their package in their order table, so the package table gives their footprint
 //! and the project needs no `kicad.toml`.
 
 use std::{fs, path::Path, process::Command};
@@ -109,7 +108,7 @@ fn a_divider_whose_high_is_too_low_is_an_error_with_the_divided_levels() {
     let run = check(&root, &source);
     let stderr = stderr(&run);
     assert_eq!(run.status.code(), Some(1), "{stderr}");
-    // The reset road judges the line by std's `Logic` check, at the range the DC analysis
+    // The build judges the line by std's `Logic` check, at the range the DC analysis
     // gives it with `a.out` low and high (07 4.2.8), not at the high alone: its top is the
     // divided high, 3.465 V x 6.8 / 16.8 at the resistors' tolerances.
     assert!(
@@ -131,7 +130,7 @@ fn a_divider_that_lifts_the_pin_past_its_limit_is_an_error_with_the_divider() {
     let run = check(&root, &source);
     let stderr = stderr(&run);
     assert_eq!(run.status.code(), Some(1), "{stderr}");
-    // The reset road states the limit and the voltage the divider gives the pin (07 4.1 rule 6),
+    // The build states the limit and the voltage the divider gives the pin (07 4.1 rule 6),
     // without naming the divider's parts.
     assert!(
         stderr.contains(".b.in.line can reach 2.32535V from .b.vdd.neg, above its absolute maximum of 2.1V"),

@@ -1669,8 +1669,8 @@ fn picked<T>(
     let mut outcome = netsmith_pipeline::outcome_with(name, text, loader, policy, Some(libraries))
         .map_err(|problems| netsmith_pipeline::render_problems(&problems))?;
     // The parts the mapping has no row for are drawn from the package table, as `fab` maps
-    // them (`reset::add_packages`).
-    let mapped = netsmith_pipeline::reset::add_packages(
+    // them (`stages::add_packages`).
+    let mapped = netsmith_pipeline::stages::add_packages(
         &libraries.mapping,
         outcome.boards.iter().map(|b| &b.design),
     )

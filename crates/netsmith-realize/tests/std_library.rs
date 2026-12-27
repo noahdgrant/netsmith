@@ -1,6 +1,6 @@
 //! The new std (`std/`): it checks clean, its catalogs
 //! keep today's sources and supplier codes word for word, and each of its definitions has a
-//! test board, checked, resolved and realized through the reset stages (semantics, elaborate,
+//! test board, checked, resolved and realized through the stages (semantics, elaborate,
 //! resolve, realize), as `netsmith-lint`'s `tests/standard_library.rs` holds today's std.
 
 use netsmith_realize::Held;

@@ -4,11 +4,10 @@
 //! orders an agent gives to `board bom --board`, `board system --name` and `board panel --name`.
 //!
 //! The editor's server
-//! is the reset road's, and the boards are the ports of the `led`, `two_boards` and `led_panel`
+//! is the build's, and the boards are the ports of the `led`, `two_boards` and `led_panel`
 //! examples.
 
 use netsmith_fabricate::project::Target;
-use netsmith_pipeline::Language;
 use netsmith_testkit::TempDir;
 use netsmith_workspace::Workspace;
 use std::fs;
@@ -44,8 +43,7 @@ fn project(tag: &str) -> TempDir {
 fn serve(root: &TempDir) -> u16 {
     let target = Target::resolve_from(root, None).unwrap();
     let workspace = Workspace::open_deferred(target)
-        .unwrap()
-        .with_language(Language::Reset(Box::default()));
+        .unwrap();
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
     thread::spawn(move || netsmith_editor::serve(listener, Arc::new(workspace)));

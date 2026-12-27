@@ -7,7 +7,7 @@
 //! locked on the bottom under the module's left row.
 //!
 //! The source is in the
-//! project's `src/`, as the reset road asks of a project's source (13 4.1.1); the module has an
+//! project's `src/`, as the language asks of a project's source (13 4.1.1); the module has an
 //! order table with its package, `kicad.toml`'s `mod`; the physical file is in the old form the
 //! bridge reads (switch plan C1).
 
@@ -32,7 +32,7 @@ part Module {
         .p3 passive \"P3\" \"3\"
         .p4 passive \"P4\" \"4\"
     }
-    // The reset road orders a part by its table and maps it by its package, `kicad.toml`'s
+    // The build orders a part by its table and maps it by its package, `kicad.toml`'s
     // `mod` (page 07).
     order (.mpn, .package) {
         \"ZMOD4\" \"mod\"  source \"invented for netsmith's tests\"

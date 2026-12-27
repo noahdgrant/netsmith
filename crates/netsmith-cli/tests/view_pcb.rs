@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// The ports of the examples to the reset language.
+/// The ports of the examples to the language.
 const PORTS: &str = "examples";
 
 fn repo() -> PathBuf {

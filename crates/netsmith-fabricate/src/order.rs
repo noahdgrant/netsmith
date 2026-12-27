@@ -1106,7 +1106,7 @@ fn boards_and_processes(
             fs::read_to_string(&source.path).map_err(|e| format!("{}: {e}\n", source.name))?;
         // Which boards a file builds is read with no lock: the lock of a file with no board in
         // the order is not read at all, and the boards' picks do not change their names.
-        let unlocked = netsmith_pipeline::reset::Settings {
+        let unlocked = netsmith_pipeline::stages::Settings {
             unlocked: true,
             ..Default::default()
         };

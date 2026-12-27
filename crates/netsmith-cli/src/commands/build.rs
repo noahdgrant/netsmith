@@ -165,7 +165,7 @@ fn tell_built(b: &netsmith_pipeline::Built, run: &BuildRun, report: &mut Report)
 /// of its lock, which `build` writes beside it when there is none (`--locked` refuses a lock it
 /// would change). A source the project leaves out of the locks (`lock` in netsmith.toml) gets
 /// none. A failure is printed or kept in `report`, and is `Err`.
-fn reset_source(
+fn build_source(
     run: &BuildRun,
     (source, text, locks): (&netsmith_fabricate::project::SourceFile, &str, bool),
     loader: &netsmith_pipeline::Loader,
@@ -175,7 +175,7 @@ fn reset_source(
 ) -> Result<(netsmith_pipeline::Outcome, Vec<String>), ()> {
     let json = run.format == Format::Json;
     // `--locked` (13 4.6.3): a locked choice that no longer works is an error of the resolve.
-    let settings = netsmith_pipeline::reset::Settings {
+    let settings = netsmith_pipeline::stages::Settings {
         locked: run.locked && locks,
         unlocked: !locks,
         ..Default::default()
@@ -198,10 +198,10 @@ fn reset_source(
             eprint!("{}", render_problems(&problems));
         }
     })?;
-    let Some(lock) = outcome.reset_lock.as_ref().filter(|_| run.write && locks) else {
+    let Some(lock) = outcome.lock.as_ref().filter(|_| run.write && locks) else {
         return Ok((outcome, Vec::new()));
     };
-    match netsmith_pipeline::reset::settle_lock(&source.path, lock, run.locked) {
+    match netsmith_pipeline::pick_lock::settle_lock(&source.path, lock, run.locked) {
         Ok(settled) => {
             if let Some(file) = &settled.wrote
                 && !json
@@ -276,13 +276,13 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
         // A lock beside the source that cannot be read (not a lock, or one of netsmith 0.12 and
         // before) is a file the command cannot tell anything with: exit 2, as `project lock`.
         if target.locks(source)
-            && let Err(e) = netsmith_pipeline::reset::read_lock_beside(&source.path)
+            && let Err(e) = netsmith_pipeline::pick_lock::read_lock_beside(&source.path)
         {
             eprintln!("error: {}", e.trim_start_matches("error: "));
             return ExitCode::from(2);
         }
         // The road reads and writes its own lock beside the source.
-        let (outcome, lock_notes) = match reset_source(
+        let (outcome, lock_notes) = match build_source(
             run,
             (source, &text, target.locks(source)),
             &loader,
@@ -293,7 +293,7 @@ pub(super) fn run_build(run: &BuildRun) -> ExitCode {
             Ok((outcome, notes)) => {
                 // What draws the parts (the package table) draws them from here on: the
                 // models, the placement check and the library tables.
-                match netsmith_pipeline::reset::add_packages(
+                match netsmith_pipeline::stages::add_packages(
                     &libraries.mapping,
                     outcome.boards.iter().map(|b| &b.design),
                 ) {

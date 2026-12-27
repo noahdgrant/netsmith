@@ -203,7 +203,7 @@ pub struct Board {
 /// Lookups derived from a board's tables and the program, kept beside them. They change no
 /// answer: two boards with the same tables are equal whatever their lookups hold. They are
 /// shareable between threads, so a board's resolve can travel with the build that made it
-/// (the pipeline's reset road, #1781).
+/// (the pipeline's build, #1781).
 #[derive(Default)]
 pub(crate) struct Lookups {
     /// Each listed branch's index in `Board::branches`, by `(inst, def, branch)`.

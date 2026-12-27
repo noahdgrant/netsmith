@@ -258,16 +258,11 @@ pub fn must_connect(_built: &Built) -> netsmith_view::Marks {
 
 /// The parts of a board grouped by the module instance of the board each is inside (a part
 /// declared on the board itself is in none), in the order the design lists the parts.
+///
+/// Each part is grouped by the board's member it is inside, named as the member and described by
+/// its definition.
 pub fn module_groups(built: &Built) -> Vec<netsmith_view::Group> {
-    if let Some(trace) = built.trace.reset() {
-        return reset_module_groups(trace);
-    }
-    Vec::new()
-}
-
-/// [`module_groups`] of a board the reset road built: each part by the board's member it is
-/// inside, named as the member and described by its definition.
-fn reset_module_groups(trace: &netsmith_pipeline::ResetTrace) -> Vec<netsmith_view::Group> {
+    let trace = &built.trace;
     let board = &trace.resolved.elaborated.board;
     let program = &trace.checked.program;
     let root = board.inst(trace.root).path.0.clone();

@@ -50,7 +50,7 @@ pub fn refusal(text: &str, name: &str) -> String {
 
 /// The manufacturer's part number of std's catalog row whose `lcsc` code is `sku`, if one is.
 fn std_mpn_of(sku: &str) -> Option<String> {
-    crate::reset::STD_CATALOGS.iter().find_map(|(_, text)| {
+    crate::rows::STD_CATALOGS.iter().find_map(|(_, text)| {
         let records = netsmith_core::csv::records(text).ok()?;
         let (_, header) = records.first()?;
         let column = |name: &str| header.iter().position(|c| c == name);
