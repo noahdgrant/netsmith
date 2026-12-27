@@ -193,7 +193,7 @@
         ]
       },
       {
-        "name": "net-enable_in.mating.contacts[0]",
+        "name": "net-enable_in.p1",
         "pins": [
           {
             "refdes": "J1",
@@ -206,7 +206,7 @@
         ]
       },
       {
-        "name": "net-power_in.mating.contacts[0]",
+        "name": "net-power_in.p1",
         "pins": [
           {
             "refdes": "J2",
@@ -297,7 +297,7 @@
       "net_widths": [],
       "rail_nets": [
         "GND",
-        "net-power_in.mating.contacts[0]"
+        "net-power_in.p1"
       ],
       "net_currents": [],
       "outline": null,
@@ -345,7 +345,7 @@
         "members": [
           {
             "name": "contacts[0]",
-            "net": "net-enable_in.mating.contacts[0]"
+            "net": "net-enable_in.p1"
           },
           {
             "name": "contacts[1]",
@@ -359,7 +359,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-power_in.mating.contacts[0]"
+            "net": "net-power_in.p1"
           },
           {
             "name": "neg",
@@ -373,7 +373,7 @@
         "members": [
           {
             "name": "contacts[0]",
-            "net": "net-power_in.mating.contacts[0]"
+            "net": "net-power_in.p1"
           },
           {
             "name": "contacts[1]",
@@ -387,7 +387,7 @@
         "members": [
           {
             "name": "line",
-            "net": "net-enable_in.mating.contacts[0]"
+            "net": "net-enable_in.p1"
           }
         ]
       },
@@ -397,7 +397,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-power_in.mating.contacts[0]"
+            "net": "net-power_in.p1"
           },
           {
             "name": "neg",
@@ -411,7 +411,7 @@
         "members": [
           {
             "name": "line",
-            "net": "net-enable_in.mating.contacts[0]"
+            "net": "net-enable_in.p1"
           }
         ]
       },
@@ -421,7 +421,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-power_in.mating.contacts[0]"
+            "net": "net-power_in.p1"
           },
           {
             "name": "neg",
@@ -435,7 +435,7 @@
         "members": [
           {
             "name": "pos",
-            "net": "net-power_in.mating.contacts[0]"
+            "net": "net-power_in.p1"
           },
           {
             "name": "neg",
@@ -488,7 +488,7 @@
         "ports": [
           {
             "name": "enable.line",
-            "net": "net-enable_in.mating.contacts[0]"
+            "net": "net-enable_in.p1"
           },
           {
             "name": "enable.reference.neg",
@@ -496,7 +496,7 @@
           },
           {
             "name": "enable.reference.pos",
-            "net": "net-power_in.mating.contacts[0]"
+            "net": "net-power_in.p1"
           },
           {
             "name": "power.neg",
@@ -504,7 +504,7 @@
           },
           {
             "name": "power.pos",
-            "net": "net-power_in.mating.contacts[0]"
+            "net": "net-power_in.p1"
           }
         ]
       }

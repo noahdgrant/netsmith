@@ -207,12 +207,9 @@ fn the_interfaces_and_modules_are_on_the_nets_their_pins_are_on() {
     let done = resolve_port("ports::status_indicator", "IndicatorExample", "status_indicator");
     let r = realized(ports(), done);
     let g = &r.design;
-    // Each net is named after its part pin whose path sorts first (05 4.5.4): a header's
-    // contact, before the module's parts.
-    let (v, line) = (
-        "net-power_in.mating.contacts[0]",
-        "net-enable_in.mating.contacts[0]",
-    );
+    // Each net is named after its part pin with a row whose path sorts first (05 4.5.4): a
+    // header's pin, before the module's parts and the header's alias `.mating.contacts[0]`.
+    let (v, line) = ("net-power_in.p1", "net-enable_in.p1");
     let rail = format!("Rail pos={v},neg=GND");
     assert_eq!(
         interface_list(&g.interfaces),

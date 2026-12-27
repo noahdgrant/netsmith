@@ -677,18 +677,19 @@ fn derived(program: &Program, board: &Board, net: NetId) -> String {
 }
 
 /// The pin a net nobody names is called after (05 4.5.4), and its rank: of the net's pins with
-/// no tail beyond the net's own, its part pin whose path sorts first by
-/// [`messages::path_order`] (rank 0), failing one its pin of an open generic (1), of a line
-/// (2), or any pin (3), each the first by path; with no pin outside a tail, its first pin by
-/// path. Ports are no part pins (open question 6). A design net made of several nets (a
+/// no tail beyond the net's own, its part pin with a row whose path sorts first by
+/// [`messages::path_order`] (rank 0), failing one its alias (1, a part's pin with no row, 07
+/// 4.1.4), its pin of an open generic (2), of a line (3), or any pin (4), each the first by
+/// path; with no pin outside a tail, its first pin by path. Ports are no part pins (open question 6). A design net made of several nets (a
 /// line's and its pin's) takes the name of the one of the lowest rank, then the first path.
 pub fn naming_pin(program: &Program, board: &Board, net: NetId) -> (u8, PinId) {
     let n = board.net(net);
     let rank = |p: PinId| match board.pin(p).source {
-        PinSource::Row { .. } | PinSource::Alias(_) => 0,
-        PinSource::Contract => 1,
-        PinSource::Line(_) => 2,
-        _ => 3,
+        PinSource::Row { .. } => 0,
+        PinSource::Alias(_) => 1,
+        PinSource::Contract => 2,
+        PinSource::Line(_) => 3,
+        _ => 4,
     };
     // No tail beyond the net's own: a net all inside `.stages[1..]` is named by a pin of
     // that stage, not of a tail inside it.
@@ -705,6 +706,6 @@ pub fn naming_pin(program: &Program, board: &Board, net: NetId) -> (u8, PinId) {
             .filter(|&&p| board.pin(p).mult == n.mult)
             .map(|&p| (rank(p), p)),
     )
-    .or_else(|| first(&mut n.pins.iter().map(|&p| (3, p))))
+    .or_else(|| first(&mut n.pins.iter().map(|&p| (4, p))))
     .expect("a net has a pin")
 }
